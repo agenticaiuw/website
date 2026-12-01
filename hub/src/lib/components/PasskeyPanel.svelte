@@ -73,7 +73,7 @@
 	{#if self}
 		{#if passkeysSupported()}
 			<div class="pk-add">
-				<input bind:value={label} maxlength={60} placeholder="Name this device (e.g. My iPhone)" aria-label="Passkey name" />
+				<input bind:value={label} maxlength={60} placeholder="Name this device" aria-label="Passkey name" />
 				<button class="btn primary small" type="button" onclick={add} disabled={busy}>{busy ? 'Waiting for your device…' : 'Add a passkey'}</button>
 			</div>
 		{:else}

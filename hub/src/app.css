@@ -438,7 +438,7 @@ details > summary::-webkit-details-marker { display: none; }
 .menu-panel .item:hover { background: var(--surface-2); color: var(--fg); }
 .menu-panel .item.danger { color: var(--danger); }
 .menu-panel .item.danger:hover { background: var(--danger-surface); }
-.menu-panel.form { width: 290px; padding: 14px; }
+.menu-panel.form { width: min(290px, calc(100vw - 64px)); padding: 14px; }
 
 .disclose > summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-weight: 500; }
 .disclose > summary::after { content: ''; flex: none; width: 7px; height: 7px; margin: -4px 4px 0 0; border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); transition: transform 0.15s; }
@@ -762,6 +762,8 @@ td.answer { min-width: 180px; white-space: pre-wrap; }
 .site-item-tools { display: inline-flex; gap: 2px; flex: none; }
 .site-item-tools .site-remove:hover { background: var(--danger-surface); color: var(--danger); }
 .site-string { display: flex; align-items: center; gap: 6px; }
+/* One line of a list, in a box that wraps and grows so a long line is never cut off. */
+.site-string textarea { flex: 1; min-width: 0; resize: none; }
 .site-add { justify-self: start; }
 .site-savebar { position: sticky; bottom: 0; z-index: 5; display: flex; gap: 10px; align-items: center; margin-top: 16px; padding: 12px 0; background: linear-gradient(to bottom, transparent, var(--bg) 30%); }
 .site-note { flex: 1; min-width: 0; display: flex; }

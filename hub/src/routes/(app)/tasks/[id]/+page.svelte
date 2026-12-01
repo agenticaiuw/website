@@ -48,7 +48,6 @@
 
 <PageHead eyebrow={shared && !overview && task.assignee_id !== v.id ? `${team} · ${task.assignee_name}’s copy` : team} title={task.title}>
 	{#snippet actions()}
-		{#if !overview && task.status !== 'done' && canCompleteTask(v, task)}<MoveCard action="/tasks/{task.id}/board-move" status={individualStage(task)} title={task.title} {back} />{/if}
 		{#if canManageTask(v, task)}<a class="btn" href="/tasks/{task.id}/edit">Edit</a>{/if}
 	{/snippet}
 </PageHead>
@@ -59,12 +58,12 @@
 				<dt>{overview ? 'Progress' : 'Status'}</dt>
 				<dd>
 					{#if overview}{done} of {total} done{:else}<span class="task-title-line"
-							>{#if task.status === 'done'}{#if canCompleteTask(v, task)}<MoveCard action="/tasks/{task.id}/board-move" status="done" title={task.title} {back} />{:else}<span
-										class="tick on done-mark"
-										role="img"
-										aria-label="Done"
-										title="Done"
-									></span>{/if}{:else}{BOARD_STATUSES.find(([status]) => status === individualStage(task))?.[1]}{/if}</span
+							>{#if canCompleteTask(v, task)}<MoveCard action="/tasks/{task.id}/board-move" status={task.status === 'done' ? 'done' : individualStage(task)} title={task.title} {back} />{:else if task.status === 'done'}<span
+									class="tick on done-mark"
+									role="img"
+									aria-label="Done"
+									title="Done"
+								></span>{:else}{BOARD_STATUSES.find(([status]) => status === individualStage(task))?.[1]}{/if}</span
 						>{/if}
 				</dd>
 			</div>

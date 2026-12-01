@@ -162,8 +162,6 @@ export default {
 		"eyebrow": "The club project",
 		"title": "Hive",
 		"goal": "Have agents that can do **all the tasks a person can do digitally**, with access to **all of their data** on **all their devices**, as if **another you** (or several of you) **is doing the work**.",
-		"why": "Right now, each AI agent only reaches one corner of your digital life. One works in your files, another only in your browser, another on a server in the cloud. Hive brings them together, so your agents can use what’s on your laptop, phone and browser, and get work done on any of them.",
-		"summary": "Hive is the club’s main project: AI agents that can use your laptop, phone and browser and do the digital work you do. Every team builds a part of it, all in one open GitHub repository.",
 		"semesterLabel": "By the end of this semester",
 		"semester": [
 			"One codebase for all of Hive: the desktop app, mobile app, browser extensions and cloud server.",

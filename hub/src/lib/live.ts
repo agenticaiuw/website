@@ -16,7 +16,6 @@ export const LIVE_TOKENS: [string, string][] = [
 	['{{teams}}', 'Every project team, its head and what it does, as a list'],
 	['{{teams_sentence}}', 'Every team and its head'],
 	['{{hive_goal}}', 'Hive’s goal'],
-	['{{hive_summary}}', 'Hive in a sentence or two'],
 	['{{hive_semester}}', 'This semester’s plan for Hive, as a list'],
 	['{{stat:discord}}', 'A community number, by its key']
 ];

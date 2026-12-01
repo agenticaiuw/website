@@ -10,12 +10,12 @@
 	type Entry = Awaited<ReturnType<typeof publicFields>>[number];
 	type Result = Awaited<ReturnType<typeof savePublicFields>>['data'];
 	type Data = Record<string, unknown>;
-	let {field, here, live, result, sources}: {field:Entry; here:string; sources:Sources; live:Live; result?:Result|null} = $props();
+	/** `open`: the page is being edited, so this block's fields are open too. `guard` can stop a save (unsaved text elsewhere on the page). */
+	let {field, here, live, result, sources, open = false, guard}: {field:Entry; here:string; sources:Sources; live:Live; result?:Result|null; open?:boolean; guard?:(e: Event) => void} = $props();
 	const section = $derived(field.section);
-	const editing = $derived(!!field.editor && (page.url.searchParams.get('field') === section.key || !!result));
+	const editing = $derived(!!field.editor && (open || page.url.searchParams.get('field') === section.key || !!result));
 	const publicUrl = $derived(SITE + (section.key === 'project' ? '/hive/' : PAGE_HREF[section.page] ?? '/'));
 	const rows = $derived((field.display.items ?? []) as Data[]);
-	const editUrl = $derived(here + '?field=' + section.key);
 	const editableFields = $derived(section.key === 'teams' ? section.fields.filter((f) => f.k !== 'items') : section.fields);
 	function publicLink(value: unknown) {
 		const href = fillLive(String(value ?? ''),live).trim();
@@ -50,23 +50,22 @@
 	<header>
 		<h2>{section.key === 'reasons' ? fillLive(String(field.display.heading || section.title), live) : section.title}</h2>
 		{#if field.editor && !editing}
-			<div class="controls"><a class="btn small" href="{editUrl}#{section.key}" aria-label="Edit {section.title}">Edit</a>
-			<a class="hint" href="/site/{section.key}/history">History</a></div>
+			<div class="controls"><a class="hint" href="/site/{section.key}/history">History</a></div>
 		{/if}
 	</header>
 	<p class="hint">Published on <a href={publicUrl}>the website ↗</a></p>
 	{#if editing && field.editor}
-		<form method="post" action="{here}?/publicFields" class="stack" use:siteForm>
+		<form method="post" action="{here}?/publicFields" class="stack" use:siteForm onsubmit={guard}>
 			<input type="hidden" name="data" /><input type="hidden" name="base" value={field.editor.base} />
 			<input type="hidden" name="section" value={section.key} />
 			{#if result?.errors.length}<ul>{#each result.errors as reason}<li>{reason}</li>{/each}</ul>{/if}
 			{#if result?.staleShown}<p>This section changed while you were editing. Review the <a href={here + '#' + section.key}>current version</a> before saving.</p>{/if}
-			<div data-site-root><SiteFields {sources} listSection={section.key} fields={editableFields} data={result?.data ?? field.editor.data} teams={field.editor.teams} board={field.editor.board} /></div>
+			<div data-site-root class="stack"><SiteFields {sources} listSection={section.key} fields={editableFields} data={result?.data ?? field.editor.data} teams={field.editor.teams} board={field.editor.board} /></div>
 			{#if section.key === 'teams'}
 				<p class="hint">Each team’s description, semester goals, and code folders are edited on that team’s own page.</p>
 			{/if}
-			<label>Change note (optional)<input name="note" maxlength="200" value={result?.note ?? ''} /></label>
-			<div><button class="btn primary">Save to website</button> <a class="btn" href={here + '#' + section.key}>Cancel</a></div>
+			<label class="field"><span class="label">Change note (optional)</span><input name="note" maxlength="200" value={result?.note ?? ''} /></label>
+			<div><button class="btn primary">Save to website</button>{#if !open} <a class="btn" href={here + '#' + section.key}>Cancel</a>{/if}</div>
 		</form>
 	{:else if section.key === 'teams'}
 		{@render values(editableFields, field.display)}
@@ -102,7 +101,7 @@
 							{#if publicLink(row.linkHref)}<a href={publicLink(row.linkHref)}>{row.linkLabel || row.linkHref}</a>{/if}
 						{/if}
 					</div>
-					{#if field.editor}<a class="btn small" href="{editUrl}#{section.key}-item-{i}" aria-label="Edit {row.label ?? row.title}">Edit</a>{/if}
+
 				</li>
 			{/each}
 		</ul>

@@ -40,7 +40,7 @@
 						<label class="field"><span class="label">Count</span><input type="number" min="0" step="1" data-k="n" value={String(item.n ?? '')} required /></label>
 						<label class="check"><input type="checkbox" data-k="approx" checked={!!item.approx} /> Approximate</label>
 					</div>
-					<details open={i < 0}><summary>Reference and wording</summary>
+					<details class="disclose" open={i < 0}><summary>Reference and wording</summary>
 						<SiteFields {sources} fields={f.fields.filter(x => x.k === 'key' || x.k === 'prose')} data={item} {teams} {board} />
 					</details>
 				{:else}
@@ -59,7 +59,7 @@
 
 {#snippet stringItem(f: StringsField, s: string)}
 	<li class="site-string" data-item>
-		<input data-k="" value={s} aria-label={f.item} maxlength={400} />
+		<textarea data-k="" rows="1" value={s} aria-label={f.item} maxlength={400}></textarea>
 		{@render tools(f.item)}
 	</li>
 {/snippet}

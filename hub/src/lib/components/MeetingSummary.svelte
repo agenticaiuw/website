@@ -49,7 +49,7 @@
 <section class="card stack meeting-summary" aria-labelledby="summary">
 	<div class="agenda-heading">
 		<h2 class="section-title" id="summary" style="margin: 0;">Meeting notes</h2>
-		{#if !editing}<button type="button" class="btn small" onclick={startEdit}>{fullNotes ? 'Edit' : 'Write notes'}</button>{/if}
+		{#if !editing}<button type="button" class="btn small" onclick={startEdit}>{fullNotes ? 'Edit notes' : 'Write notes'}</button>{/if}
 	</div>
 	{#if editing}
 		<form method="post" action="/meetings/{m.id}/summary" class="stack doc-editor" onsubmit={() => dropDraft(draftKey)}>

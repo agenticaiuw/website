@@ -81,8 +81,9 @@
 		{:else}
 			<Empty>No attendance recorded.</Empty>
 		{/if}
-		{#if data.self || data.passkeys.length}
-			<PasskeyPanel keys={data.passkeys} self={data.self} canRevoke={data.canRevokeKeys} name={p.name} zone={data.zone} />
+		<!-- The keys this person signs with. Adding one is in Settings, the one place for your own account. -->
+		{#if data.passkeys.length}
+			<PasskeyPanel keys={data.passkeys} self={false} canRevoke={data.canRevokeKeys} name={p.name} zone={data.zone} />
 		{/if}
 		{#if data.canEdit}
 			<details class="card disclose">

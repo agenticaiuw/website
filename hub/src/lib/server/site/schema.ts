@@ -171,8 +171,6 @@ export const SECTIONS: Section[] = [
 			text('eyebrow', 'Label'),
 			text('title', 'Project name'),
 			rich('goal', 'Goal', 'Wrap words in **double asterisks** to bold them.'),
-			long('why', 'Why it’s needed', 'Optional. Shown under the goal.', true),
-			long('summary', 'Summary', 'Shown in the AI briefing at /llms.txt.'),
 			text('semesterLabel', 'This semester heading'),
 			{ t: 'strings', k: 'semester', label: 'This semester', item: 'point' },
 			text('repoCta', 'Code link text'),
@@ -283,7 +281,6 @@ export const TOKENS: [string, string][] = [
 	['{{stat:discord}}', 'A community number, by its key'],
 	['{{stats_sentence}}', 'All community numbers in one sentence'],
 	['{{teams_sentence}}', 'Every team and its head'],
-	['{{hive_summary}}', 'Project summary'],
 	['{{join_steps}}', 'Joining instructions'],
 	['{{board_sentence}}', 'Every board member, title and team'],
 	['{{social:Discord}}', 'A social link, by its name']

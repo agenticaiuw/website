@@ -101,14 +101,11 @@
 {/snippet}
 
 {#if pg && where}
-	<form method="post" {action} id="page-settings" class="card pl" use:signedCommit={{ kind: 'structure', hasPasskey }}>
+	<form method="post" {action} id="page-settings" class="pl" use:signedCommit={{ kind: 'structure', hasPasskey }}>
 		<input type="hidden" name="json" value={json} />
 		<input type="hidden" name="base" value={String(base)} />
 
-		<header class="pl-head">
-			<h2>Page settings</h2>
-			{#if changed}<span class="pill pl-dirty">Unsaved changes</span>{/if}
-		</header>
+		{#if changed}<header class="pl-head"><span class="pill pl-dirty">Unsaved changes</span></header>{/if}
 
 		{#if errors.length}
 			<div class="pl-errors" role="alert">
@@ -229,7 +226,7 @@
 		</details>
 
 		<div class="pl-footer">
-			<input name="note" bind:value={note} maxlength={200} placeholder="Optional change note (e.g., Moved to Operations)" aria-label="Change note" />
+			<Field label="Change note (optional)"><input name="note" bind:value={note} maxlength={200} /></Field>
 			<div class="pl-row">
 				<button class="btn primary" disabled={!changed}>Save settings</button>
 				{#if changed}<button type="button" class="btn ghost" onclick={reset}>Reset</button>{/if}
@@ -240,9 +237,8 @@
 {/if}
 
 <style>
-	.pl { display: grid; gap: 14px; max-width: 46rem; margin-top: 16px; }
+	.pl { display: grid; gap: 14px; }
 	.pl-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-	.pl-head h2 { margin: 0; font-size: 18px; }
 	.pl-dirty { background: var(--warn-surface, rgba(245, 158, 11, 0.14)); color: var(--warn, #f59e0b); }
 	.pl-errors { padding: 10px 12px; border-radius: var(--radius-sm, 8px); border: 1px solid var(--danger-border); background: var(--danger-surface); color: var(--danger); }
 	.pl-errors ul { margin: 6px 0 0; padding-left: 18px; }
@@ -272,6 +268,9 @@
 	.pl-footer { display: grid; gap: 8px; padding-top: 10px; border-top: 1px solid var(--line); }
 	.pl-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 	@media (max-width: 640px) {
+		/* The section picker takes the whole row on a phone, so a long section name isn't cut off. */
+		.pl-sec-row { flex-wrap: wrap; }
+		.pl-sec-row select { flex: 1 1 100%; }
 		.pl-field { grid-template-columns: minmax(0, 1fr); }
 		.pl-key { display: none; }
 	}

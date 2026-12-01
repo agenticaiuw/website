@@ -42,8 +42,6 @@ export function valuesFromSections(sections: Record<string, Data>): Live {
 		teams_sentence: andList(teams.map(headed)),
 		stats_sentence: andList(rows(stats.items).map((i) => `${i.approx ? 'nearly ' : ''}${str(i.n)} ${str(i.prose)}`)),
 		hive_goal: str(project.goal),
-		hive_why: str(project.why),
-		hive_summary: str(project.summary),
 		hive_semester: bullets(Array.isArray(project.semester) ? project.semester.map(str) : [])
 	};
 	for (const t of rows(sections.teams.items)) {

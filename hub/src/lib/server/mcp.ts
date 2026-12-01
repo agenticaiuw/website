@@ -976,7 +976,8 @@ const TOOLS: ToolEntry[] = [
 					...(isExec(v) ? { email: m.email } : {}),
 					role: m.role,
 					is_lead: !!m.is_lead,
-					title: m.title
+					title: m.title,
+					can_edit_page: m.role === 'exec' || !!m.can_manage_page
 				})),
 				subteams: subteams.filter((st) => !st.archived).map((st) => ({ id: st.id, name: st.name, description: st.description })),
 				board_tasks: board.map((b) => boardJson(b, env.APP_URL))
@@ -1010,14 +1011,15 @@ const TOOLS: ToolEntry[] = [
 	},
 	{
 		name: 'update_team_member',
-		description: 'Update a member’s lead flag or title on a team.',
+		description: 'Update a member’s title on a team, whether they lead it, or whether they can edit the team’s page. Only the fields given change.',
 		inputSchema: {
 			type: 'object',
 			properties: {
 				team_id: { type: 'integer' },
 				member_id: { type: 'integer' },
 				lead: { type: 'boolean' },
-				title: { type: 'string' }
+				title: { type: 'string' },
+				can_edit_page: { type: 'boolean', description: 'Let this person edit the team’s page and document. Execs already can.' }
 			},
 			required: ['team_id', 'member_id']
 		},
@@ -1027,7 +1029,8 @@ const TOOLS: ToolEntry[] = [
 			if (!teamId || !memberId) throw new Error('team_id and member_id are required.');
 			return dispatch(`/teams/${teamId}/members/${memberId}`, {
 				...(typeof args.lead === 'boolean' ? { lead: args.lead ? '1' : '0' } : {}),
-				...(typeof args.title === 'string' ? { title: s(args.title, 80) } : {})
+				...(typeof args.title === 'string' ? { title: s(args.title, 80) } : {}),
+				...(typeof args.can_edit_page === 'boolean' ? { page: args.can_edit_page ? '1' : '0' } : {})
 			});
 		}
 	},

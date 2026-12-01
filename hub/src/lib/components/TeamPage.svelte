@@ -19,7 +19,6 @@
 	import MemberTags from './MemberTags.svelte';
 	import PageHead from './PageHead.svelte';
 	import PersonName from './PersonName.svelte';
-	import PostButton from './PostButton.svelte';
 	import RosterPanel from './RosterPanel.svelte';
 	import SubteamAddMember from './SubteamAddMember.svelte';
 	import SubteamCards from './SubteamCards.svelte';
@@ -94,14 +93,7 @@
 
 {#snippet heading()}
 	<span class="team-title"
-		>{selected?.name ?? team.name}
-		{#if !selected && !team.archived && data.about?.page && data.about.pageEditable}<a
-				class="icon-btn team-settings-button"
-				href="/handbook/{data.about.page.slug}?edit"
-				aria-label="Edit team page in Knowledge Base"
-				title="Edit team page in Knowledge Base"
-				><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={pencil} /></svg></a
-			>{/if}</span
+		>{selected?.name ?? team.name}</span
 	>
 {/snippet}
 
@@ -259,13 +251,7 @@
 				<article class="card handbook" id="about">
 					<header class="team-handbook-head">
 						<div>
-							<h2 class="section-title">
-								{#if data.about?.page && !team.archived}
-									<a href="/handbook/{data.about.page.slug}">{team.name} knowledge base</a>
-								{:else}
-									{team.name} knowledge base
-								{/if}
-							</h2>
+							<h2 class="section-title">{team.name} knowledge base</h2>
 							{#if data.about?.page?.edited_at}
 								<p class="hint" style="margin: 2px 0 0;">
 									Last committed by {data.about.page.editor ?? 'someone'}, {formatTimestamp(data.about.page.edited_at, data.zone)}
@@ -274,14 +260,11 @@
 						</div>
 						{#if !team.archived}
 							<div class="doc-actions">
-								{#if data.about?.pageEditable}
-									<a class="btn small primary" href={data.about?.page ? `/handbook/${data.about.page.slug}?edit` : `${data.root}/context`}>
-										{data.about?.page?.body ? 'Edit document' : 'Add document'}
+								<!-- One Edit for the team's document, its website info and its links: they open together. -->
+								{#if data.about?.pageEditable || (data.about?.canEditWebsite && data.about?.page)}
+									<a class="btn small" href={data.about?.page ? `/handbook/${data.about.page.slug}?edit` : `${data.root}/context`}>
+										{data.about?.page?.body || !data.about?.pageEditable ? 'Edit' : 'Add document'}
 									</a>
-								{/if}
-								{#if data.about?.page}
-									<a class="btn small" href="/handbook/{data.about.page.slug}">Open page</a>
-									<a class="btn small" href="{data.root}/document.md" download data-sveltekit-reload>Download .md</a>
 								{/if}
 							</div>
 						{/if}
@@ -314,10 +297,8 @@
 									<p class="hint" style="margin: 2px 0 0;">Not listed on the public website yet.</p>
 								{/if}
 							</div>
-							{#if !team.archived && data.about?.canEditWebsite && data.about?.page}
-								<a class="btn small" href="/handbook/{data.about.page.slug}?field=team-website#team-website">
-									{data.about.website ? 'Edit website info' : 'Add to website'}
-								</a>
+							{#if !team.archived && data.about?.canEditWebsite && data.about?.page && !data.about.website}
+								<a class="btn small" href="/handbook/{data.about.page.slug}?field=team-website#team-website">Add to website</a>
 							{/if}
 						</header>
 						{#if data.about?.line}<p class="team-line">{data.about.line}</p>{/if}
@@ -348,23 +329,6 @@
 			</div>
 		{:else if tab === 'tasks'}
 			<div class="stack">
-				{#if data.canCreate}
-					<details class="card disclose">
-						<summary>Submit a task to {team.name}</summary>
-						<div style="margin-top: 12px;">
-							<BoardTaskForm
-								action="{data.root}/board"
-								due={data.due}
-								members={data.manager ? data.members : undefined}
-								returnToBoard
-								returnPath="{data.root}?tab=tasks"
-								subteams={data.manager ? data.subteams.filter((s) => !s.archived) : undefined}
-								assignedPeople={data.assignedPeople}
-								assignedSubteams={data.assignedSubteams}
-							/>
-						</div>
-					</details>
-				{/if}
 				<Kanban tasks={data.tasks} legacy={data.legacy} viewer={v} today={data.today} back="{data.root}?tab=tasks" canCreate={data.canCreate} />
 			</div>
 		{:else if tab === 'meetings'}
@@ -495,21 +459,9 @@
 										<a href="/people/{m.id}">{m.name}</a>
 										<MemberTags {m} />
 										<span class="hint">{m.available_hours == null ? 'Hours not set' : `${m.available_hours} h/week`}</span>
-										{#if m.can_manage_page}<span class="tag">Page admin</span>{/if}
+										{#if m.can_manage_page && m.role !== 'exec'}<span class="tag">Page editor</span>{/if}
 									</div>
-									{#if isExec(v)}
-										<div class="doc-actions">
-											<PostButton
-												action="{data.root}/page-admins/{m.id}"
-												name="enabled"
-												value={m.can_manage_page ? '0' : '1'}
-												label={m.can_manage_page ? 'Remove page access' : 'Grant page access'}
-												removeLabel={m.can_manage_page ? `Remove page access for ${m.name}` : undefined}
-												cls="btn small"
-											/>
-											<MemberOptions {team} m={{ ...m, member_id: m.id }} />
-										</div>
-									{/if}
+									{#if isExec(v)}<MemberOptions {team} m={{ ...m, member_id: m.id }} />{/if}
 								</li>
 							{/each}
 						</ul>
@@ -642,15 +594,16 @@
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 		gap: 12px;
 	}
+	/* The name wraps; the "⋯" menu stays at the right edge, so its panel always opens on screen. */
 	.team-roster-row {
 		display: flex;
-		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
 		gap: 8px 12px;
 	}
 	.team-roster-person {
 		display: flex;
+		flex: 1;
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 6px 8px;

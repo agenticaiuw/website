@@ -27,22 +27,22 @@
 			<div>
 				<dt>Status</dt>
 				<dd>
+					<!-- Whoever can move the card changes its status right here; everyone else reads it. -->
 					<span class="task-title-line"
-						>{#if task.status === 'done'}{#if canMove}<MoveCard action="{href}/move" status="done" title={task.title} back={href} version={task.version} />{:else}<span
-									class="tick on done-mark"
-									role="img"
-									aria-label="Done"
-									title="Done"
-								></span>{/if}{:else}{BOARD_STATUSES.find(([status]) => status === task.status)?.[1]}{/if}</span
+						>{#if canMove}<MoveCard action="{href}/move" status={task.status} title={task.title} back={href} version={task.version} />{:else if task.status === 'done'}<span
+								class="tick on done-mark"
+								role="img"
+								aria-label="Done"
+								title="Done"
+							></span>{:else}{BOARD_STATUSES.find(([status]) => status === task.status)?.[1]}{/if}</span
 					>
 				</dd>
 			</div>
 			<div><dt>Due</dt><dd>{formatDate(task.due_date, data.today)}</dd></div>
 			<div><dt>Assigned to</dt><dd>{[task.people, task.subteams].filter(Boolean).join(' · ') || 'Unassigned'}</dd></div>
 		</dl>
-		{#if task.status !== 'done' && canMove}<MoveCard action="{href}/move" status={task.status} title={task.title} back={href} version={task.version} />{/if}
 		{#if !task.is_assigned && v.teamIds.has(task.team_id) && ['open', 'in_progress'].includes(task.status)}
-			<PostButton action="{href}/claim" label="Assign to me" back={href} />
+			<PostButton action="{href}/claim" label="Take it" back={href} />
 		{/if}
 		<Markdown text={task.details} empty="No details." />
 		{#if data.manager || task.created_by === v.id}

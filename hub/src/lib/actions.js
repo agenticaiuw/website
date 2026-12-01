@@ -779,6 +779,13 @@ export function siteForm(form) {
 	root.addEventListener('input', (e) => e.target.matches('textarea') && fit(e.target));
 	root.addEventListener('toggle', (e) => e.target.open && e.target.querySelectorAll('textarea').forEach(fit), true);
 	root.querySelectorAll('textarea').forEach((t) => t.offsetParent && fit(t));
+	// A list line wraps too; Enter saves there as well, since a line has no line breaks.
+	root.addEventListener('keydown', (e) => {
+		if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.target.matches('.site-string textarea')) {
+			e.preventDefault();
+			form.requestSubmit();
+		}
+	});
 	// The change note is one line that wraps on narrow screens; Enter still saves, as it did.
 	form.querySelector('[data-note]')?.addEventListener('keydown', (e) => {
 		if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {

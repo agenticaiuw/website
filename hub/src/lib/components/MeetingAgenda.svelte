@@ -105,7 +105,7 @@
 <section class="card stack meeting-doc" aria-label="Agenda" id="agenda">
 	<div class="agenda-heading">
 		<h2 class="section-title" style="margin: 0;">Agenda</h2>
-		{#if !editing}<button type="button" class="btn small" onclick={startEdit}>{fullAgenda ? 'Edit' : 'Write agenda'}</button>{/if}
+		{#if !editing}<button type="button" class="btn small" onclick={startEdit}>{fullAgenda ? 'Edit agenda' : 'Write agenda'}</button>{/if}
 	</div>
 	{#if editing}
 		<form method="post" action="/meetings/{m.id}/agenda" class="stack doc-editor" onsubmit={() => dropDraft(draftKey)}>

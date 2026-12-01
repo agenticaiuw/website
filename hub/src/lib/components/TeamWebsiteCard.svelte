@@ -19,16 +19,22 @@
 		here,
 		sources,
 		canSeeHistory = false,
-		result = null
+		result = null,
+		open = false,
+		guard
 	}: {
 		entry: TeamWebsiteEntry;
 		here: string;
 		sources: Sources;
 		canSeeHistory?: boolean;
 		result?: TeamWebsiteResult | null;
+		/** The page is being edited, so this card's fields are open too. */
+		open?: boolean;
+		/** Can stop a save (unsaved text elsewhere on the page). */
+		guard?: (e: Event) => void;
 	} = $props();
 
-	const editing = $derived(!!entry.editor && (page.url.searchParams.get('field') === 'team-website' || !!result));
+	const editing = $derived(!!entry.editor && (open || page.url.searchParams.get('field') === 'team-website' || !!result));
 	const publicUrl = $derived(entry.display?.k ? `${SITE}/teams/${entry.display.k}/` : `${SITE}/teams/`);
 	const editUrl = $derived(`${here}?field=team-website#team-website`);
 	const codeHref = (folder: string) => (entry.repoHref ? `${entry.repoHref}/tree/main/${folder.replace(/^\/+/, '')}` : '');
@@ -50,7 +56,7 @@
 			<h2>On the website</h2>
 			{#if entry.editor && !editing}
 				<div class="controls">
-					<a class="btn small" href={editUrl}>{entry.exists ? 'Edit' : 'Add to website'}</a>
+					{#if !entry.exists}<a class="btn small" href={editUrl}>Add to website</a>{/if}
 					{#if canSeeHistory}<a class="hint" href="/site/teams/history">History</a>{/if}
 				</div>
 			{/if}
@@ -65,7 +71,7 @@
 		{/if}
 
 		{#if editing && entry.editor && formData}
-			<form method="post" action="{here}?/teamWebsite" class="stack" use:siteForm>
+			<form method="post" action="{here}?/teamWebsite" class="stack" use:siteForm onsubmit={guard}>
 				<input type="hidden" name="data" />
 				<input type="hidden" name="base" value={entry.editor.base} />
 				{#if result?.errors.length}
@@ -94,15 +100,15 @@
 					{/if}
 				</div>
 				<p class="hint">
-					Name, head, and leads come from the <a href="/teams/{entry.teamId}?tab=members">{entry.teamName} roster</a>{#if peopleLine} ({peopleLine}){/if}.
+					Name, head, and leads come from the <a href="/teams/{entry.teamId}?tab=members">{entry.teamName} roster</a>{#if peopleLine}{' '}({peopleLine}){/if}.
 				</p>
 				<label class="field">
 					<span class="label">Change note (optional)</span>
-					<input name="note" data-note maxlength="200" value={result?.note ?? ''} placeholder="e.g., Updated fall semester goals" />
+					<input name="note" data-note maxlength="200" value={result?.note ?? ''} />
 				</label>
 				<div class="row">
 					<button class="btn primary">{entry.exists ? 'Save to website' : 'Add to website'}</button>
-					<a class="btn" href="{here}#team-website">Cancel</a>
+					{#if !open}<a class="btn" href="{here}#team-website">Cancel</a>{/if}
 				</div>
 			</form>
 			{#if entry.editor.canRemove}
