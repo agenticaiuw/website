@@ -1,7 +1,8 @@
 import { requestsWrittenUpdates } from '$lib/meeting-teams';
 import { boardTasks } from '$lib/server/board';
-import { addDays, todayIn } from '$lib/dates';
+import { addDays } from '$lib/dates';
 import { all, first, groupStats, MEETING_EXPECTED, MEETING_SELECT, MEETING_VISIBLE, TASK_SELECT, visible } from '$lib/server/db';
+import { clubNow, notOver } from '$lib/server/meeting-content';
 import { openCheckIns } from '$lib/server/meetings';
 import { canAssign, isExec } from '$lib/perm';
 import type { MeetingRow, TaskRow } from '$lib/types';
@@ -9,21 +10,22 @@ import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals: { env, viewer: v } }) => {
 	const db = env.DB;
-	const today = todayIn(env.TIMEZONE);
+	const { date: today, time: nowTime } = clubNow(env.TIMEZONE);
 
 	const [mine, assignedByMe, upcoming, clubOverdue, shared, checkIns] = await Promise.all([
 		all<TaskRow>(db, `${TASK_SELECT} WHERE t.assignee_id = ? AND t.status = 'open' ORDER BY t.due_date, t.id`, v.id),
 		canAssign(v)
 			? all<TaskRow>(db, `${TASK_SELECT} WHERE t.assigned_by = ? AND t.assignee_id != ? AND t.status = 'open' ORDER BY t.due_date, t.id LIMIT 300`, v.id, v.id)
 			: Promise.resolve([]),
-		// A repeating meeting shows once, at its next date.
+		// What hasn't ended yet. A repeating meeting shows once, at its next date that isn't over.
 		all<MeetingRow>(
 			db,
-			`${MEETING_SELECT} WHERE ${visible(v, MEETING_VISIBLE)} AND m.date >= ?2
-			 AND (m.series_id IS NULL OR m.date = (SELECT MIN(x.date) FROM meetings x WHERE x.series_id = m.series_id AND x.date >= ?2))
+			`${MEETING_SELECT} WHERE ${visible(v, MEETING_VISIBLE)} AND ${notOver('m', '?2', '?3')}
+			 AND (m.series_id IS NULL OR m.date = (SELECT MIN(x.date) FROM meetings x WHERE x.series_id = m.series_id AND ${notOver('x', '?2', '?3')}))
 			 ORDER BY m.date, m.time LIMIT 5`,
 			v.id,
-			today
+			today,
+			nowTime
 		),
 		isExec(v) ? first<{ n: number; people: number }>(db, "SELECT COUNT(*) AS n, COUNT(DISTINCT assignee_id) AS people FROM tasks WHERE status = 'open' AND due_date < ?", today) : Promise.resolve(null),
 		boardTasks(db, v.id, { assignee: v.id, status: 'open' }),

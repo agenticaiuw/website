@@ -6,13 +6,29 @@ export const FILE_PART = 1024 * 1024;
 export const MEETING_FILE_BUDGET = 64 * FILE_PART;
 export const TOTAL_FILE_BUDGET = 256 * FILE_PART;
 
+/** The club's date and time right now, written the way meetings store theirs. */
+export function clubNow(timeZone: string, now = new Date()) {
+	return {
+		date: todayIn(timeZone, now),
+		time: new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(now)
+	};
+}
+
+/** A meeting with no end time runs to the end of its day: the hub can't tell when it finished. */
 export function meetingTiming(m: Pick<Meeting, 'date' | 'time' | 'end_time'>, timeZone: string, now = new Date()) {
-	const date = todayIn(timeZone, now);
-	const time = new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(now);
+	const { date, time } = clubNow(timeZone, now);
 	const started = date > m.date || (date === m.date && time >= m.time);
 	const ended = date > m.date || (date === m.date && !!m.end_time && time >= m.end_time);
 	return { started, ended };
 }
+
+/**
+ * SQL for "this meeting isn't over", by the same rule as `meetingTiming().ended`, so lists of
+ * what's coming up drop a meeting once it ends, not at midnight. `date` and `time` are the
+ * placeholders bound to `clubNow()`; put NOT in front for the meetings that are over.
+ */
+export const notOver = (alias: string, date: string, time: string) =>
+	`(${alias}.date > ${date} OR (${alias}.date = ${date} AND (${alias}.end_time = '' OR ${alias}.end_time > ${time})))`;
 
 /**
  * Whether someone may mark themselves here: the meeting is on, it's theirs (or a club event), and

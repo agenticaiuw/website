@@ -4,6 +4,7 @@ import type { MeetingListRow } from '$lib/meetings';
 import { isExec } from '$lib/perm';
 import { all, meetingById, MEETING_VISIBLE, teams, visible } from '$lib/server/db';
 import { readForm, str } from '$lib/server/form';
+import { clubNow, notOver } from '$lib/server/meeting-content';
 import { invitesAndSkips, LIST_SELECT, readMeeting, repeatDates, runnerFor, setTeams, setWho } from '$lib/server/meetings';
 import { announceMeeting, notifyHost } from '$lib/server/reminders';
 import type { Actions, PageServerLoad } from './$types';
@@ -12,7 +13,7 @@ import type { Actions, PageServerLoad } from './$types';
 const SOON_DAYS = 21;
 
 export const load: PageServerLoad = async ({ url, locals: { env, viewer: v } }) => {
-	const today = todayIn(env.TIMEZONE);
+	const { date: today, time: nowTime } = clubNow(env.TIMEZONE);
 	const q = url.searchParams;
 	const events = q.get('kind') === 'event';
 	const selectedTeams = [...new Set(q.getAll('team').flatMap((value) => value.split(',')).map(Number).filter((n) => Number.isInteger(n) && n > 0))];
@@ -20,13 +21,15 @@ export const load: PageServerLoad = async ({ url, locals: { env, viewer: v } }) 
 	const rawDate = q.get('date') ?? '';
 	const date = isDate(rawDate) ? rawDate : '';
 	const where = [visible(v, MEETING_VISIBLE)];
-	const params: (string | number)[] = [v.id, today];
+	const params: (string | number)[] = [v.id, today, nowTime];
+	// A meeting moves from upcoming to past when it ends, not at midnight.
+	const upcomingNow = notOver('m', '?2', '?3');
 	if (events) where.push("m.kind = 'event'");
 	if (selectedTeams.length) where.push(`m.id IN (SELECT meeting_id FROM meeting_teams WHERE team_id IN (SELECT value FROM json_each(?${params.push(JSON.stringify(selectedTeams))})))`);
 	if (date) where.push(`m.date ${dateMode === 'before' ? '<' : dateMode === 'after' ? '>' : '='} ?${params.push(date)}`);
 	const [upcoming, past, teamList] = await Promise.all([
-		all<MeetingListRow>(env.DB, `${LIST_SELECT} WHERE ${where.join(' AND ')} AND m.date >= ?2 ORDER BY m.date, m.time LIMIT 300`, ...params),
-		all<MeetingListRow>(env.DB, `${LIST_SELECT} WHERE ${where.join(' AND ')} AND m.date < ?2 ORDER BY m.date DESC, m.time DESC LIMIT 300`, ...params),
+		all<MeetingListRow>(env.DB, `${LIST_SELECT} WHERE ${where.join(' AND ')} AND ${upcomingNow} ORDER BY m.date, m.time LIMIT 300`, ...params),
+		all<MeetingListRow>(env.DB, `${LIST_SELECT} WHERE ${where.join(' AND ')} AND NOT ${upcomingNow} ORDER BY m.date DESC, m.time DESC LIMIT 300`, ...params),
 		teams(env.DB)
 	]);
 	const cutoff = addDays(today, SOON_DAYS);

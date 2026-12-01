@@ -5,6 +5,7 @@ import { all, BUSINESS_TEAM, first, MEETING_SELECT, MEETING_VISIBLE, TASK_ON_TEA
 import { canRemoveFile, type ClubFile } from './files';
 import { id, isHttpUrl } from './form';
 import { commitLog } from './kb-commits';
+import { clubNow, notOver } from './meeting-content';
 import { teamLibrary, teamRoster, teamSubteams } from './teams';
 import { fillLive, hasLive } from '../live';
 import { canRunBusiness, isExec } from '../perm';
@@ -26,7 +27,7 @@ export async function loadTeamPage(env: Env, v: Viewer, url: URL, teamParam: str
 	const team = await first<Team>(db, 'SELECT * FROM teams WHERE id = ?', id(teamParam));
 	if (!team || (team.kind === 'exec' && !isExec(v))) error(404, 'Not found');
 	const root = `/teams/${team.id}`;
-	const today = todayIn(env.TIMEZONE);
+	const { date: today, time: nowTime } = clubNow(env.TIMEZONE);
 	const [members, subteams] = await Promise.all([teamRoster(db, team.id), teamSubteams(db, team.id)]);
 	const editable = isExec(v) || members.some((m) => m.id === v.id && m.can_manage_page);
 	const visible = subteams.filter((s) => !s.archived || editable);
@@ -51,8 +52,9 @@ export async function loadTeamPage(env: Env, v: Viewer, url: URL, teamParam: str
 			: all<TaskRow>(db, `${TASK_SELECT} WHERE ${TASK_ON_TEAM(2)} AND ${canSee(v, TASK_VISIBLE)} AND COALESCE(t.club_needs_form, 0) = 0 AND (t.status = 'open' OR t.completed_at >= ?3) ORDER BY t.due_date, t.id LIMIT 300`, v.id, team.id, addDays(today, -30)),
 		all<{ subteam_id: number; member_id: number }>(db, 'SELECT subteam_id, member_id FROM subteam_members WHERE team_id = ?', team.id),
 		teamLibrary(db, v, team.id),
-		selected ? Promise.resolve([]) : all<MeetingRow>(db, `${MEETING_SELECT} WHERE ${meetingsOn} AND m.date >= ?3 ORDER BY m.date, m.time LIMIT 10`, v.id, team.id, today),
-		selected ? Promise.resolve([]) : all<MeetingRow>(db, `${MEETING_SELECT} WHERE ${meetingsOn} AND m.date < ?3 ORDER BY m.date DESC, m.time DESC LIMIT 5`, v.id, team.id, today),
+		// A meeting moves from upcoming to recent when it ends, not at midnight.
+		selected ? Promise.resolve([]) : all<MeetingRow>(db, `${MEETING_SELECT} WHERE ${meetingsOn} AND ${notOver('m', '?3', '?4')} ORDER BY m.date, m.time LIMIT 10`, v.id, team.id, today, nowTime),
+		selected ? Promise.resolve([]) : all<MeetingRow>(db, `${MEETING_SELECT} WHERE ${meetingsOn} AND NOT ${notOver('m', '?3', '?4')} ORDER BY m.date DESC, m.time DESC LIMIT 5`, v.id, team.id, today, nowTime),
 		// Outside contacts live on the Business team's page, for execs and the team.
 		!selected && isBusinessTeam && canSeeBusinessTools ? contactsSection(db, url) : Promise.resolve(null),
 		// People who signed up for the team at /join, for its execs and leads.
