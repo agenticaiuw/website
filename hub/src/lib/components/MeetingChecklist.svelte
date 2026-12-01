@@ -4,7 +4,8 @@
 
 	export type ChecklistItem = { id: number; title: string; done: number };
 
-	let { m, checklist }: { m: MeetingRow; checklist: ChecklistItem[] } = $props();
+	/** Before the meeting starts the card is for writing the list, so the add row comes first; after that it's for ticking, and the add row sits below. */
+	let { m, checklist, started }: { m: MeetingRow; checklist: ChecklistItem[]; started: boolean } = $props();
 	let editingId = $state<number | null>(null);
 	let editDraft = $state('');
 	let newTitle = $state('');
@@ -37,6 +38,29 @@
 	}
 </script>
 
+{#snippet add()}
+	<li class="rem-row rem-add">
+		<span class="rem-plus" aria-hidden="true">+</span>
+		<form
+			method="post"
+			action="/meetings/{m.id}/checklist"
+			class="rem-edit-form"
+			onsubmit={(e) => post(e, () => (newTitle = ''))}
+		>
+			<input type="hidden" name="op" value="add" />
+			<input
+				class="rem-input"
+				name="title"
+				maxlength={300}
+				required
+				bind:value={newTitle}
+				placeholder="New checklist item…"
+				aria-label="New checklist item"
+			/>
+		</form>
+	</li>
+{/snippet}
+
 <section class="rem-panel rem-checklist" id="checklist" aria-labelledby="checklist-title">
 	<header class="rem-head">
 		<div class="rem-title-row">
@@ -49,6 +73,8 @@
 	</header>
 
 	<ul class="rem-list">
+		{#if !started}{@render add()}{/if}
+
 		{#each checklist as item (item.id)}
 			<li class="rem-row" class:is-done={!!item.done}>
 				<form method="post" action="/meetings/{m.id}/checklist" onsubmit={(e) => post(e)} class="rem-inline">
@@ -95,26 +121,7 @@
 			</li>
 		{/each}
 
-		<li class="rem-row rem-add">
-			<span class="rem-plus" aria-hidden="true">+</span>
-			<form
-				method="post"
-				action="/meetings/{m.id}/checklist"
-				class="rem-edit-form"
-				onsubmit={(e) => post(e, () => (newTitle = ''))}
-			>
-				<input type="hidden" name="op" value="add" />
-				<input
-					class="rem-input"
-					name="title"
-					maxlength={300}
-					required
-					bind:value={newTitle}
-					placeholder="New checklist item…"
-					aria-label="New checklist item"
-				/>
-			</form>
-		</li>
+		{#if started}{@render add()}{/if}
 	</ul>
 </section>
 

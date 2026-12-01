@@ -543,7 +543,7 @@ const TOOLS: ToolEntry[] = [
 	},
 	{
 		name: 'get_meeting',
-		description: 'Get details for a meeting: metadata, agenda items, attendance, summaries, updates, and action items.',
+		description: 'Get details for a meeting: metadata, agenda items, checklist, decisions (open questions and what was decided), attendance, summaries, updates, and action items.',
 		inputSchema: {
 			type: 'object',
 			properties: { id: { type: 'integer', description: 'Meeting ID' } },
@@ -555,7 +555,7 @@ const TOOLS: ToolEntry[] = [
 			const m = await first<MeetingRow>(env.DB, `${MEETING_SELECT} WHERE m.id = ?`, mid);
 			if (!m) throw new Error('Meeting not found.');
 			if (m.team_kind === 'exec' && !isExec(v)) throw new Error('Meeting not found.');
-			const [agendaItems, attendance, actions, updates] = await Promise.all([
+			const [agendaItems, attendance, actions, updates, checklist, decisions] = await Promise.all([
 				all(env.DB, 'SELECT * FROM meeting_agenda_items WHERE meeting_id = ? ORDER BY sort, id', mid).catch(() => []),
 				all(
 					env.DB,
@@ -567,12 +567,21 @@ const TOOLS: ToolEntry[] = [
 					env.DB,
 					'SELECT u.member_id, m.name, u.body, u.updated_at FROM meeting_updates u JOIN members m ON m.id = u.member_id WHERE u.meeting_id = ? ORDER BY u.updated_at DESC',
 					mid
+				).catch(() => []),
+				all<{ id: number; title: string; done: number }>(env.DB, 'SELECT id, title, done FROM meeting_checklist WHERE meeting_id = ? ORDER BY sort, id', mid).catch(() => []),
+				all<{ id: number; question: string; summary: string; kb_slug: string; kb_title: string }>(
+					env.DB,
+					"SELECT id, question, summary, kb_slug, kb_title FROM meeting_decisions WHERE meeting_id = ? ORDER BY summary != '', id",
+					mid
 				).catch(() => [])
 			]);
 			return {
 				meeting: meetingJson(m, env.APP_URL),
 				notes: m.notes,
 				agenda_items: agendaItems,
+				checklist: checklist.map((c) => ({ id: c.id, title: c.title, done: !!c.done })),
+				// `decided` is false while a question is still open; `summary` is then empty.
+				decisions: decisions.map((d) => ({ ...d, decided: !!d.summary })),
 				attendance,
 				updates,
 				actions: actions.map((t) => taskJson(t, env.APP_URL))
@@ -765,14 +774,14 @@ const TOOLS: ToolEntry[] = [
 	},
 	{
 		name: 'manage_meeting_checklist',
-		description: 'Add, toggle, or delete an item on an in-meeting checklist.',
+		description: "Add, edit, toggle, or delete an item on a meeting's checklist. Items can be written before the meeting and ticked off during it; get_meeting lists them with their IDs.",
 		inputSchema: {
 			type: 'object',
 			properties: {
 				id: { type: 'integer', description: 'Meeting ID' },
-				op: { type: 'string', enum: ['add', 'toggle', 'delete'], description: 'Operation (default: add)' },
-				title: { type: 'string', description: 'Checklist item text (for add)' },
-				item_id: { type: 'integer', description: 'Checklist item ID (for toggle or delete)' }
+				op: { type: 'string', enum: ['add', 'edit', 'toggle', 'delete'], description: 'Operation (default: add)' },
+				title: { type: 'string', description: 'Checklist item text (for add or edit)' },
+				item_id: { type: 'integer', description: 'Checklist item ID (for edit, toggle or delete)' }
 			},
 			required: ['id']
 		},
@@ -788,24 +797,63 @@ const TOOLS: ToolEntry[] = [
 	},
 	{
 		name: 'add_meeting_decision',
-		description: 'Record a decision in a meeting linked directly to a Knowledge Base page (optionally appending it there).',
+		description:
+			'Add a decision to a meeting. Give `question` alone to write down something to decide (before or during the meeting), `summary` alone to record a decision, or both. A Knowledge Base page is optional. Use edit_meeting_decision to record what was decided on an open question.',
 		inputSchema: {
 			type: 'object',
 			properties: {
 				id: { type: 'integer', description: 'Meeting ID' },
-				summary: { type: 'string', description: 'What was decided' },
-				kb_slug: { type: 'string', description: 'Knowledge Base page slug to link (and optionally append) to' },
-				append_kb: { type: 'boolean', description: 'Append the decision to the Knowledge Base page (default: true)' }
+				question: { type: 'string', description: 'What is to be decided' },
+				summary: { type: 'string', description: 'What was decided (leave out while it is still open)' },
+				kb_slug: { type: 'string', description: 'Optional Knowledge Base page slug to link to' },
+				append_kb: { type: 'boolean', description: 'When a summary and kb_slug are given, also append the decision to that page (default: true)' }
 			},
-			required: ['id', 'summary']
+			required: ['id']
 		},
 		run: async (_env, _v, args, dispatch) => {
 			const mid = n(args.id);
 			if (!mid) throw new Error('id is required.');
+			const question = s(args.question, 2000);
+			const summary = s(args.summary, 2000);
+			if (!question && !summary) throw new Error('Give a question, a summary, or both.');
 			return dispatch(`/meetings/${mid}/decisions`, {
 				op: 'add',
-				summary: s(args.summary, 2000),
+				question,
+				summary,
 				kb_slug: s(args.kb_slug, 120),
+				append_kb: args.append_kb === false ? '0' : '1'
+			});
+		}
+	},
+	{
+		name: 'edit_meeting_decision',
+		description:
+			"Change or delete one of a meeting's decisions (get_meeting lists them with their IDs). Give `summary` to record what was decided on an open question; an empty summary makes it open again. Fields left out keep their value.",
+		inputSchema: {
+			type: 'object',
+			properties: {
+				id: { type: 'integer', description: 'Meeting ID' },
+				decision_id: { type: 'integer', description: 'Decision ID' },
+				op: { type: 'string', enum: ['edit', 'delete'], description: 'Operation (default: edit)' },
+				question: { type: 'string', description: 'What is to be decided' },
+				summary: { type: 'string', description: 'What was decided' },
+				kb_slug: { type: 'string', description: 'Knowledge Base page slug to link to (empty removes the link)' },
+				append_kb: { type: 'boolean', description: 'When this records the decision for the first time and it has a page, also append it to that page (default: true)' }
+			},
+			required: ['id', 'decision_id']
+		},
+		run: async (_env, _v, args, dispatch) => {
+			const mid = n(args.id);
+			const decisionId = n(args.decision_id);
+			if (!mid || !decisionId) throw new Error('id and decision_id are required.');
+			if (s(args.op, 20) === 'delete') return dispatch(`/meetings/${mid}/decisions`, { op: 'delete', decision_id: decisionId });
+			const text = (v: unknown, max: number) => (typeof v === 'string' ? s(v, max) : undefined);
+			return dispatch(`/meetings/${mid}/decisions`, {
+				op: 'edit',
+				decision_id: decisionId,
+				question: text(args.question, 2000),
+				summary: text(args.summary, 2000),
+				kb_slug: text(args.kb_slug, 120),
 				append_kb: args.append_kb === false ? '0' : '1'
 			});
 		}

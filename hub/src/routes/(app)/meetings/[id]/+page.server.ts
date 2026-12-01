@@ -124,9 +124,10 @@ export const load: PageServerLoad = async ({ params, url, locals: { env, viewer:
 			'SELECT id, title, done FROM meeting_checklist WHERE meeting_id = ? ORDER BY sort, id',
 			m.id
 		).catch(() => []),
-		all<{ id: number; summary: string; kb_slug: string; kb_title: string; created_at: string }>(
+		// What's still to decide comes first, then what was decided, each in the order it was written down.
+		all<{ id: number; question: string; summary: string; kb_slug: string; kb_title: string; created_at: string }>(
 			db,
-			'SELECT id, summary, kb_slug, kb_title, created_at FROM meeting_decisions WHERE meeting_id = ? ORDER BY id DESC',
+			"SELECT id, question, summary, kb_slug, kb_title, created_at FROM meeting_decisions WHERE meeting_id = ? ORDER BY summary != '', id",
 			m.id
 		).catch(() => []),
 		kbPagesFor(db, v).catch(() => [])
@@ -184,6 +185,7 @@ export const load: PageServerLoad = async ({ params, url, locals: { env, viewer:
 		noUpdate: requestsUpdates && m.kind === 'meeting' ? roster_.filter((r) => !updates.some((u) => u.member_id === r.id)).map((r) => r.name) : [],
 		mayUpdate: requestsUpdates && !timing.ended && !!myAttendance,
 		seriesLeft: series.length,
+		started: timing.started,
 		ended: timing.ended,
 		selectedView: (view && VIEWS.includes(view) ? view : 'meeting') as MeetingView,
 		defaultDue: addDays(m.date > today ? m.date : today, 7),

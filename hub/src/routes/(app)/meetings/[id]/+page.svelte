@@ -127,107 +127,102 @@
 	</nav>
 
 	<div id="meeting-main-panel" class="meeting-tab-panel meeting-unified" role="tabpanel" aria-labelledby="meeting-tab" hidden={view !== 'meeting'}>
-		<!-- BEFORE THE MEETING -->
-		{#if !editingNotes}
-			<section class="meeting-phase" aria-labelledby="phase-before">
-				<div class="phase-header">
-					<span class="phase-badge phase-before-badge" id="phase-before">Before the meeting</span>
-					<span class="phase-rule" aria-hidden="true"></span>
-				</div>
-				<div class:grid-2={!editingAgenda && hasBeforeAside} class:wide-left={!editingAgenda && hasBeforeAside}>
-					<div class="stack">
-						<MeetingAgenda {m} content={data.content} bind:editing={editingAgenda} />
-					</div>
-					{#if !editingAgenda && hasBeforeAside}
-						<aside class="stack">
-							{#if data.toRemind > 0 && (data.reminded || data.remindAhead.length > 0)}
-								<p class="hint reminder-note" style="margin: 0;">
-									{data.remindAhead.length
-										? `Reminder email${data.remindAhead.length > 1 ? 's go' : ' goes'} to ${people(data.toRemind)} on ${data.remindAhead.map((t) => formatTimestamp(new Date(t).toISOString(), data.zone)).join(' and ')}.`
-										: `Reminder emailed to ${people(data.toRemind)}.`}
-									<a href="/meetings/{m.id}/reminder" target="_blank">Preview</a>
-								</p>
-							{/if}
-							{#if data.mayUpdate || data.noUpdate.length || data.updates.length}
-								<div class="stack" style="gap: 10px;">
-									<h2 class="section-title" id="updates" style="margin: 0;">Written updates</h2>
-									{#if data.mayUpdate}
-										{@const mine = data.updates.find((u) => u.member_id === v.id)}
-										<form method="post" action="/meetings/{m.id}/update" class="card stack">
-											<Field label="Your update" hint="What you've actually done since last time, and your blockers.">
-												<textarea name="body" rows={3} maxlength={2000} value={mine?.body ?? ''}></textarea>
-											</Field>
-											<div><button class="btn primary">Save update</button></div>
-										</form>
-									{/if}
-									{#each data.updates as u (u.member_id)}
-										<div class="card update">
-											<p class="update-who"><a href="/people/{u.member_id}">{u.name}</a></p>
-											<Markdown text={u.body} />
-										</div>
-									{:else}
-										{#if !data.mayUpdate}<p class="hint" style="margin: 0;">No updates.</p>{/if}
-									{/each}
-									{#if data.noUpdate.length}<p class="hint" style="margin: 0;">No update yet: {data.noUpdate.join(', ')}</p>{/if}
-								</div>
-							{/if}
-						</aside>
-					{/if}
-				</div>
-			</section>
+		<!-- The page runs top to bottom in the order a meeting does. The phase is said once, here: it
+		     changes what the cards below put first, and locks nothing. -->
+		{#if !data.ended}
+			<div class="phase-header">
+				<span class="phase-badge" class:phase-before-badge={!data.started} class:phase-during-badge={data.started}
+					>{data.started ? 'During the meeting' : 'Before the meeting'}</span
+				>
+				<span class="phase-rule" aria-hidden="true"></span>
+			</div>
 		{/if}
 
-		<!-- DURING THE MEETING -->
-		{#if !editingAgenda}
-			<section class="meeting-phase" aria-labelledby="phase-during">
-				<div class="phase-header">
-					<span class="phase-badge phase-during-badge" id="phase-during">During the meeting</span>
-					<span class="phase-rule" aria-hidden="true"></span>
+		{#if !editingNotes}
+			<div class:grid-2={!editingAgenda && hasBeforeAside} class:wide-left={!editingAgenda && hasBeforeAside}>
+				<div class="stack">
+					<MeetingAgenda {m} content={data.content} bind:editing={editingAgenda} />
 				</div>
-
-				{#if !editingNotes}
-					<div class="meeting-trackers-grid">
-						<MeetingChecklist {m} checklist={data.checklist} />
-						<MeetingDecisionsList {m} decisions={data.decisions} kbPages={data.kbPages} />
-					</div>
-				{/if}
-
-				<MeetingSummary {m} revisions={data.summary} bind:editing={editingNotes} />
-
-				{#if !editingNotes}
-					<section class="actions-panel" id="actions" aria-labelledby="actions-title">
-						<header class="actions-head">
-							<div class="actions-title-row">
-								<span class="actions-icon" aria-hidden="true">→</span>
-								<h3 class="actions-title" id="actions-title">Action items</h3>
-							</div>
-							{#if data.actions.length}
-								<span class="actions-count">{data.actions.filter((t) => t.status === 'done').length}/{data.actions.length} done</span>
-							{/if}
-						</header>
-						<TaskList tasks={data.actions} {today} viewer={v} show={['assignee']} back="/meetings/{m.id}#actions" empty="No action items yet." />
-						{#if data.editable}
-							<form method="post" action="/meetings/{m.id}/actions" class="action-form actions-add-box">
-								<p class="hint" style="margin: 0 0 10px;">
-									{joint ? `Each action item becomes a task on the person's team (${teamNames(m)})` : `Each action item becomes a ${m.team_name} task`}: the person is emailed now and reminded until it's done.
-								</p>
-								<div class="action-rows" data-rows>
-									<div class="action-row" data-row>
-										<input name="title" placeholder="What needs to happen" maxlength={200} aria-label="Action item" />
-										<MemberSelect name="assignee" members={data.people} blank="Who" />
-										<input type="date" name="due" value={data.defaultDue} aria-label="Due date" />
-									</div>
-								</div>
-								<div class="form-actions">
-									<button type="button" class="btn ghost" use:addRow>+ Another</button>
-									<button class="btn primary">Add action items</button>
-								</div>
-							</form>
-							{#if here.length}<p class="hint" style="margin: 0;">Here without an action item: {here.join(', ')}</p>{/if}
+				{#if !editingAgenda && hasBeforeAside}
+					<aside class="stack">
+						{#if data.toRemind > 0 && (data.reminded || data.remindAhead.length > 0)}
+							<p class="hint reminder-note" style="margin: 0;">
+								{data.remindAhead.length
+									? `Reminder email${data.remindAhead.length > 1 ? 's go' : ' goes'} to ${people(data.toRemind)} on ${data.remindAhead.map((t) => formatTimestamp(new Date(t).toISOString(), data.zone)).join(' and ')}.`
+									: `Reminder emailed to ${people(data.toRemind)}.`}
+								<a href="/meetings/{m.id}/reminder" target="_blank">Preview</a>
+							</p>
 						{/if}
-					</section>
+						{#if data.mayUpdate || data.noUpdate.length || data.updates.length}
+							<div class="stack" style="gap: 10px;">
+								<h2 class="section-title" id="updates" style="margin: 0;">Written updates</h2>
+								{#if data.mayUpdate}
+									{@const mine = data.updates.find((u) => u.member_id === v.id)}
+									<form method="post" action="/meetings/{m.id}/update" class="card stack">
+										<Field label="Your update" hint="What you've actually done since last time, and your blockers.">
+											<textarea name="body" rows={3} maxlength={2000} value={mine?.body ?? ''}></textarea>
+										</Field>
+										<div><button class="btn primary">Save update</button></div>
+									</form>
+								{/if}
+								{#each data.updates as u (u.member_id)}
+									<div class="card update">
+										<p class="update-who"><a href="/people/{u.member_id}">{u.name}</a></p>
+										<Markdown text={u.body} />
+									</div>
+								{:else}
+									{#if !data.mayUpdate}<p class="hint" style="margin: 0;">No updates.</p>{/if}
+								{/each}
+								{#if data.noUpdate.length}<p class="hint" style="margin: 0;">No update yet: {data.noUpdate.join(', ')}</p>{/if}
+							</div>
+						{/if}
+					</aside>
 				{/if}
-			</section>
+			</div>
+		{/if}
+
+		{#if !editingAgenda && !editingNotes}
+			<MeetingChecklist {m} checklist={data.checklist} started={data.started} />
+			<MeetingDecisionsList {m} decisions={data.decisions} kbPages={data.kbPages} started={data.started} />
+
+			<!-- Action items come out of the meeting, so before it starts an empty list stays folded. -->
+			<details class="actions-panel" id="actions" open={data.started || data.actions.length > 0}>
+				<summary class="actions-head">
+					<div class="actions-title-row">
+						<span class="actions-icon" aria-hidden="true">→</span>
+						<h3 class="actions-title" id="actions-title">Action items</h3>
+					</div>
+					{#if data.actions.length}
+						<span class="actions-count">{data.actions.filter((t) => t.status === 'done').length}/{data.actions.length} done</span>
+					{/if}
+				</summary>
+				<div class="actions-body">
+					<TaskList tasks={data.actions} {today} viewer={v} show={['assignee']} back="/meetings/{m.id}#actions" empty="No action items yet." />
+					{#if data.editable}
+						<form method="post" action="/meetings/{m.id}/actions" class="action-form actions-add-box">
+							<p class="hint" style="margin: 0 0 10px;">
+								{joint ? `Each action item becomes a task on the person's team (${teamNames(m)})` : `Each action item becomes a ${m.team_name} task`}: the person is emailed now and reminded until it's done.
+							</p>
+							<div class="action-rows" data-rows>
+								<div class="action-row" data-row>
+									<input name="title" placeholder="What needs to happen" maxlength={200} aria-label="Action item" />
+									<MemberSelect name="assignee" members={data.people} blank="Who" />
+									<input type="date" name="due" value={data.defaultDue} aria-label="Due date" />
+								</div>
+							</div>
+							<div class="form-actions">
+								<button type="button" class="btn ghost" use:addRow>+ Another</button>
+								<button class="btn primary">Add action items</button>
+							</div>
+						</form>
+						{#if here.length}<p class="hint" style="margin: 0;">Here without an action item: {here.join(', ')}</p>{/if}
+					{/if}
+				</div>
+			</details>
+		{/if}
+
+		{#if !editingAgenda}
+			<MeetingSummary {m} revisions={data.summary} bind:editing={editingNotes} />
 		{/if}
 
 		<!-- PAST MEETINGS -->
@@ -344,12 +339,11 @@
 	.meeting-unified {
 		display: flex;
 		flex-direction: column;
-		gap: 28px;
+		gap: 18px;
 	}
-	.meeting-phase {
-		display: flex;
-		flex-direction: column;
-		gap: 16px;
+	/* The flex layout above would otherwise show this panel under the other two tabs as well. */
+	.meeting-unified[hidden] {
+		display: none;
 	}
 	.phase-header {
 		display: flex;
@@ -380,39 +374,48 @@
 		height: 1px;
 		background: var(--line);
 	}
-	.meeting-trackers-grid {
-		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: 16px;
-		align-items: start;
-	}
-	@media (max-width: 820px) {
-		.meeting-trackers-grid {
-			grid-template-columns: minmax(0, 1fr);
-		}
-	}
 	.actions-panel {
 		background: color-mix(in srgb, var(--surface) 75%, var(--bg));
 		border: 1px solid var(--line);
 		border-left: 3px solid #22c55e;
 		border-radius: 14px;
 		padding: 16px 18px;
-		display: flex;
-		flex-direction: column;
-		gap: 12px;
 	}
 	.actions-head {
 		display: flex;
 		align-items: center;
-		justify-content: space-between;
-		gap: 8px;
-		padding-bottom: 6px;
+		gap: 10px;
+	}
+	.actions-head::after {
+		content: '';
+		flex: none;
+		width: 7px;
+		height: 7px;
+		margin: -4px 4px 0 0;
+		border: solid var(--muted);
+		border-width: 0 1.5px 1.5px 0;
+		transform: rotate(45deg);
+		transition: transform 0.15s;
+	}
+	.actions-panel[open] > .actions-head {
+		padding-bottom: 8px;
 		border-bottom: 1px solid var(--line);
+	}
+	.actions-panel[open] > .actions-head::after {
+		margin-top: 4px;
+		transform: rotate(225deg);
+	}
+	.actions-body {
+		display: flex;
+		flex-direction: column;
+		gap: 12px;
+		padding-top: 12px;
 	}
 	.actions-title-row {
 		display: flex;
 		align-items: center;
 		gap: 8px;
+		margin-right: auto;
 	}
 	.actions-icon {
 		width: 22px;

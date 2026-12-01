@@ -169,4 +169,29 @@ test('MCP tools enforce team visibility and allow members to manage their own ta
 		assert.equal((checkIn?.result as { structuredContent: { ok: boolean } }).structuredContent.ok, true);
 		assert.deepEqual(dispatched.at(-1), { path: '/meetings/12/check-in', fields: { status } });
 	}
+
+	// A decision can be written down as a question first, and get what was decided later.
+	const call = (name: string, args: Record<string, unknown>) =>
+		handleMcpMessage(env, memberViewer, { jsonrpc: '2.0', id: 8, method: 'tools/call', params: { name, arguments: args } }, fakeDispatch);
+	await call('add_meeting_decision', { id: 12, question: 'Which board for the demo?' });
+	assert.deepEqual(dispatched.at(-1), {
+		path: '/meetings/12/decisions',
+		fields: { op: 'add', question: 'Which board for the demo?', summary: '', kb_slug: '', append_kb: '1' }
+	});
+	// Recording the outcome sends only what was given, so the question and its page stay as they are.
+	await call('edit_meeting_decision', { id: 12, decision_id: 5, summary: 'ESP32-S3' });
+	assert.deepEqual(dispatched.at(-1), {
+		path: '/meetings/12/decisions',
+		fields: { op: 'edit', decision_id: 5, question: undefined, summary: 'ESP32-S3', kb_slug: undefined, append_kb: '1' }
+	});
+	await call('edit_meeting_decision', { id: 12, decision_id: 5, op: 'delete' });
+	assert.deepEqual(dispatched.at(-1), { path: '/meetings/12/decisions', fields: { op: 'delete', decision_id: 5 } });
+	// With nothing to decide and nothing decided there is nothing to add.
+	const before = dispatched.length;
+	const empty = await call('add_meeting_decision', { id: 12 });
+	assert.equal((empty?.result as { isError?: boolean } | undefined)?.isError ?? !!empty?.error, true);
+	assert.equal(dispatched.length, before);
+
+	await call('manage_meeting_checklist', { id: 12, op: 'edit', item_id: 3, title: 'Demo laptop' });
+	assert.deepEqual(dispatched.at(-1), { path: '/meetings/12/checklist', fields: { op: 'edit', title: 'Demo laptop', item_id: '3' } });
 });
