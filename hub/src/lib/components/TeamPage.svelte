@@ -44,6 +44,12 @@
 	);
 	const fileCount = $derived(data.teamFiles.length + data.library.length);
 
+	/** The team's meetings in the next 7 days, as people on it see them first; when there are none, the next one. */
+	const comingUp = $derived.by(() => {
+		const week = data.upcoming.filter((m) => m.date <= data.due);
+		return week.length ? week : data.upcoming.slice(0, 1);
+	});
+
 	/**
 	 * The team's open tasks as people on it see them first: overdue, then the coming week, then the rest.
 	 * The hub's regular tasks and the team's board tasks share one list, soonest due first; a shared task shows once.
@@ -199,7 +205,7 @@
 					{#if data.upcoming.length > 0}
 						<section>
 							<h2 class="section-title">Coming up</h2>
-							<MeetingList meetings={data.upcoming.slice(0, 1)} today={data.today} />
+							<MeetingList meetings={comingUp} today={data.today} />
 						</section>
 					{/if}
 					{#each openTasks as part (part.label)}
