@@ -1,10 +1,25 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import type { Content } from '$lib/meetings';
 	import type { MeetingRow } from '$lib/types';
 	import Field from './Field.svelte';
 	import Markdown from './Markdown.svelte';
 
-	let { m, content, editing = $bindable(false) }: { m: MeetingRow; content: Content; editing?: boolean } = $props();
+	let {
+		m,
+		content,
+		editing = $bindable(false),
+		hasItems = false,
+		children
+	}: {
+		m: MeetingRow;
+		content: Content;
+		editing?: boolean;
+		/** Whether the agenda has checklist items or decisions, so it isn't called empty when it has those. */
+		hasItems?: boolean;
+		/** The agenda's checklist and decisions, shown under its text as sections of the same document. */
+		children?: Snippet;
+	} = $props();
 
 	/** Combine m.agenda with any legacy structured agenda items so nothing is ever lost. */
 	const fullAgenda = $derived.by(() => {
@@ -53,8 +68,9 @@
 		</div>
 		{#if fullAgenda}
 			<Markdown text={fullAgenda} />
-		{:else}
+		{:else if !hasItems}
 			<p class="hint" style="margin: 0;">No agenda yet.</p>
 		{/if}
+		{@render children?.()}
 	</section>
 {/if}

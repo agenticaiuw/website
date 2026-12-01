@@ -141,7 +141,11 @@
 		{#if !editingNotes}
 			<div class:grid-2={!editingAgenda && hasBeforeAside} class:wide-left={!editingAgenda && hasBeforeAside}>
 				<div class="stack">
-					<MeetingAgenda {m} content={data.content} bind:editing={editingAgenda} />
+					<!-- The checklist and the decisions are parts of the agenda, each item still its own record. -->
+					<MeetingAgenda {m} content={data.content} bind:editing={editingAgenda} hasItems={data.checklist.length + data.decisions.length > 0}>
+						<MeetingChecklist {m} checklist={data.checklist} started={data.started} />
+						<MeetingDecisionsList {m} decisions={data.decisions} kbPages={data.kbPages} started={data.started} />
+					</MeetingAgenda>
 				</div>
 				{#if !editingAgenda && hasBeforeAside}
 					<aside class="stack">
@@ -182,9 +186,6 @@
 		{/if}
 
 		{#if !editingAgenda && !editingNotes}
-			<MeetingChecklist {m} checklist={data.checklist} started={data.started} />
-			<MeetingDecisionsList {m} decisions={data.decisions} kbPages={data.kbPages} started={data.started} />
-
 			<!-- Action items come out of the meeting, so before it starts an empty list stays folded. -->
 			<details class="actions-panel" id="actions" open={data.started || data.actions.length > 0}>
 				<summary class="actions-head">

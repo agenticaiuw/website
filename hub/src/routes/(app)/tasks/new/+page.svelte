@@ -36,7 +36,7 @@
 		<span class="label">What needs to happen</span>
 		<div class="action-rows" data-rows>
 			<div class="task-row" data-row>
-				<input name="title" value={data.survey ? `Complete the ${data.surveyTitle}` : ''} required maxlength={200} placeholder="e.g. Order the nRF52 dev boards" aria-label="Task" />
+				<input name="title" value={data.survey ? `Complete the ${data.surveyTitle}` : ''} required maxlength={200} aria-label="Task" />
 				<input type="date" name="due_date" required bind:value={dueDate} min={data.minDue} aria-label="Due date" />
 				<input type="time" name="due_time" bind:value={dueTime} aria-label="Due time (optional)" />
 			</div>

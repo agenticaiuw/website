@@ -63,10 +63,7 @@
 
 <section class="rem-panel rem-checklist" id="checklist" aria-labelledby="checklist-title">
 	<header class="rem-head">
-		<div class="rem-title-row">
-			<span class="rem-icon" aria-hidden="true">✓</span>
-			<h3 class="rem-title" id="checklist-title">Checklist</h3>
-		</div>
+		<h3 class="rem-title" id="checklist-title">Checklist</h3>
 		{#if checklist.length}
 			<span class="rem-count">{doneCount}/{checklist.length}</span>
 		{/if}
@@ -126,15 +123,12 @@
 </section>
 
 <style>
+	/* A section of the agenda: a heading like the agenda's own, then its rows. */
 	.rem-panel {
-		background: color-mix(in srgb, var(--surface) 75%, var(--bg));
-		border: 1px solid var(--line);
-		border-left: 3px solid var(--accent);
-		border-radius: 14px;
-		padding: 16px 18px;
 		display: flex;
 		flex-direction: column;
-		gap: 8px;
+		gap: 4px;
+		margin-top: 6px;
 	}
 	.rem-head {
 		display: flex;
@@ -144,28 +138,9 @@
 		padding-bottom: 6px;
 		border-bottom: 1px solid var(--line);
 	}
-	.rem-title-row {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-	}
-	.rem-icon {
-		width: 22px;
-		height: 22px;
-		border-radius: 999px;
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		font-size: 0.78rem;
-		font-weight: 700;
-		background: color-mix(in srgb, var(--accent) 18%, transparent);
-		color: var(--accent);
-	}
 	.rem-title {
 		margin: 0;
-		font-size: 0.98rem;
-		font-weight: 600;
-		letter-spacing: -0.01em;
+		font-size: 17px;
 	}
 	.rem-count {
 		font-size: 0.8rem;
