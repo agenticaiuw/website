@@ -428,12 +428,13 @@ export async function notifyBoardAssigned(env: Env, assigner: { id: number; name
 		task.id
 	);
 	const item: EmailTask = { id: task.id, title: task.title, due_date: task.due_date, team_name: task.team_name, meeting_title: null, url: env.APP_URL + boardTaskHref(task.id) };
-	const to = people.filter((m) => m.id !== assigner.id && !before.has(m.id));
+	const sender = env.MAIL_FROM.trim().toLowerCase();
+	const to = people.filter((m) => m.id !== assigner.id && !before.has(m.id) && m.email.trim().toLowerCase() !== sender);
 	if (!to.length) return 0;
-	// One email: straight to one person, or one BCC email to several.
+	// One email: straight to one person, or one BCC-only email to several (never copying the club mailbox).
 	const one = to.length === 1;
 	const res = await sendMail(env, {
-		to: one ? { name: to[0].name, email: to[0].email } : { name: env.MAIL_FROM_NAME, email: env.MAIL_FROM },
+		to: one ? { name: to[0].name, email: to[0].email } : undefined,
 		bcc: one ? undefined : to.map((m) => ({ name: m.name, email: m.email })),
 		kind: 'assigned',
 		...assignedEmail(one ? to[0].name : 'everyone', assigner.name, [item], today, env.APP_URL)
@@ -490,15 +491,16 @@ export async function remindTask(env: Env, sender: { id: number; name: string },
 		TASK_SELECT.replace('b.name AS assigner_name', 'b.name AS assigner_name, a.active AS assignee_active') + (task.group_id ? ' WHERE t.group_id = ?' : ' WHERE t.id = ?') + ' ORDER BY a.name COLLATE NOCASE',
 		task.group_id ?? task.id
 	);
-	const to = copies.filter((t) => t.assignee_active && t.status === 'open' && t.assignee_id !== sender.id);
+	const senderEmail = env.MAIL_FROM.trim().toLowerCase();
+	const to = copies.filter((t) => t.assignee_active && t.status === 'open' && t.assignee_id !== sender.id && t.assignee_email.trim().toLowerCase() !== senderEmail);
 	if (!to.length) return { sent: 0, error: '' };
 	const today = todayIn(env.TIMEZONE);
 	const one = to.length === 1;
 	const item = await emailTask(env, to[0], { withDone: one });
-	// One email for several people: the link opens each reader's own copy.
+	// One email for several people: the link opens each reader's own copy (BCC-only, never copying the club mailbox).
 	if (!one) item.url += '?mine=1';
 	const res = await sendMail(env, {
-		to: one ? { name: to[0].assignee_name, email: to[0].assignee_email } : { name: env.MAIL_FROM_NAME, email: env.MAIL_FROM },
+		to: one ? { name: to[0].assignee_name, email: to[0].assignee_email } : undefined,
 		bcc: one ? undefined : to.map((t) => ({ name: t.assignee_name, email: t.assignee_email })),
 		kind: 'task-reminder',
 		...taskReminderEmail(one ? to[0].assignee_name : 'everyone', sender.name, message, item, today, env.APP_URL)
