@@ -32,7 +32,7 @@
 			} catch {
 				// Retry on next tick.
 			}
-		}, 30_000);
+		}, 10_000);
 		return () => clearInterval(timer);
 	});
 </script>
@@ -64,12 +64,12 @@
 			<p class="callout">Open <b>hub.agenticaiuw.com/hive-iphone</b> in <b>Safari on your iPhone</b> to register in two taps, or enter your UDID manually below.</p>
 		{/if}
 		<p>
-			Tapping below downloads a temporary Apple configuration profile that reads your iPhone’s UDID once and starts a signed build (~20 minutes). Nothing stays installed on your phone.
+			Tapping below downloads a temporary Apple configuration profile that reads your iPhone’s UDID once and re-signs Hive for your phone (~1–2 minutes). Nothing stays installed on your phone.
 		</p>
 		<ol class="steps">
 			<li>Tap <b>Register this iPhone</b> and tap <b>Allow</b>.</li>
 			<li>Open <b>Settings → General → VPN &amp; Device Management → Register iPhone for Hive</b> and tap <b>Install</b>.</li>
-			<li>Safari reopens here automatically. Once the build finishes (~20 min), tap <b>Install Hive</b>.</li>
+			<li>Safari reopens here automatically. Once the signed build finishes (~1–2 min), tap <b>Install Hive</b>.</li>
 		</ol>
 		<div class="row">
 			<a class="btn primary" href="/api/hive-iphone/profile" data-sveltekit-reload>Register this iPhone</a>
@@ -94,7 +94,7 @@
 								<span class="pill ok">Ready</span>
 								<a class="btn small primary" href={install}>Install Hive</a>
 							{:else if d.status === 'building'}
-								<span class="pill wait">Building (~20 min)…</span>
+								<span class="pill wait">Signing (~1–2 min)…</span>
 							{:else}
 								<span class="pill err">Needs attention</span>
 							{/if}
@@ -103,7 +103,7 @@
 				{/each}
 			</ul>
 			{#if hasBuilding}
-				<p class="muted">This page checks automatically every 30 seconds and shows the Install button as soon as the build finishes.</p>
+				<p class="muted">This page checks automatically every 10 seconds and shows the Install button as soon as the signed build finishes.</p>
 			{/if}
 		</section>
 	{/if}

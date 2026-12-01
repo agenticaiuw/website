@@ -43,7 +43,7 @@ export const FLASH: Record<string, string> = {
 	'page-removed': 'Page removed. Execs can put it back from Removed pages at the bottom of the Handbook.',
 	'page-restored': 'Page put back.',
 	'iphone-ready': 'Your iPhone is already registered! Tap Install Hive below.',
-	'iphone-building': 'iPhone registered! A signed Hive build is running (~20 minutes). Leave this page open or come back shortly to install.'
+	'iphone-building': 'iPhone registered! Re-signing Hive for your device (~1–2 minutes). Leave this page open and the Install button will appear automatically.'
 };
 
 export const ERRORS: Record<string, string> = {
