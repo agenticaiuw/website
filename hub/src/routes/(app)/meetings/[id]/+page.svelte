@@ -50,8 +50,6 @@
 	] as const;
 	type View = (typeof TABS)[number][0];
 	let view = $derived<View>(data.selectedView);
-	let editingAgenda = $state(false);
-	let editingNotes = $state(false);
 	let tabList: HTMLElement;
 	function select(next: View, e?: MouseEvent) {
 		if (e && (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) return;
@@ -128,7 +126,8 @@
 
 	<div id="meeting-main-panel" class="meeting-tab-panel meeting-unified" role="tabpanel" aria-labelledby="meeting-tab" hidden={view !== 'meeting'}>
 		<!-- The page runs top to bottom in the order a meeting does. The phase is said once, here: it
-		     changes what the cards below put first, and locks nothing. -->
+		     changes what the cards below put first, and locks nothing. The agenda and the notes are
+		     edited in place, so nothing here goes away while someone is typing. -->
 		{#if !data.ended}
 			<div class="phase-header">
 				<span class="phase-badge" class:phase-before-badge={!data.started} class:phase-during-badge={data.started}
@@ -138,16 +137,16 @@
 			</div>
 		{/if}
 
-		{#if !editingNotes}
-			<div class:grid-2={!editingAgenda && hasBeforeAside} class:wide-left={!editingAgenda && hasBeforeAside}>
+		{#key m.id}
+			<div class:grid-2={hasBeforeAside} class:wide-left={hasBeforeAside}>
 				<div class="stack">
 					<!-- The checklist and the decisions are parts of the agenda, each item still its own record. -->
-					<MeetingAgenda {m} content={data.content} bind:editing={editingAgenda} hasItems={data.checklist.length + data.decisions.length > 0}>
+					<MeetingAgenda {m} content={data.content} hasItems={data.checklist.length + data.decisions.length > 0}>
 						<MeetingChecklist {m} checklist={data.checklist} started={data.started} />
 						<MeetingDecisionsList {m} decisions={data.decisions} kbPages={data.kbPages} started={data.started} />
 					</MeetingAgenda>
 				</div>
-				{#if !editingAgenda && hasBeforeAside}
+				{#if hasBeforeAside}
 					<aside class="stack">
 						{#if data.toRemind > 0 && (data.reminded || data.remindAhead.length > 0)}
 							<p class="hint reminder-note" style="margin: 0;">
@@ -183,51 +182,49 @@
 					</aside>
 				{/if}
 			</div>
-		{/if}
+		{/key}
 
-		{#if !editingAgenda && !editingNotes}
-			<!-- Action items come out of the meeting, so before it starts an empty list stays folded. -->
-			<details class="actions-panel" id="actions" open={data.started || data.actions.length > 0}>
-				<summary class="actions-head">
-					<div class="actions-title-row">
-						<span class="actions-icon" aria-hidden="true">→</span>
-						<h3 class="actions-title" id="actions-title">Action items</h3>
-					</div>
-					{#if data.actions.length}
-						<span class="actions-count">{data.actions.filter((t) => t.status === 'done').length}/{data.actions.length} done</span>
-					{/if}
-				</summary>
-				<div class="actions-body">
-					<TaskList tasks={data.actions} {today} viewer={v} show={['assignee']} back="/meetings/{m.id}#actions" empty="No action items yet." />
-					{#if data.editable}
-						<form method="post" action="/meetings/{m.id}/actions" class="action-form actions-add-box">
-							<p class="hint" style="margin: 0 0 10px;">
-								{joint ? `Each action item becomes a task on the person's team (${teamNames(m)})` : `Each action item becomes a ${m.team_name} task`}: the person is emailed now and reminded until it's done.
-							</p>
-							<div class="action-rows" data-rows>
-								<div class="action-row" data-row>
-									<input name="title" placeholder="What needs to happen" maxlength={200} aria-label="Action item" />
-									<MemberSelect name="assignee" members={data.people} blank="Who" />
-									<input type="date" name="due" value={data.defaultDue} aria-label="Due date" />
-								</div>
-							</div>
-							<div class="form-actions">
-								<button type="button" class="btn ghost" use:addRow>+ Another</button>
-								<button class="btn primary">Add action items</button>
-							</div>
-						</form>
-						{#if here.length}<p class="hint" style="margin: 0;">Here without an action item: {here.join(', ')}</p>{/if}
-					{/if}
+		<!-- Action items come out of the meeting, so before it starts an empty list stays folded. -->
+		<details class="actions-panel" id="actions" open={data.started || data.actions.length > 0}>
+			<summary class="actions-head">
+				<div class="actions-title-row">
+					<span class="actions-icon" aria-hidden="true">→</span>
+					<h3 class="actions-title" id="actions-title">Action items</h3>
 				</div>
-			</details>
-		{/if}
+				{#if data.actions.length}
+					<span class="actions-count">{data.actions.filter((t) => t.status === 'done').length}/{data.actions.length} done</span>
+				{/if}
+			</summary>
+			<div class="actions-body">
+				<TaskList tasks={data.actions} {today} viewer={v} show={['assignee']} back="/meetings/{m.id}#actions" empty="No action items yet." />
+				{#if data.editable}
+					<form method="post" action="/meetings/{m.id}/actions" class="action-form actions-add-box">
+						<p class="hint" style="margin: 0 0 10px;">
+							{joint ? `Each action item becomes a task on the person's team (${teamNames(m)})` : `Each action item becomes a ${m.team_name} task`}: the person is emailed now and reminded until it's done.
+						</p>
+						<div class="action-rows" data-rows>
+							<div class="action-row" data-row>
+								<input name="title" placeholder="What needs to happen" maxlength={200} aria-label="Action item" />
+								<MemberSelect name="assignee" members={data.people} blank="Who" />
+								<input type="date" name="due" value={data.defaultDue} aria-label="Due date" />
+							</div>
+						</div>
+						<div class="form-actions">
+							<button type="button" class="btn ghost" use:addRow>+ Another</button>
+							<button class="btn primary">Add action items</button>
+						</div>
+					</form>
+					{#if here.length}<p class="hint" style="margin: 0;">Here without an action item: {here.join(', ')}</p>{/if}
+				{/if}
+			</div>
+		</details>
 
-		{#if !editingAgenda}
-			<MeetingSummary {m} revisions={data.summary} bind:editing={editingNotes} />
-		{/if}
+		{#key m.id}
+			<MeetingSummary {m} revisions={data.summary} />
+		{/key}
 
 		<!-- PAST MEETINGS -->
-		{#if !editingAgenda && !editingNotes && data.pastSeries.length > 0}
+		{#if data.pastSeries.length > 0}
 			<section class="past-series stack">
 				<h2 class="section-title">Past agendas & notes</h2>
 				{#each data.pastSeries as pm (pm.id)}

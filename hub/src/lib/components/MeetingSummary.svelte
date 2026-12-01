@@ -1,10 +1,12 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
+	import { dropDraft, keepDraft, readDraft } from '$lib/drafts';
 	import type { Revision } from '$lib/meetings';
 	import type { MeetingRow } from '$lib/types';
 	import Field from './Field.svelte';
 	import Markdown from './Markdown.svelte';
 
-	let { m, revisions, editing = $bindable(false) }: { m: MeetingRow; revisions: Revision[]; editing?: boolean } = $props();
+	let { m, revisions }: { m: MeetingRow; revisions: Revision[] } = $props();
 
 	/** Combine m.notes with latest revision of any legacy summary blocks into one Markdown doc. */
 	const fullNotes = $derived.by(() => {
@@ -18,39 +20,49 @@
 		return parts.join('\n\n');
 	});
 
+	// Written right here in the card, so the agenda, checklist, decisions and action items stay in use meanwhile.
+	const draftKey = $derived(`meeting:${m.id}:notes`);
+	let editing = $state(false);
 	let draft = $state('');
+	const rows = $derived(Math.min(40, Math.max(6, draft.split('\n').length + 1)));
 
 	function startEdit() {
 		draft = fullNotes;
 		editing = true;
 	}
+	function stopEdit() {
+		editing = false;
+		dropDraft(draftKey);
+	}
+	onMount(() => {
+		const kept = readDraft(draftKey);
+		if (kept === null) return;
+		draft = kept;
+		editing = true;
+	});
+	$effect(() => {
+		if (editing) keepDraft(draftKey, draft);
+	});
 </script>
 
-{#if editing}
-	<form method="post" action="/meetings/{m.id}/summary" class="handbook-editor" id="summary">
-		<div class="card stack">
+<section class="card stack meeting-summary" aria-labelledby="summary">
+	<div class="agenda-heading">
+		<h2 class="section-title" id="summary" style="margin: 0;">Meeting notes</h2>
+		{#if !editing}<button type="button" class="btn small" onclick={startEdit}>{fullNotes ? 'Edit' : 'Write notes'}</button>{/if}
+	</div>
+	{#if editing}
+		<form method="post" action="/meetings/{m.id}/summary" class="stack doc-editor" onsubmit={() => dropDraft(draftKey)}>
 			<Field label="Meeting notes (Markdown)" hint="# Heading, - bullet, **bold**, [link](https://…)">
-				<textarea name="notes" maxlength={50000} bind:value={draft}></textarea>
+				<textarea name="notes" maxlength={50000} {rows} bind:value={draft}></textarea>
 			</Field>
 			<div class="row">
 				<button class="btn primary">Save notes</button>
-				<button type="button" class="btn ghost" onclick={() => (editing = false)}>Cancel</button>
+				<button type="button" class="btn ghost" onclick={stopEdit}>Cancel</button>
 			</div>
-		</div>
-		<article class="card handbook" aria-label="Preview">
-			<Markdown text={draft} empty="Nothing here yet." />
-		</article>
-	</form>
-{:else}
-	<section class="card stack meeting-summary" aria-labelledby="summary">
-		<div class="agenda-heading">
-			<h2 class="section-title" id="summary" style="margin: 0;">Meeting notes</h2>
-			<button type="button" class="btn small" onclick={startEdit}>{fullNotes ? 'Edit' : 'Write notes'}</button>
-		</div>
-		{#if fullNotes}
-			<Markdown text={fullNotes} />
-		{:else}
-			<p class="hint" style="margin: 0;">No meeting notes yet.</p>
-		{/if}
-	</section>
-{/if}
+		</form>
+	{:else if fullNotes}
+		<Markdown text={fullNotes} />
+	{:else}
+		<p class="hint" style="margin: 0;">No meeting notes yet.</p>
+	{/if}
+</section>

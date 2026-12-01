@@ -192,6 +192,12 @@ test('MCP tools enforce team visibility and allow members to manage their own ta
 	assert.equal((empty?.result as { isError?: boolean } | undefined)?.isError ?? !!empty?.error, true);
 	assert.equal(dispatched.length, before);
 
+	// Rewriting the agenda and adding one line to it are different calls; neither can stand in for the other.
+	await call('save_meeting_agenda', { id: 12, body: '- First topic' });
+	assert.deepEqual(dispatched.at(-1), { path: '/meetings/12/agenda', fields: { agenda: '- First topic' } });
+	await call('add_meeting_agenda', { id: 12, title: 'Second topic', duration: 10 });
+	assert.deepEqual(dispatched.at(-1), { path: '/meetings/12/agenda', fields: { title: 'Second topic', duration: 10 } });
+
 	await call('manage_meeting_checklist', { id: 12, op: 'edit', item_id: 3, title: 'Renamed item' });
 	assert.deepEqual(dispatched.at(-1), { path: '/meetings/12/checklist', fields: { op: 'edit', title: 'Renamed item', item_id: '3' } });
 });

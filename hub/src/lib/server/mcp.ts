@@ -719,7 +719,7 @@ const TOOLS: ToolEntry[] = [
 	},
 	{
 		name: 'add_meeting_agenda',
-		description: 'Add an agenda item to a meeting.',
+		description: "Add one line to a meeting's agenda, leaving the rest of it as it is. Use save_meeting_agenda to rewrite the whole agenda.",
 		inputSchema: {
 			type: 'object',
 			properties: {
@@ -736,6 +736,24 @@ const TOOLS: ToolEntry[] = [
 				title: s(args.title, 200),
 				...(n(args.duration) ? { duration: n(args.duration)! } : {})
 			});
+		}
+	},
+	{
+		name: 'save_meeting_agenda',
+		description: "Replace a meeting's agenda with this Markdown text. Its checklist and decisions are separate: see manage_meeting_checklist and add_meeting_decision.",
+		inputSchema: {
+			type: 'object',
+			properties: {
+				id: { type: 'integer', description: 'Meeting ID' },
+				body: { type: 'string', description: 'Markdown agenda text' }
+			},
+			required: ['id', 'body']
+		},
+		run: async (_env, _v, args, dispatch) => {
+			const mid = n(args.id);
+			if (!mid) throw new Error('id is required.');
+			if (typeof args.body !== 'string') throw new Error('body is required.');
+			return dispatch(`/meetings/${mid}/agenda`, { agenda: s(args.body, 50_000) });
 		}
 	},
 	{

@@ -821,6 +821,9 @@ td.answer { min-width: 180px; white-space: pre-wrap; }
 .handbook-history li { margin: 6px 0; }
 .handbook-history a[aria-current] { font-weight: 600; }
 /* Editing: the text on the left, how it will read on the right; stacked on a phone. */
+/* Text edited in place on a meeting's page (agenda, notes): a box where the text was, sized to what's in it. */
+.doc-editor textarea { min-height: 140px; resize: vertical; font: 13px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.doc-editor .row { display: flex; gap: 8px; flex-wrap: wrap; }
 .handbook-editor { display: grid; gap: 16px; align-items: start; }
 .handbook-editor textarea { min-height: 70vh; resize: vertical; font: 13px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; }
 .handbook-editor .row { display: flex; gap: 8px; flex-wrap: wrap; }
