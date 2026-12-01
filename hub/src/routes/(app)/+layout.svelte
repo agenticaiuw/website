@@ -8,7 +8,7 @@
 	import { initials } from '$lib/ui';
 
 	type SideTeam = { id: number; name: string; kind: 'exec' | 'project' };
-	let { data, children }: { data: { viewer: import('$lib/types').Viewer; collab: boolean; unread: number; openWork: number; myTeams: SideTeam[]; allTeams: SideTeam[]; kbLabel?: string }; children: Snippet } = $props();
+	let { data, children }: { data: { viewer: import('$lib/types').Viewer; collab: boolean; unread: number; openWork: number; myTeams: SideTeam[]; allLeads?: boolean; allTeams: SideTeam[]; kbLabel?: string }; children: Snippet } = $props();
 
 	type NavKey = 'home' | 'tasks' | 'meetings' | 'people' | 'handbook' | 'files' | 'hive-iphone' | 'site' | 'inbox' | 'collaboration' | 'connect' | 'settings' | 'more';
 
@@ -58,6 +58,7 @@
 		const match = page.url.pathname.match(/^\/teams\/(\d+)(?:\/|$)/);
 		return match ? Number(match[1]) : null;
 	});
+	const onAllLeads = $derived(/^\/teams\/leads(?:\/|$)/.test(page.url.pathname));
 	const myTeamIds = $derived(new Set(data.myTeams.map((t) => t.id)));
 	const otherTeams = $derived(data.allTeams.filter((t) => !myTeamIds.has(t.id)));
 	const isMoreItemActive = (key: NavKey) => active === key;
@@ -236,16 +237,25 @@
 					><path d="m9 6 6 6-6 6" /></svg
 				>
 			</button>
-			{#if data.myTeams.length}
+			{#if data.myTeams.length || data.allLeads}
 				<div class="nav-section">
-					<span class="nav-section-label">{data.myTeams.length === 1 ? 'My team' : 'My teams'}</span>
+					<span class="nav-section-label">{data.myTeams.length + (data.allLeads ? 1 : 0) === 1 ? 'My team' : 'My teams'}</span>
 				</div>
-				{#each data.myTeams as t (t.id)}
+				{#snippet teamLink(t: SideTeam)}
 					<a href="/teams/{t.id}" aria-current={activeTeamId === t.id ? 'page' : undefined}>
 						<span class="nav-team-dot" class:exec={t.kind === 'exec'} aria-hidden="true"></span>
 						<span class="nav-team-name">{t.name}</span>
 					</a>
-				{/each}
+				{/snippet}
+				<!-- Exec Board, then All Leads (for leads and execs), then the person's project teams. -->
+				{#each data.myTeams.filter((t) => t.kind === 'exec') as t (t.id)}{@render teamLink(t)}{/each}
+				{#if data.allLeads}
+					<a href="/teams/leads" aria-current={onAllLeads ? 'page' : undefined}>
+						<span class="nav-team-dot" aria-hidden="true"></span>
+						<span class="nav-team-name">All Leads</span>
+					</a>
+				{/if}
+				{#each data.myTeams.filter((t) => t.kind !== 'exec') as t (t.id)}{@render teamLink(t)}{/each}
 			{/if}
 			{#if otherTeams.length}
 				<div class="nav-section">

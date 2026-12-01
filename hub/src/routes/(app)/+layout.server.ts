@@ -2,12 +2,13 @@ import { isExec } from '$lib/perm';
 import { all, first } from '$lib/server/db';
 import { unreadCount } from '$lib/server/inbox';
 import { loadKbConfig } from '$lib/server/kb-structure';
+import { onAllLeads } from '$lib/server/leads';
 import type { LayoutServerLoad } from './$types';
 
 export const load: LayoutServerLoad = async ({ locals: { viewer, env } }) => {
 	const exec = isExec(viewer);
 	type TeamRow = { id: number; name: string; kind: 'exec' | 'project'; is_mine: number };
-	const [unread, openRow, teamRows, kbConfig] = await Promise.all([
+	const [unread, openRow, teamRows, kbConfig, allLeads] = await Promise.all([
 		exec ? unreadCount(env.DB) : Promise.resolve(0),
 		first<{ n: number }>(
 			env.DB,
@@ -40,7 +41,9 @@ export const load: LayoutServerLoad = async ({ locals: { viewer, env } }) => {
 				exec ? 1 : 0
 			)
 		),
-		loadKbConfig(env.DB)
+		loadKbConfig(env.DB),
+		// Leads and execs get the All Leads page among their teams.
+		onAllLeads(env.DB, viewer).catch(() => false)
 	]);
 	const allTeams = teamRows.map(({ id, name, kind }) => ({ id, name, kind }));
 	const myTeams = teamRows.filter((t) => t.is_mine === 1).map(({ id, name, kind }) => ({ id, name, kind }));
@@ -51,6 +54,7 @@ export const load: LayoutServerLoad = async ({ locals: { viewer, env } }) => {
 		unread,
 		openWork: openRow?.n ?? 0,
 		myTeams,
+		allLeads,
 		allTeams,
 		kbLabel: kbConfig.terminology.hubLabel,
 		hasPasskey

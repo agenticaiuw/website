@@ -11,6 +11,7 @@ import type { Env, MeetingRow, Member, RosterMember, Subteam, TaskRow, Team, Vie
 import { all, first, logTask, MEETING_EXPECTED, MEETING_SELECT, meetingTeams, nowIso, run, TASK_SELECT, TASK_VISIBLE, visible } from './db.ts';
 import { addressList, recipientsOk, sendNewMessage, threadById, threadList, threadMessages } from './inbox.ts';
 import { canRead, latestVersion } from './knowledge.ts';
+import { ALL_LEADS_PATH, ALL_LEADS_SLUG, allLeadsRoster, onAllLeads } from './leads.ts';
 import { addOutreach, bulkDeleteOutreach, bulkUpdateOutreach, isBulkField, listOutreach, outreachById, readOutreach } from './outreach.ts';
 
 export const MCP_PROTOCOL_VERSION = '2025-03-26';
@@ -981,6 +982,30 @@ const TOOLS: ToolEntry[] = [
 				})),
 				subteams: subteams.filter((st) => !st.archived).map((st) => ({ id: st.id, name: st.name, description: st.description })),
 				board_tasks: board.map((b) => boardJson(b, env.APP_URL))
+			};
+		}
+	},
+	{
+		name: 'get_all_leads',
+		description: 'The All Leads page, for leads and execs: who is on the all-lead meetings (everyone marked Lead on a team, and the execs), the next all-lead meetings, and its document.',
+		inputSchema: { type: 'object', properties: {} },
+		run: async (env, v) => {
+			if (!(await onAllLeads(env.DB, v))) throw new Error('Only leads and execs can open the All Leads page.');
+			const today = todayIn(env.TIMEZONE);
+			const [roster, meetings] = await Promise.all([
+				allLeadsRoster(env.DB),
+				all<{ id: number; title: string; date: string; time: string; location: string }>(
+					env.DB,
+					'SELECT id, title, date, time, location FROM meetings WHERE all_leads = 1 AND date >= ? ORDER BY date, time LIMIT 10',
+					today
+				)
+			]);
+			return {
+				name: 'All Leads',
+				url: `${env.APP_URL}${ALL_LEADS_PATH}`,
+				document: { slug: ALL_LEADS_SLUG, url: `${env.APP_URL}/handbook/${ALL_LEADS_SLUG}` },
+				members: roster.map((m) => ({ id: m.id, name: m.name, role: m.role, leads: m.leads ? m.leads.split(', ') : [], weekly_hours: m.available_hours })),
+				upcoming_meetings: meetings.map((m) => ({ ...m, url: `${env.APP_URL}/meetings/${m.id}` }))
 			};
 		}
 	},

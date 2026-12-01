@@ -4,7 +4,7 @@
 	import { formatDate, formatTimestamp } from '$lib/dates';
 	import { isExec } from '$lib/perm';
 	import type { Viewer } from '$lib/types';
-	import { collapseTasks, netIds } from '$lib/ui';
+	import { collapseTasks, dueParts, netIds } from '$lib/ui';
 	import type { TeamPageData, TeamTab } from '$lib/server/team-page';
 	import BoardTaskForm from './BoardTaskForm.svelte';
 	import BoardTaskList from './BoardTaskList.svelte';
@@ -56,18 +56,16 @@
 	const openTasks = $derived.by(() => {
 		const tasks = data.legacy.filter((t) => t.status === 'open');
 		const board = data.tasks.filter((t) => t.status === 'open' || t.status === 'in_progress');
-		const part = (label: string, has: (due: string) => boolean, bad = false) => {
-			const items = [
-				...collapseTasks(tasks.filter((t) => has(t.due_date)), v.id).map(({ task, copies }) => ({ due: task.due_date, copies, card: null })),
-				...board.filter((t) => has(t.due_date)).map((card) => ({ due: card.due_date, copies: [], card }))
-			].sort((a, b) => a.due.localeCompare(b.due));
-			return { label, bad, items };
-		};
-		return [
-			part('Overdue', (due) => due < data.today, true),
-			part('Due in the next 7 days', (due) => due >= data.today && due <= data.due),
-			part('Later', (due) => due > data.due)
-		].filter((p) => p.items.length > 0);
+		return dueParts(data.today, data.due)
+			.map(({ label, bad, has }) => ({
+				label,
+				bad,
+				items: [
+					...collapseTasks(tasks.filter((t) => has(t.due_date)), v.id).map(({ task, copies }) => ({ due: task.due_date, copies, card: null })),
+					...board.filter((t) => has(t.due_date)).map((card) => ({ due: card.due_date, copies: [], card }))
+				].sort((a, b) => a.due.localeCompare(b.due))
+			}))
+			.filter((p) => p.items.length > 0);
 	});
 
 	const tabs = $derived.by(() => {

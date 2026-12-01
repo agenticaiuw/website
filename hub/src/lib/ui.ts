@@ -3,6 +3,13 @@ import type { TaskRow } from './types.ts';
 /** Done/total for tasks assigned to several people, keyed by group_id. */
 export type GroupStats = Map<number, { total: number; done: number }>;
 
+/** Open work in the order people read it: what is overdue, then the coming week (through `due`), then the rest. */
+export const dueParts = (today: string, due: string) => [
+	{ label: 'Overdue', bad: true, has: (date: string) => date < today },
+	{ label: 'Due in the next 7 days', bad: false, has: (date: string) => date >= today && date <= due },
+	{ label: 'Later', bad: false, has: (date: string) => date > due }
+];
+
 /**
  * Folds copies of one shared task into a single entry. Only copies that are both in the
  * list fold, so a filtered list (one person's tasks) still shows plain rows.
