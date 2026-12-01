@@ -219,7 +219,7 @@ a.icon-btn { text-decoration: none; }
 .my-team-list a { font-weight: 500; text-decoration: none; }
 .my-team-list a:hover { text-decoration: underline; }
 .my-team-list .muted { font-size: 13px; text-align: right; }
-/* Check in while a meeting is on: at the top of My work and of the meeting's page. */
+/* Check in while a meeting is on: at the top of Home and of the meeting's page. */
 .check-in { margin-bottom: 28px; }
 .check-in-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
 .check-in-head a { min-width: 0; overflow-wrap: anywhere; }

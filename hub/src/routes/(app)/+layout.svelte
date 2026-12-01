@@ -34,7 +34,7 @@
 	const viewer = $derived(data.viewer);
 	const links = $derived.by(() => {
 		const list: [NavKey, string, string][] = [
-			['home', '/', 'My work'],
+			['home', '/', 'Home'],
 			['meetings', '/meetings', 'Meetings'],
 			['handbook', '/handbook', data.kbLabel || 'Knowledge base']
 		];

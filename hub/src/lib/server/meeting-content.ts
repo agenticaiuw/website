@@ -17,7 +17,7 @@ export function meetingTiming(m: Pick<Meeting, 'date' | 'time' | 'end_time'>, ti
 /**
  * Whether someone may mark themselves here: the meeting is on, it's theirs (or a club event), and
  * no one else has marked them. `mine` is their row on the meeting's roster, if they're on it.
- * My work and the meeting's page both show the check-in by this one rule.
+ * Home and the meeting's page both show the check-in by this one rule.
  */
 export function mayCheckIn(
 	m: Pick<Meeting, 'kind' | 'date' | 'time' | 'end_time'>,

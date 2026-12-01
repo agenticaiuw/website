@@ -5,7 +5,7 @@
 
 {#if page.status === 404}
 	<PageHead title="Not found">
-		{#snippet sub()}It doesn't exist, or you don't have access to it. <a href="/">Back to my work</a>{/snippet}
+		{#snippet sub()}It doesn't exist, or you don't have access to it. <a href="/">Back to Home</a>{/snippet}
 	</PageHead>
 {:else if page.status === 403}
 	<PageHead title={page.error?.message ?? 'Not found'} />

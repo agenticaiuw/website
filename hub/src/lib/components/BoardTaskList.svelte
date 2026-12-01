@@ -5,7 +5,7 @@
 	import Due from './Due.svelte';
 	import PostButton from './PostButton.svelte';
 
-	/** Team board cards as task rows (My work, a person's page): done circle, In progress toggle, due date. */
+	/** Team board cards as task rows (Home, a person's page): done circle, In progress toggle, due date. */
 	let { tasks, viewer, today, back }: { tasks: BoardTask[]; viewer: Viewer; today: string; back: string } = $props();
 </script>
 

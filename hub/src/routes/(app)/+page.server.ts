@@ -44,7 +44,7 @@ export const load: PageServerLoad = async ({ locals: { env, viewer: v } }) => {
 	) : [];
 
 	return {
-		title: 'My work',
+		title: 'Home',
 		updateDue: updateDue.map((r) => r.id),
 		active: 'home' as const,
 		today,
