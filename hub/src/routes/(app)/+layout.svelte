@@ -194,10 +194,13 @@
 
 <div class="app">
 	<aside class="sidebar">
-		<a href="/" class="brand">
-			<img src="/favicon.svg" alt="" width="28" height="28" />
-			<span class="brand-text">The <span class="brand-hub">Hub</span></span>
-		</a>
+		<div class="brand-row">
+			<a href="/" class="brand">
+				<img src="/favicon.svg" alt="" width="28" height="28" />
+				<span class="brand-text">The <span class="brand-hub">Hub</span></span>
+			</a>
+			<a href="https://agenticaiuw.com" class="site-back-btn" title="Back to agenticaiuw.com">Website ↗</a>
+		</div>
 		<nav class="nav" aria-label="Main">
 			{#each links as [key, href, label]}
 				<a {href} aria-current={active === key || (key === 'handbook' && active === 'site') ? 'page' : undefined}>
