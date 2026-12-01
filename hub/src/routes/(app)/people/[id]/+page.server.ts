@@ -3,8 +3,11 @@ import { boardTasks } from '$lib/server/board';
 import { todayIn } from '$lib/dates';
 import { all, MEETING_VISIBLE, memberByEmail, memberById, run, TASK_SELECT, TASK_VISIBLE, visible } from '$lib/server/db';
 import { id, isEmail, readForm, str } from '$lib/server/form';
+import { topicForSection } from '$lib/server/knowledge-public';
+import { memberPasskeys } from '$lib/server/passkeys';
 import { BOARD_SQL, boardPerson, type BoardRow } from '$lib/server/people';
 import { canManageRoles, isExec, isOwner } from '$lib/server/perm';
+import { sectionData } from '$lib/server/site/store';
 import type { AttendanceStatus, MeetingRow, Role, TaskRow, Team } from '$lib/types';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -17,7 +20,7 @@ export const load: PageServerLoad = async ({ params, locals: { env, viewer: v } 
 	const self = row.id === v.id;
 	const exec = isExec(v);
 	const rolesOk = exec && (await canManageRoles(db, v));
-	const [tasks, meetings, memberships, allShared] = await Promise.all([
+	const [tasks, meetings, memberships, allShared, keys, boardSection, boardTopic] = await Promise.all([
 		all<TaskRow>(
 			db,
 			`${TASK_SELECT} WHERE t.assignee_id = ?2 AND ${visible(v, TASK_VISIBLE)} ORDER BY t.status = 'open' DESC, CASE WHEN t.status = 'open' THEN t.due_date END, t.completed_at DESC LIMIT 60`,
@@ -37,18 +40,28 @@ export const load: PageServerLoad = async ({ params, locals: { env, viewer: v } 
 			'SELECT t.*, x.is_lead, x.title AS team_title FROM team_members x JOIN teams t ON t.id = x.team_id WHERE x.member_id = ? AND t.archived = 0 ORDER BY t.name',
 			row.id
 		),
-		boardTasks(db, v.id, { assignee: row.id })
+		boardTasks(db, v.id, { assignee: row.id }),
+		memberPasskeys(db, row.id),
+		sectionData(db, 'board').catch(() => null),
+		topicForSection(db, 'board').catch(() => null)
 	]);
+	const boardCards = Array.isArray(boardSection?.data?.members) ? (boardSection.data.members as Record<string, unknown>[]) : [];
+	const onBoard = boardCards.some((m) => Number(m.member) === row.id || (!m.member && String(m.name ?? '') === row.name));
 	// Email and stats are for execs and the person themself.
 	const person = { ...boardPerson(row), email: exec || self ? row.email : '', discord: row.discord, github: row.github ?? '' };
 	return {
 		title: row.name,
-		active: 'teams' as const,
+		active: 'people' as const,
 		today,
+		zone: env.TIMEZONE,
 		person,
 		self,
 		rolesOk,
+		onBoard,
+		boardHref: boardTopic ? `/handbook/${boardTopic.slug}#board` : '/handbook',
 		canEdit: exec && (!isOwner(row) || isOwner(v)),
+		passkeys: keys.map(({ id, label, fingerprint, created_at, revoked_at }) => ({ id, label, fingerprint, created_at, revoked_at })),
+		canRevokeKeys: self || exec,
 		open: tasks.filter((t) => t.status === 'open'),
 		closed: tasks.filter((t) => t.status !== 'open'),
 		meetings: meetings.map(({ id, title, date, status }) => ({ id, title, date, status })),
@@ -68,6 +81,7 @@ export const actions: Actions = {
 		const email = str(form.email, 200).toLowerCase();
 		// The role field is left out of the form for execs who can't change roles.
 		const role: Role = form.role === undefined ? person.role : str(form.role) === 'exec' ? 'exec' : 'member';
+		const title = form.title === undefined ? person.title : str(form.title, 60);
 		const active = str(form.active) === '1' ? 1 : 0;
 		if (!name) redirect(303, `${back}?error=missing`);
 		if (!isEmail(email)) redirect(303, `${back}?error=email`);
@@ -86,7 +100,7 @@ export const actions: Actions = {
 			name,
 			email,
 			role,
-			str(form.title, 60),
+			title,
 			str(form.major, 120),
 			str(form.discord, 100),
 			github,

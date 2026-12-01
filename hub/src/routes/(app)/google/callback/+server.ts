@@ -22,5 +22,5 @@ export const GET: RequestHandler = async ({ url, cookies, platform, locals: { en
 		}
 	}
 	if (problem) await setMeta(env.DB, 'google_group_error', problem.slice(0, 500));
-	redirect(303, '/email#google');
+	redirect(303, '/email?show=sent#google');
 };

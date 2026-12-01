@@ -1,5 +1,5 @@
 // Adds the website's newsletter signups to the club's Google Group through Google's Cloud Identity
-// API. An exec signs in once (Email page, Connect) as an owner or manager of the group; the hub
+// API. An exec signs in once (Inbox, Sent, Connect) as an owner or manager of the group; the hub
 // keeps that sign-in, encrypted, in meta, and adds each new signup right away and on every cron run.
 import { all, getMeta, nowIso, run, setMeta } from './db.ts';
 import type { Env } from '../types.ts';
@@ -95,7 +95,7 @@ async function accessToken(env: Env) {
 	try {
 		return (await token(env, { refresh_token: await open(env, sealed), grant_type: 'refresh_token' })).access_token!;
 	} catch (e) {
-		// A revoked or expired sign-in: say so on the Email page until someone connects again.
+		// A revoked or expired sign-in: say so in the Inbox's Sent folder until someone connects again.
 		await setMeta(env.DB, KEY.error, `The Google sign-in stopped working (${e instanceof Error ? e.message : String(e)}). Connect again.`);
 		return null;
 	}
@@ -145,12 +145,34 @@ export async function syncGroup(env: Env) {
 
 export const syncGroupQuietly = (env: Env) => syncGroup(env).catch((e) => console.error('[google group]', e));
 
-/** What the Email page shows about the group. */
+/** Counts current members of the connected Google Group via Cloud Identity memberships.list. */
+export async function countGroupMembers(env: Env): Promise<number | null> {
+	const [access, group] = await Promise.all([accessToken(env), getMeta(env.DB, KEY.group)]);
+	if (!access || !group) return null;
+	let total = 0;
+	let pageToken = '';
+	for (let page = 0; page < 25; page++) {
+		const q = new URLSearchParams({ pageSize: '1000', view: 'BASIC' });
+		if (pageToken) q.set('pageToken', pageToken);
+		const r = await api(access, `${group}/memberships?${q}`);
+		if (r.status !== 200) {
+			console.error('[google group] member count failed:', r.message);
+			return null;
+		}
+		if (Array.isArray(r.data.memberships)) total += r.data.memberships.length;
+		pageToken = typeof r.data.nextPageToken === 'string' ? r.data.nextPageToken : '';
+		if (!pageToken) return total;
+	}
+	return total;
+}
+
+/** What the Inbox's Sent folder shows about the group. */
 export async function groupStatus(env: Env) {
-	const [sealed, account, error, counts, failed] = await Promise.all([
+	const [sealed, account, error, membersRaw, counts, failed] = await Promise.all([
 		getMeta(env.DB, KEY.token),
 		getMeta(env.DB, KEY.account),
 		getMeta(env.DB, KEY.error),
+		getMeta(env.DB, 'live_stat_mailing'),
 		all<{ added: number; waiting: number }>(
 			env.DB,
 			`SELECT SUM(group_added_at <> '') AS added, SUM(group_added_at = '' AND group_error = '') AS waiting FROM newsletter WHERE sources LIKE ?`,
@@ -158,12 +180,14 @@ export async function groupStatus(env: Env) {
 		),
 		all<{ id: number; email: string; group_error: string }>(env.DB, `SELECT id, email, group_error FROM newsletter WHERE sources LIKE ? AND group_error <> '' ORDER BY id DESC LIMIT 50`, `%${SOURCE}%`)
 	]);
+	const parsedMembers = membersRaw && /^\d+$/.test(membersRaw) ? Number(membersRaw) : null;
 	return {
 		group: GROUP_EMAIL,
 		configured: configured(env),
 		connected: !!sealed,
 		account: account ?? '',
 		error: error ?? '',
+		members: parsedMembers,
 		added: counts[0]?.added ?? 0,
 		waiting: counts[0]?.waiting ?? 0,
 		failed

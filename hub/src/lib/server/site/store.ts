@@ -1,9 +1,11 @@
+import { error } from '@sveltejs/kit';
 // Public website content: every save is a new row, so the full history of who changed
 // what is kept. The newest row per section is what the site shows; a section nobody
 // has edited yet shows the original site text from defaults.json.
-import { all, first, run } from '../db';
-import DEFAULTS from './defaults';
-import { type Field, type Section, SECTIONS, sectionByKey } from './schema';
+import { repeatedSource } from '../knowledge-duplicates.ts';
+import { all, first } from '../db.ts';
+import DEFAULTS from './defaults.ts';
+import { type Field, type Section, SECTIONS, sectionByKey } from './schema.ts';
 
 type Data = Record<string, unknown>;
 const defaults = DEFAULTS as unknown as Record<string, Data>;
@@ -54,7 +56,13 @@ export type HubTeam = { id: number; name: string; heads: string[]; leads: { name
 
 export async function hubTeams(db: D1Database): Promise<HubTeam[]> {
 	const [teams, people] = await Promise.all([
-		all<{ id: number; name: string }>(db, "SELECT id, name FROM teams WHERE kind = 'project' AND archived = 0 ORDER BY name"),
+		all<{ id: number; name: string }>(
+			db,
+			`SELECT t.id, t.name FROM teams t
+			 LEFT JOIN kb_pages p ON p.team_id = t.id AND p.removed_at = ''
+			 WHERE t.kind = 'project' AND t.archived = 0
+			 ORDER BY COALESCE(p.sort, 999999), t.name COLLATE NOCASE`
+		).catch(() => all<{ id: number; name: string }>(db, "SELECT id, name FROM teams WHERE kind = 'project' AND archived = 0 ORDER BY name")),
 		all<{ team_id: number; name: string; title: string; role: string; is_lead: number }>(
 			db,
 			`SELECT tm.team_id, m.name, tm.title, m.role, tm.is_lead FROM team_members tm JOIN members m ON m.id = tm.member_id
@@ -80,18 +88,22 @@ export async function teamNames(db: D1Database): Promise<TeamNames> {
 const plain = (s: unknown) => String(s ?? '').trim().toLowerCase();
 
 /**
- * Fills each website team with its hub team's head and leads. A team saved before teams were
- * linked (no id) is matched by name, so the site never loses its heads.
+ * Fills each website team with its hub team's head and leads, ordered in Knowledge Base order.
+ * A team saved before teams were linked (no id) is matched by name, so the site never loses its heads.
  */
 export function withHubTeams(section: Data, teams: HubTeam[]): Data {
 	const byId = new Map(teams.map((t) => [t.id, t]));
-	const items = ((section.items as Data[]) ?? []).map((item) => {
-		const hub =
-			byId.get(Number(item.team)) ??
-			teams.find((t) => [item.short, item.name, plain(item.name).replace(/ (team|agent)$/, '')].some((n) => plain(n) === plain(t.name)));
-		const { lead: _old, ...rest } = item;
-		return { ...rest, team: hub?.id ?? null, heads: hub?.heads ?? [], leads: hub?.leads ?? [] };
-	});
+	const rank = new Map(teams.map((t, i) => [t.id, i]));
+	const items = ((section.items as Data[]) ?? [])
+		.flatMap((item) => {
+			const hub =
+				byId.get(Number(item.team)) ??
+				teams.find((t) => [item.short, item.name, plain(item.name).replace(/ (team|agent)$/, '')].some((n) => plain(n) === plain(t.name)));
+			if (!hub) return [];
+			const { lead: _old, ...rest } = item;
+			return [{ ...rest, team: hub.id, short: hub.name, name: / team$/i.test(hub.name) ? hub.name : `${hub.name} Team`, heads: hub.heads, leads: hub.leads }];
+		})
+		.sort((a, b) => (rank.get(Number(a.team)) ?? 999999) - (rank.get(Number(b.team)) ?? 999999));
 	return { ...section, items };
 }
 
@@ -125,20 +137,64 @@ export function history(db: D1Database, opts: { section?: string; before?: numbe
 	);
 }
 
+/** Syncs board member titles from the Knowledge Base `board` block into `members.title`. */
+async function syncBoardTitles(db: D1Database, data: Data) {
+	const list = Array.isArray(data.members) ? (data.members as Data[]) : [];
+	const stmts: D1PreparedStatement[] = [];
+	for (const entry of list) {
+		const memberId = Number(entry?.member);
+		const title = typeof entry?.title === 'string' ? entry.title.trim().slice(0, 60) : '';
+		if (Number.isInteger(memberId) && memberId > 0) {
+			stmts.push(db.prepare('UPDATE members SET title = ? WHERE id = ? AND title != ?').bind(title, memberId, title));
+		}
+	}
+	if (stmts.length) await db.batch(stmts);
+}
+
 /** Saves a new version unless nothing changed. Returns the new version's id. */
-export async function saveSection(db: D1Database, key: string, data: Data, memberId: number, note: string, restoredFrom: number | null = null) {
+export async function saveSection(
+	db: D1Database,
+	key: string,
+	data: Data,
+	memberId: number,
+	note: string,
+	restoredFrom: number | null = null,
+	base?: number | null,
+	targetPageId?: number | null
+) {
 	const current = await sectionData(db, key);
 	if (JSON.stringify(current.data) === JSON.stringify(data)) return null;
-	const res = await run(
+	if (restoredFrom !== null || note === 'Restored the original site text') {
+		const owner = await first<{ slug: string }>(db, 'SELECT slug FROM kb_pages JOIN kb_website_fields ON page_id=id WHERE section=?', key);
+		if (owner) {
+			const shared = await repeatedSource(db, owner.slug, key, current.data, data, false);
+			if (shared) error(409, `This version repeats content from ${shared.title}. Edit the source at ${shared.href}.`);
+		}
+	}
+	const pageId =
+		targetPageId ??
+		(await first<{ page_id: number }>(db, 'SELECT page_id FROM kb_website_fields WHERE section = ?', key))?.page_id ??
+		(await first<{ page_id: number }>(db, 'SELECT page_id FROM kb_revisions WHERE public_key = ? ORDER BY id DESC LIMIT 1', key))?.page_id ??
+		(await first<{ page_id: number }>(db, "SELECT id AS page_id FROM kb_pages WHERE team_id IS NOT NULL AND removed_at = '' ORDER BY sort, id LIMIT 1"))?.page_id;
+	if (!pageId) throw error(404, 'Not found');
+	const row = await first<{ id: number }>(
 		db,
-		'INSERT INTO site_content_versions (section, data, edited_by, note, restored_from) VALUES (?, ?, ?, ?, ?)',
+		`INSERT INTO kb_revisions(page_id,public_key,public_version,body,edited_by,note,restored_public_version)
+		 SELECT ?,?,(SELECT coalesce(max(public_version),0)+1 FROM kb_revisions),?,?,?,?
+		 WHERE (SELECT max(id) FROM site_content_versions WHERE section = ?) IS ?
+		 RETURNING public_version AS id`,
+		pageId,
 		key,
 		JSON.stringify(data),
 		memberId,
 		note,
-		restoredFrom
+		restoredFrom,
+		key,
+		base === undefined ? current.row?.id ?? null : base
 	);
-	return Number(res.meta.last_row_id);
+	if (!row) throw error(409, 'This entry changed. Reload to see the latest version.');
+	if (key === 'board') await syncBoardTitles(db, data);
+	return row.id;
 }
 
 // ---------- checking what the editor sends ----------
@@ -165,10 +221,11 @@ export function coerce(fields: Field[], input: unknown, errors: string[], path =
 			case 'bool':
 				out[f.k] = v === true || v === 'true' || v === 'on' || v === '1';
 				break;
+			case 'member':
 			case 'team': {
 				const n = Number(v);
 				out[f.k] = Number.isInteger(n) && n > 0 ? n : null;
-				if (out[f.k] === null) errors.push(`${label}: choose a team.`);
+				if (out[f.k] === null) errors.push(`${label}: choose a ${f.t}.`);
 				break;
 			}
 			case 'group':

@@ -1,6 +1,6 @@
 export type Env = {
 	DB: D1Database;
-	/** The Files page's files, by club_files.key. */
+	/** The club's archived files, by club_files.key. */
 	FILES: R2Bucket;
 	/** The Inbox's emails as received and their attachments, by the keys in inbox_messages and inbox_attachments. */
 	MAIL: R2Bucket;
@@ -77,11 +77,14 @@ export type Team = {
 	drive_url?: string;
 	github_url?: string;
 	cal_url?: string;
+	is_business?: number;
 };
 
 export type TaskStatus = 'open' | 'done' | 'dropped';
 
 export type Task = {
+	club_needs_form?: number;
+	club_needs_response?: number | null;
 	id: number;
 	title: string;
 	details: string;
@@ -103,6 +106,8 @@ export type Task = {
 	/** Reminded the evening it's due, then every 2 hours while overdue, until urgent_until. */
 	urgent: number;
 	urgent_until: string | null;
+	/** Comma-separated reminder stages enabled for this task (default: 'assigned,before,due,after'). */
+	reminders?: string;
 	/** Repeats every this many days (0 = doesn't), until repeat_until if set. */
 	repeat_days: number;
 	repeat_until: string | null;
@@ -134,6 +139,7 @@ export type Meeting = {
 	team_id: number;
 	/** 'event': a club event, open to everyone; the team is the one running it. */
 	kind: MeetingKind;
+	all_leads: number;
 	/** Repeating meetings share the id of the first one. */
 	series_id: number | null;
 	title: string;

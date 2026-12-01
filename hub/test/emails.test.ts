@@ -5,6 +5,8 @@ import { andList, assignedEmail, canceledEmail, dueChangedEmail, meetingEmail, r
 const joint = {
 	id: 7,
 	kind: 'meeting' as const,
+	all_leads: 0,
+	team_kind: 'project' as const,
 	title: 'Joint sync',
 	team_names: ['Browser', 'PC'],
 	date: '2026-11-12',
@@ -42,9 +44,23 @@ test('the day-of reminder for one team reads as before', () => {
 	const e = meetingEmail('Ava Chen', { ...joint, team_names: ['Browser'] }, '2026-11-12', 'https://hub.example');
 	assert.match(e.subject, /^Today: Joint sync/);
 	assert.match(e.text, /^Hi Ava,\n\nBrowser meets today\./);
-	// Reminders ask for a written update; announcements don't.
-	assert.match(e.text, /write a couple of sentences on what you’ve actually done: https:\/\/hub\.example\/meetings\/\d+\?view=preparation#updates/);
-	assert.ok(!meetingEmail(null, joint, '2026-11-06', 'https://hub.example', { announce: true }).text.includes('couple of sentences'));
+	assert.doesNotMatch(e.text + e.html, /#updates/);
+});
+
+test('only all-lead and exec meeting reminders ask for written updates', () => {
+	const exec = { ...joint, team_kind: 'exec' as const };
+	const event = { ...exec, kind: 'event' as const };
+	const allLead = { ...joint, all_leads: 1, title: 'All-Lead Meeting' };
+	for (const soon of [false, true]) {
+		for (const [meeting, expected] of [[exec, true], [allLead, true], [event, false], [joint, false]] as const) {
+			const email = meetingEmail(null, meeting, meeting.date, 'https://hub.example', { soon });
+			for (const body of [email.text, email.html]) assert.equal(body.includes('?view=preparation#updates'), expected);
+		}
+	}
+	for (const opts of [{ announce: true }, { added: true }, { changed: { date: true } }, { hosting: true }]) {
+		const email = meetingEmail(null, allLead, allLead.date, 'https://hub.example', opts);
+		assert.doesNotMatch(email.text + email.html, /#updates/);
+	}
 });
 
 test('several tasks for one person go in one email, each date said once', () => {
@@ -86,7 +102,7 @@ test('the hour-before meeting reminder says in an hour', () => {
 test('a changed meeting names only what changed', () => {
 	const business = { ...joint, team_names: ['Business'], date: '2026-11-15' };
 	const moved = meetingEmail(null, business, '2026-11-12', 'https://hub.example', { announce: true, changed: { date: true } });
-	assert.match(moved.subject, /^Updated: Joint sync, Sun, Nov 15/);
+	assert.match(moved.subject, /^\[Updated\] Joint sync, Sun, Nov 15/);
 	assert.match(moved.text, /The Business meeting has a new date: Sun, Nov 15\./);
 	// A new room on the same day says the place, never the date.
 	const room = meetingEmail(null, { ...joint, team_names: ['Exec Board'], location: 'Morgridge 2nd Floor Org Suite' }, '2026-11-12', 'https://hub.example', { announce: true, changed: { place: true } });
@@ -102,7 +118,7 @@ test('a changed meeting names only what changed', () => {
 
 test('canceling the rest of a series says how many and through when', () => {
 	const e = canceledEmail({ ...joint, team_names: ['Business'], date: '2026-11-19', time: '16:30', end_time: '18:00' }, '2026-11-15', 'https://hub.example', ['2026-11-26', '2026-12-03', '2026-12-10']);
-	assert.match(e.subject, /^Canceled: Joint sync, Thu, Nov 19, 4:30–6:00 PM and the 3 after it$/);
+	assert.match(e.subject, /^\[Canceled\] Joint sync, Thu, Nov 19, 4:30–6:00 PM and the 3 after it$/);
 	assert.match(e.text, /The Business meeting on Thu, Nov 19 \(4:30–6:00 PM\) is canceled\. So are the 3 after it, through Thu, Dec 10\./);
 });
 

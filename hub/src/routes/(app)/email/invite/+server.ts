@@ -12,5 +12,5 @@ export const POST: RequestHandler = async ({ locals: { env, viewer } }) => {
 		...inviteEmail(member, env.APP_URL)
 	}));
 	await sendMails(env, mails);
-	redirect(303, '/email?ok=invited');
+	redirect(303, '/email?show=sent&ok=invited');
 };

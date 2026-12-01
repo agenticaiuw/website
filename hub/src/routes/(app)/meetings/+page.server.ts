@@ -51,7 +51,7 @@ export const actions: Actions = {
 	default: async ({ request, locals: { env, viewer: v } }) => {
 		const form = await readForm(request);
 		const m = readMeeting(form);
-		if (m.kind === 'event') m.teamIds = [await runnerFor(env.DB, v)].filter((t) => t !== null);
+		if (m.allLeads || m.kind === 'event') m.teamIds = [await runnerFor(env.DB, v)].filter((t) => t !== null);
 		const teamId = m.teamIds[0];
 		const back = `/meetings/new${m.kind === 'event' ? '?kind=event&' : '?'}error=`;
 		if (!m.title) redirect(303, back + 'missing');
@@ -68,8 +68,8 @@ export const actions: Actions = {
 		const who = await invitesAndSkips(db, m, m.teamIds);
 		const insert = (date: string, notes: string, seriesId: number | null) =>
 			db
-				.prepare('INSERT INTO meetings (team_id, kind, series_id, title, date, time, end_time, location, doc_url, agenda, notes, created_by, host_id, cohost_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-				.bind(teamId, m.kind, seriesId, m.title, date, m.time, m.endTime, m.location, m.docUrl, m.agenda, notes, v.id, m.host, m.cohost);
+				.prepare('INSERT INTO meetings (team_id, kind, series_id, title, date, time, end_time, location, doc_url, agenda, notes, created_by, host_id, cohost_id, all_leads) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+				.bind(teamId, m.kind, seriesId, m.title, date, m.time, m.endTime, m.location, m.docUrl, m.agenda, notes, v.id, m.host, m.cohost, Number(m.allLeads));
 		const firstId = Number((await insert(m.date, m.notes, null).run()).meta.last_row_id);
 		const created = 'SELECT id FROM meetings WHERE id = ?1 OR series_id = ?1';
 		await db.batch([

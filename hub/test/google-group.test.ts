@@ -113,3 +113,35 @@ test('a revoked sign-in says so and leaves signups waiting', async () => {
 	assert.match(status.error, /stopped working.*Connect again/);
 	assert.equal(status.waiting, 1);
 });
+
+test('countGroupMembers paginates memberships.list and returns null on API error', async () => {
+	const { db } = fakeD1();
+	google({});
+	await connect(env(db), 'code');
+
+	let pagesHit = 0;
+	globalThis.fetch = (async (input: string) => {
+		const url = String(input);
+		if (url === 'https://oauth2.googleapis.com/token') return Response.json({ access_token: 'access' });
+		if (url.includes('/groups/abc123/memberships?')) {
+			pagesHit++;
+			if (!url.includes('pageToken=')) {
+				return Response.json({ memberships: [{ name: 'm1' }, { name: 'm2' }], nextPageToken: 'p2' });
+			}
+			return Response.json({ memberships: [{ name: 'm3' }] });
+		}
+		return new Response('unexpected', { status: 404 });
+	}) as typeof fetch;
+
+	const { countGroupMembers } = await import('../src/lib/server/google-group.ts');
+	assert.equal(await countGroupMembers(env(db)), 3);
+	assert.equal(pagesHit, 2);
+
+	globalThis.fetch = (async (input: string) => {
+		const url = String(input);
+		if (url === 'https://oauth2.googleapis.com/token') return Response.json({ access_token: 'access' });
+		return Response.json({ error: { code: 500, message: 'Internal error' } }, { status: 500 });
+	}) as typeof fetch;
+	assert.equal(await countGroupMembers(env(db)), null);
+});
+

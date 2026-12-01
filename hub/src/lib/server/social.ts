@@ -1,5 +1,5 @@
 // The social media timeline: when each post goes out, where, and who posts it.
-import { all, run } from './db';
+import { activeMembers, all, run } from './db';
 import { id, isHttpUrl, str, type FormData } from './form';
 
 export type SocialPost = {
@@ -57,3 +57,8 @@ export const savePost = (db: D1Database, postId: number, v: PostInput) =>
 		v.link,
 		postId
 	);
+
+export async function socialCalendar(db: D1Database, today: string) {
+	const [posts, used, members] = await Promise.all([listPosts(db), platforms(db), activeMembers(db)]);
+	return {posts, platforms: used, today, members: members.map(({ id, name, email }) => ({ id, name, email }))};
+}

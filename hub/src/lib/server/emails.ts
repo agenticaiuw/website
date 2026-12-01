@@ -1,3 +1,4 @@
+import { requestsWrittenUpdates } from '../meeting-teams.ts';
 // Email bodies. Plain HTML with inline styles so they render the same in Gmail, Outlook and Apple Mail.
 
 import { addDays, dueLabel, formatDate, formatDue, formatTime, formatTimeRange, isTime } from '../dates.ts';
@@ -21,19 +22,46 @@ const LINE_STRONG = '#e3e1de';
 const FONT = "'Figtree',-apple-system,'Segoe UI',Helvetica,Arial,sans-serif";
 const DISPLAY = "'Baloo 2','Figtree',-apple-system,'Segoe UI',Helvetica,Arial,sans-serif";
 
-/** The club's social links, as on the website. */
+/** Default club social links, overridden at send time from the Knowledge Base's links block. */
+const DEFAULT_CLUB_NAME = 'Agentic AI UW';
 const SOCIAL: [string, string][] = [
-	['Discord', 'https://discord.gg/qQwy2K4vW'],
+	['Discord', 'https://discord.gg/qguxP6h8Nm'],
 	['Instagram', 'https://www.instagram.com/agenticaiuw/'],
 	['LinkedIn', 'https://www.linkedin.com/company/agenticaiuw/'],
 	['X', 'https://x.com/AgenticAIUW']
 ];
 
+function renderSocialLinks(links: [string, string][]) {
+	return links
+		.map(
+			([name, href]) =>
+				`<a href="${esc(href)}" style="display:inline-block;margin:0 2px 8px;padding:6px 11px;border:1px solid ${LINE_STRONG};border-radius:999px;color:${FG};font:600 13px/1.2 ${FONT};text-decoration:none;">${esc(name)}</a>`
+		)
+		.join('');
+}
+
+/** Replaces default club name and social footer links in outgoing Hub emails using live Knowledge Base data. */
+export function applyEmailBranding<T extends { subject: string; text: string; html: string }>(
+	mail: T,
+	branding: { name?: string; social?: [string, string][] }
+): T {
+	const name = branding.name?.trim();
+	const swapName = (s: string) => (name && name !== DEFAULT_CLUB_NAME ? s.replaceAll(DEFAULT_CLUB_NAME, name) : s);
+	const swapHtmlName = (s: string) => (name && name !== DEFAULT_CLUB_NAME ? s.replaceAll(DEFAULT_CLUB_NAME, esc(name)) : s);
+	let html = swapHtmlName(mail.html);
+	if (branding.social?.length) {
+		html = html.replace(/<!--email-social-->[\s\S]*?<!--\/email-social-->/, `<!--email-social-->${renderSocialLinks(branding.social)}<!--/email-social-->`);
+	}
+	return {
+		...mail,
+		subject: swapName(mail.subject),
+		text: swapName(mail.text),
+		html
+	};
+}
+
 function layout(body: string, appUrl: string) {
-	const social = SOCIAL.map(
-		([name, href]) =>
-			`<a href="${esc(href)}" style="display:inline-block;margin:0 2px 8px;padding:6px 11px;border:1px solid ${LINE_STRONG};border-radius:999px;color:${FG};font:600 13px/1.2 ${FONT};text-decoration:none;">${name}</a>`
-	).join('');
+	const social = renderSocialLinks(SOCIAL);
 	return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="${esc(appUrl)}/fonts/fonts.css"></head>
 <body style="margin:0;padding:0;background:${BG};" bgcolor="${BG}">
@@ -42,10 +70,10 @@ function layout(body: string, appUrl: string) {
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;">
 <tr><td style="padding:0 4px 16px;"><a href="${esc(appUrl)}/" style="text-decoration:none;"><table role="presentation" cellpadding="0" cellspacing="0"><tr>
 <td style="padding-right:10px;"><img src="${esc(appUrl)}/apple-touch-icon.png" width="34" height="34" alt="" style="display:block;border:0;border-radius:8px;"></td>
-<td style="font:700 18px/1.2 ${DISPLAY};color:${FG};white-space:nowrap;">Agentic AI UW <span style="color:${ACCENT};">Hub</span></td>
+<td style="font:700 18px/1.2 ${DISPLAY};color:${FG};white-space:nowrap;">${DEFAULT_CLUB_NAME} <span style="color:${ACCENT};">Hub</span></td>
 </tr></table></a></td></tr>
 <tr><td bgcolor="${SURFACE}" style="background:${SURFACE};border:1px solid ${LINE};border-radius:16px;padding:26px 26px 28px;font:15px/1.6 ${FONT};color:${FG};">${body}</td></tr>
-<tr><td align="center" style="padding:20px 4px 0;">${social}</td></tr>
+<tr><td align="center" style="padding:20px 4px 0;"><!--email-social-->${social}<!--/email-social--></td></tr>
 </table>
 </td></tr></table></body></html>`;
 }
@@ -301,9 +329,12 @@ export function digestEmail(name: string, d: DigestData, today: string, appUrl: 
 type EmailMeeting = {
 	id: number;
 	kind: 'meeting' | 'event';
+	all_leads: number;
+	team_kind: 'exec' | 'project';
 	title: string;
 	/** Every team it's for, main team first. */
 	team_names: string[];
+	invite_only?: number;
 	date: string;
 	time: string;
 	end_time: string;
@@ -335,9 +366,9 @@ export function meetingEmail(name: string | null, m: EmailMeeting, today: string
 	const day = m.date === today ? 'Today' : m.date === addDays(today, 1) ? 'Tomorrow' : formatDate(m.date, today);
 	const on = opts.soon ? 'in an hour' : m.date === today || m.date === addDays(today, 1) ? day.toLowerCase() : `on ${day}`;
 	const when = [day, m.time && formatTimeRange(m.time, m.end_time), m.location].filter(Boolean).join(' · ');
-	const teams = andList(m.team_names);
-	const several = m.team_names.length > 1;
-	const which = m.kind === 'event' ? 'a club event' : `the ${teams} meeting`;
+	const teams = m.all_leads ? 'Team leads and execs' : andList(m.team_names);
+	const several = !!m.all_leads || m.team_names.length > 1;
+	const which = m.kind === 'event' ? 'a club event' : m.invite_only ? m.title : `the ${teams} meeting`;
 	const intro = opts.hosting
 		? opts.cohost
 			? `You’re hosting ${which} ${on} with ${opts.cohost}: you two are responsible for running it.`
@@ -345,17 +376,20 @@ export function meetingEmail(name: string | null, m: EmailMeeting, today: string
 		: opts.added
 		? `You’ve been added to ${which} ${on}.`
 		: opts.changed
-		? changedLine(m, opts.changed, day, on, teams)
+		? changedLine(m, opts.changed, day, on, m.invite_only ? m.title : teams)
 		: m.kind === 'event'
 			? `There’s ${opts.announce ? 'a new' : 'a'} club event ${on}. It’s open to everyone.`
-			: opts.announce
-				? `${teams} ${several ? 'have' : 'has'} a new meeting ${on}.`
-				: `${teams} ${several ? 'meet' : 'meets'} ${on}.`;
+			: m.invite_only
+				? opts.announce
+					? `You have a new meeting ${on}: ${m.title}.`
+					: `${m.title} is ${on}.`
+				: opts.announce
+					? `${teams} ${several ? 'have' : 'has'} a new meeting ${on}.`
+					: `${teams} ${several ? 'meet' : 'meets'} ${on}.`;
 	const repeats = opts.repeats ? ` ${opts.repeats}` : '';
 	const url = `${appUrl}/meetings/${m.id}`;
 	const agenda = m.agenda.trim();
-	// Reminders ask for a written update before the meeting.
-	const askUpdate = m.kind !== 'event' && !opts.announce && !opts.changed && !opts.added && !opts.hosting;
+	const askUpdate = requestsWrittenUpdates(m) && !opts.announce && !opts.changed && !opts.added && !opts.hosting;
 	const updateUrl = `${appUrl}/meetings/${m.id}?view=preparation#updates`;
 	const html =
 		p(`Hi ${esc(first)},`) +
@@ -374,7 +408,7 @@ ${agenda ? `<div style="font-size:14px;margin-top:12px;color:${FG};"><div style=
 		`\nMeeting page: ${url}`;
 	const at = `${day}${m.time ? `, ${formatTimeRange(m.time, m.end_time)}` : ''}`;
 	return {
-		subject: opts.hosting ? `You’re hosting: ${m.title}, ${at}` : opts.added ? `Added: ${m.title}, ${at}` : opts.changed ? `Updated: ${m.title}, ${at}` : opts.announce ? `New ${m.kind === 'event' ? 'club event' : 'meeting'}: ${m.title}, ${at}` : `${opts.soon ? 'In an hour' : day}: ${m.title}${m.time ? `, ${formatTimeRange(m.time, m.end_time)}` : ''}`,
+		subject: opts.hosting ? `You’re hosting: ${m.title}, ${at}` : opts.added ? `Added: ${m.title}, ${at}` : opts.changed ? `[Updated] ${m.title}, ${at}` : opts.announce ? `New ${m.kind === 'event' ? 'club event' : 'meeting'}: ${m.title}, ${at}` : `${opts.soon ? 'In an hour' : day}: ${m.title}${m.time ? `, ${formatTimeRange(m.time, m.end_time)}` : ''}`,
 		text,
 		html: layout(html, appUrl)
 	};
@@ -442,14 +476,14 @@ function changedLine(m: EmailMeeting, c: MeetingChanges, day: string, on: string
 export function canceledEmail(m: EmailMeeting, today: string, appUrl: string, later: string[] = [], why: { reason: string; by: string } = { reason: '', by: '' }) {
 	const day = m.date === today ? 'Today' : m.date === addDays(today, 1) ? 'Tomorrow' : formatDate(m.date, today);
 	const at = `${day}${m.time ? `, ${formatTimeRange(m.time, m.end_time)}` : ''}`;
-	const which = m.kind === 'event' ? 'The club event' : `The ${andList(m.team_names)} meeting`;
+	const which = m.all_leads ? 'The all-lead meeting' : m.kind === 'event' ? 'The club event' : `The ${andList(m.team_names)} meeting`;
 	const on = m.date === today || m.date === addDays(today, 1) ? day.toLowerCase() : `on ${day}`;
 	const last = later.length ? formatDate(later[later.length - 1], today) : '';
 	const rest = later.length === 1 ? ` So is the next one, on ${last}.` : later.length ? ` So are the ${later.length} after it, through ${last}.` : '';
 	const line = `${which} ${on}${m.time ? ` (${formatTimeRange(m.time, m.end_time)})` : ''} is canceled.${rest}`;
 	const what = [m.title, m.location].filter(Boolean).join(' · ');
 	return {
-		subject: `Canceled: ${m.title}, ${at}${later.length ? ` and ${later.length === 1 ? 'the next one' : `the ${later.length} after it`}` : ''}`,
+		subject: `[Canceled] ${m.title}, ${at}${later.length ? ` and ${later.length === 1 ? 'the next one' : `the ${later.length} after it`}` : ''}`,
 		text: `Hi everyone,\n\n${line}\n\nReason: ${why.reason}${why.by ? `\n— ${why.by}` : ''}\n\n${what}`,
 		html: layout(p('Hi everyone,') + p(esc(line)) + p(`<b>Reason:</b> ${esc(why.reason)}${why.by ? `<br><span style="color:${MUTED};">— ${esc(why.by)}</span>` : ''}`) + p(`<span style="color:${MUTED};">${esc(what)}</span>`), appUrl)
 	};

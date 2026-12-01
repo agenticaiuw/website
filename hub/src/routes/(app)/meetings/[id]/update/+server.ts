@@ -9,8 +9,8 @@ import type { RequestHandler } from './$types';
 export const POST: RequestHandler = async ({ params, request, locals: { env, viewer: v } }) => {
 	const m = await loadMeeting(env, v, params.id);
 	if (!m) error(404, 'Not found');
-	const back = `/meetings/${m.id}?view=preparation`;
-	if (meetingTiming(m, env.TIMEZONE).ended) redirect(303, withNotice(back, 'error', 'forbidden'));
+	const back = `/meetings/${m.id}`;
+	if ((m.all_leads && v.role !== 'exec' && !v.leadOf.size) || meetingTiming(m, env.TIMEZONE).ended) redirect(303, withNotice(back, 'error', 'forbidden'));
 	const body = str((await readForm(request)).body, 2000);
 	if (body)
 		await run(

@@ -13,7 +13,7 @@ export const POST: RequestHandler = async ({ params, request, locals: { env, vie
 	const valid = new Set(STATUSES.map(([s]) => s));
 	const stmts: D1PreparedStatement[] = [];
 	const upsert = (memberId: number, status: string) =>
-		env.DB.prepare('INSERT INTO attendance (meeting_id, member_id, status) VALUES (?, ?, ?) ON CONFLICT(meeting_id, member_id) DO UPDATE SET status = excluded.status, self_report = 0').bind(m.id, memberId, status);
+		env.DB.prepare('INSERT INTO attendance (meeting_id, member_id, status) SELECT ?1, ?2, ?3 WHERE ?4 = 0 OR ?2 IN (SELECT member_id FROM all_lead_attendees) ON CONFLICT(meeting_id, member_id) DO UPDATE SET status = excluded.status, self_report = 0').bind(m.id, memberId, status, m.all_leads);
 	for (const [key, value] of Object.entries(form)) {
 		const memberId = key.startsWith('att_') ? id(key.slice(4)) : null;
 		const status = str(value);

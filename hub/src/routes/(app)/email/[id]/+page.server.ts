@@ -1,25 +1,150 @@
-import { error } from '@sveltejs/kit';
-import { first } from '$lib/server/db';
-import { execOnly } from '$lib/server/email-admin';
-import { id } from '$lib/server/form';
-import type { PageServerLoad } from './$types';
+import { error, redirect } from '@sveltejs/kit';
+import { clubTime, isDate, isTime } from '$lib/dates';
+import { run } from '$lib/server/db';
+import { id, readForm, str } from '$lib/server/form';
+import {
+	addressList,
+	cancelScheduled,
+	frameHtml,
+	isForward,
+	pickedFiles,
+	recipientsOk,
+	REPLY_FILES_LIMIT,
+	replyTargets,
+	scheduledIn,
+	scheduleMessage,
+	sendMessage,
+	splitQuote,
+	threadById,
+	threadMessages,
+	unreadCount,
+	type SendInput
+} from '$lib/server/inbox';
+import { tooBig } from '$lib/server/meetings';
+import { execOnly } from '$lib/server/perm';
+import type { Actions, PageServerLoad } from './$types';
 
-type LogRow = { id: number; to_email: string; subject: string; kind: string; status: string; error: string; created_at: string; html: string; bcc: string };
+const threadId = (param: string) => (/^[0-9]+$/.test(param) ? id(param) : null);
 
-/** Makes every link in a saved email open in a new tab. */
-const withBase = (html: string) =>
-	html.includes('<head>') ? html.replace('<head>', '<head><base target="_blank">') : html.replace('<html>', '<html><head><base target="_blank"></head>');
-
-/** One email, shown the way the person got it. */
+/** One conversation, oldest email first, in the reading pane. Opening it marks it read for every exec. */
 export const load: PageServerLoad = async ({ params, locals: { env, viewer } }) => {
 	execOnly(viewer);
-	const emailId = /^[0-9]+$/.test(params.id) ? id(params.id) : null;
-	const r = emailId ? await first<LogRow>(env.DB, "SELECT * FROM email_log WHERE id = ? AND kind != 'login'", emailId) : null;
-	if (!r) error(404, 'Not found');
+	const tid = threadId(params.id);
+	const thread = tid ? await threadById(env.DB, tid) : null;
+	if (!thread) error(404, 'Not found');
+	if (thread.id !== tid) redirect(307, `/email/${thread.id}`);
+	if (thread.unread) await run(env.DB, 'UPDATE inbox_threads SET unread = 0 WHERE id = ?', thread.id);
+	const [messages, unread, scheduled] = await Promise.all([threadMessages(env.DB, thread.id), unreadCount(env.DB), scheduledIn(env.DB, thread.id)]);
+	const domain = env.MAIL_FROM.split('@')[1];
 	return {
-		title: r.subject,
-		active: 'email' as const,
-		zone: env.TIMEZONE,
-		email: { subject: r.subject, to: r.bcc ? r.bcc.split(', ').join(', ') : r.to_email, kind: r.kind, status: r.status, error: r.error, created_at: r.created_at, html: r.html ? withBase(r.html) : '' }
+		title: thread.subject,
+		active: 'inbox' as const,
+		from: env.MAIL_FROM,
+		thread,
+		// The sidebar's count, now that this one is read (the layout counted before).
+		unread,
+		scheduled,
+		messages: messages.map(({ html, text, ...m }) => {
+			const forward = isForward(m.subject);
+			// The earlier emails a reply quotes fold away; a forward's quoted email is the point of it.
+			const split = forward ? { text, quote: '' } : splitQuote(text);
+			return {
+				...m,
+				text: split.text,
+				quote: split.quote,
+				forward,
+				frame: html ? frameHtml(html, m.files) : '',
+				reply: replyTargets([m], domain),
+				files: m.files.filter((f) => !f.inline)
+			};
+		})
 	};
+};
+
+/** The compose form: a reply or forward, its addresses, words and files. Sends the exec back with the reason if something's off. */
+async function readCompose(request: Request, back: string) {
+	if (tooBig(request, REPLY_FILES_LIMIT)) redirect(303, `${back}?error=inbox-files#reply`);
+	const form = await readForm(request);
+	const mode = form.mode === 'forward' ? 'forward' : 'reply';
+	const to = addressList(str(form.to, 2000));
+	const cc = addressList(str(form.cc, 2000));
+	const bcc = addressList(str(form.bcc, 2000));
+	const text = str(form.text, 50_000);
+	if (!to || !cc || !bcc) redirect(303, `${back}?error=inbox-address#reply`);
+	const ccOnly = cc.filter((e) => !to.includes(e));
+	const bccOnly = bcc.filter((e) => !to.includes(e) && !ccOnly.includes(e));
+	if (!recipientsOk(to, ccOnly, bccOnly)) redirect(303, `${back}?error=inbox-address#reply`);
+	// A forward can go without a note; a reply needs words.
+	if (!text && mode === 'reply') redirect(303, `${back}?error=inbox-empty#reply`);
+	const files = await pickedFiles(form.file);
+	if (!files) redirect(303, `${back}?error=inbox-files#reply`);
+	const of = typeof form.of === 'string' && /^[0-9]+$/.test(form.of) ? Number(form.of) : null;
+	const input: SendInput = { mode, of, to, cc: ccOnly, bcc: bccOnly, text, files };
+	return { form, input };
+}
+
+export const actions: Actions = {
+	send: async ({ params, request, locals: { env, viewer } }) => {
+		execOnly(viewer);
+		const tid = (await threadById(env.DB, threadId(params.id) ?? 0))?.id;
+		if (!tid) error(404, 'Not found');
+		const back = `/email/${tid}`;
+		const { form, input } = await readCompose(request, back);
+		const sent = await sendMessage(env, viewer.id, tid, input, env.TIMEZONE);
+		const ok = input.mode === 'forward' ? 'inbox-forwarded' : 'inbox-sent';
+		if (sent.ok && form.done === 'on') {
+			await run(env.DB, "UPDATE inbox_threads SET status = 'done' WHERE id = ?", tid);
+			redirect(303, `/email?ok=${ok}-done`);
+		}
+		redirect(303, `${back}?${sent.ok ? `ok=${ok}` : 'error=inbox-failed'}#${sent.ok ? 'end' : 'reply'}`);
+	},
+
+	/** Outlook's Schedule send: kept until the time picked (club time), then the cron sends it. */
+	schedule: async ({ params, request, locals: { env, viewer } }) => {
+		execOnly(viewer);
+		const tid = (await threadById(env.DB, threadId(params.id) ?? 0))?.id;
+		if (!tid) error(404, 'Not found');
+		const back = `/email/${tid}`;
+		const { form, input } = await readCompose(request, back);
+		const [date, time] = str(form.send_at, 20).split('T');
+		const at = isDate(date) && isTime(time) ? clubTime(date, time, env.TIMEZONE) : NaN;
+		if (!(at > Date.now() + 60_000 && at < Date.now() + 366 * 86_400_000)) redirect(303, `${back}?error=inbox-when#reply`);
+		await scheduleMessage(env, viewer.id, tid, input, at);
+		if (form.done === 'on') {
+			await run(env.DB, "UPDATE inbox_threads SET status = 'done' WHERE id = ?", tid);
+			redirect(303, '/email?ok=inbox-scheduled-done');
+		}
+		redirect(303, `${back}?ok=inbox-scheduled#end`);
+	},
+
+	cancel: async ({ params, request, locals: { env, viewer } }) => {
+		execOnly(viewer);
+		const tid = (await threadById(env.DB, threadId(params.id) ?? 0))?.id;
+		if (!tid) error(404, 'Not found');
+		const form = await readForm(request);
+		const sid = typeof form.scheduled === 'string' && /^[0-9]+$/.test(form.scheduled) ? Number(form.scheduled) : 0;
+		const { deletedThread } = await cancelScheduled(env, tid, sid);
+		redirect(303, deletedThread ? '/email?ok=inbox-canceled' : `/email/${tid}?ok=inbox-canceled`);
+	},
+
+	done: async ({ params, locals: { env, viewer } }) => {
+		execOnly(viewer);
+		const tid = (await threadById(env.DB, threadId(params.id) ?? 0))?.id;
+		if (tid) await run(env.DB, "UPDATE inbox_threads SET status = 'done' WHERE id = ?", tid);
+		redirect(303, '/email?ok=inbox-done');
+	},
+
+	reopen: async ({ params, locals: { env, viewer } }) => {
+		execOnly(viewer);
+		const tid = (await threadById(env.DB, threadId(params.id) ?? 0))?.id;
+		if (tid) await run(env.DB, "UPDATE inbox_threads SET status = 'open' WHERE id = ?", tid);
+		redirect(303, `/email/${tid}?ok=reopened`);
+	},
+
+	unread: async ({ params, locals: { env, viewer } }) => {
+		execOnly(viewer);
+		const tid = (await threadById(env.DB, threadId(params.id) ?? 0))?.id;
+		if (tid) await run(env.DB, 'UPDATE inbox_threads SET unread = 1 WHERE id = ?', tid);
+		redirect(303, '/email');
+	}
 };

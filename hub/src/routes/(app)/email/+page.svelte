@@ -1,82 +1,66 @@
 <script lang="ts">
-	import Empty from '$lib/components/Empty.svelte';
-	import PageHead from '$lib/components/PageHead.svelte';
-	import { formatTimestamp } from '$lib/dates';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
+	const g = $derived(data.sending?.google);
 </script>
 
-<PageHead title="Email history" sub="Everything the hub has sent from {data.from}, newest first." />
-{#if data.dev}
-	<p class="callout">Local dev mode: emails are written to this log and the terminal, not sent.</p>
-{:else if !data.configured}
-	<p class="flash err">
-		Email isn't connected yet: the Worker has no EMAIL sending binding. Until it does, nothing is delivered.
-	</p>
-{/if}
-<section class="card stack google" id="google">
-	<h2 class="section-title">Google Group</h2>
-	{#if data.google.error}<p class="flash err">{data.google.error}</p>{/if}
-	{#if !data.google.configured}
-		<p class="muted small">The hub's Google sign-in client isn't set up yet, so website signups wait on the newsletter list.</p>
-	{:else if data.google.connected}
-		<p>Website newsletter signups are added to {data.google.group}{data.google.account ? `, signed in as ${data.google.account}` : ''}.</p>
-		<p class="muted small">{data.google.added} added, {data.google.waiting} waiting.</p>
-		<div><a class="btn" href="/google/connect" data-sveltekit-reload>Connect again</a></div>
-	{:else}
-		<p>Sign in with a Google account that owns or manages {data.google.group}, and the hub adds every website newsletter signup to it.</p>
-		{#if data.google.waiting}<p class="muted small">{data.google.waiting} waiting.</p>{/if}
-		<div><a class="btn primary" href="/google/connect" data-sveltekit-reload>Connect</a></div>
-	{/if}
-	{#if data.google.failed.length}
-		<details class="disclose">
-			<summary>Google refused {data.google.failed.length}</summary>
-			<ul class="small">
-				{#each data.google.failed as f (f.id)}<li><strong>{f.email}</strong>: {f.group_error}</li>{/each}
-			</ul>
-		</details>
-	{/if}
-</section>
-
-<h2 class="section-title">Sent</h2>
-{#if data.log.length}
-	<div class="table-wrap">
-		<table class="table mail-log">
-			<thead>
-				<tr>
-					<th>When</th>
-					<th>To</th>
-					<th>Type</th>
-					<th>Subject</th>
-					<th>Status</th>
-				</tr>
-			</thead>
-			<tbody>
-				{#each data.log as r}
-					<tr>
-						<td class="nowrap small">{formatTimestamp(r.created_at, data.zone)}</td>
-						<td class="small">{r.to_email}</td>
-						<td class="small">{r.kind}</td>
-						<td class="mail-subject"><a href="/email/{r.id}">{r.subject}</a></td>
-						<td>
-							<span class="pill mail-{r.status}" title={r.error || undefined}>{r.status}</span>
-							{#if r.error}<div class="small bad">{r.error}</div>{/if}
-						</td>
-					</tr>
-				{/each}
-			</tbody>
-		</table>
+{#if data.sending && g}
+	<div class="sending">
+		{#if data.sending.dev}
+			<p class="callout">Local dev mode: emails are written to this log and the terminal, not sent.</p>
+		{:else if !data.sending.configured}
+			<p class="flash err">Email isn't connected yet: the Worker has no EMAIL sending binding. Until it does, nothing is delivered.</p>
+		{/if}
+		<section class="card stack" id="google">
+			<h2 class="section-title">Google Group</h2>
+			{#if g.error}<p class="flash err">{g.error}</p>{/if}
+			{#if !g.configured}
+				<p class="muted small">The hub's Google sign-in client isn't set up yet, so website signups wait on the newsletter list.</p>
+			{:else if g.connected}
+				<p>Website newsletter signups are added to {g.group}{g.account ? `, signed in as ${g.account}` : ''}.</p>
+				<p class="muted small">
+					{#if g.members !== null}<strong>{g.members}</strong> members in the group · {/if}{g.added} new from website, {g.waiting} waiting.
+				</p>
+				<div><a class="btn" href="/google/connect" data-sveltekit-reload>Connect again</a></div>
+			{:else}
+				<p>Sign in with a Google account that owns or manages {g.group}, and the hub adds every website newsletter signup to it.</p>
+				{#if g.waiting}<p class="muted small">{g.waiting} waiting.</p>{/if}
+				<div><a class="btn primary" href="/google/connect" data-sveltekit-reload>Connect</a></div>
+			{/if}
+			{#if g.failed.length}
+				<details class="disclose">
+					<summary>Google refused {g.failed.length}</summary>
+					<ul class="small">
+						{#each g.failed as f (f.id)}<li><strong>{f.email}</strong>: {f.group_error}</li>{/each}
+					</ul>
+				</details>
+			{/if}
+		</section>
 	</div>
 {:else}
-	<Empty>No emails yet.</Empty>
+	<!-- Nothing picked yet: Outlook's empty reading pane. -->
+	<div class="nothing" aria-hidden="true">
+		<svg viewBox="0 0 24 24" width="56" height="56" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round">
+			<rect width="20" height="16" x="2" y="4" rx="2" />
+			<path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
+		</svg>
+	</div>
 {/if}
 
 <style>
-	.google {
-		margin-bottom: 1.5rem;
+	.nothing {
+		display: grid;
+		place-items: center;
+		min-height: 320px;
+		height: 100%;
+		color: var(--line-strong);
 	}
-	.google ul {
+	.sending {
+		display: grid;
+		gap: 12px;
+	}
+	.sending ul {
 		margin: 0.5rem 0 0;
 		padding-left: 1.1rem;
 		overflow-wrap: anywhere;

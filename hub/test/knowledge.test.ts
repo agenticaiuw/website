@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import { canEdit, createPage, freeSlug, knowledgeText, pagesFor } from '../src/lib/server/knowledge.ts';
+import { fillLive, hasLive } from '../src/lib/live.ts';
 import type { Viewer } from '../src/lib/types.ts';
 
 /** Just enough of D1 over an in-memory SQLite, with the real knowledge base tables. */
@@ -81,4 +82,18 @@ test('new pages get a free address that never takes the constitution’s', async
 	assert.equal(await freeSlug(db, 'Meetings'), 'meetings-2');
 	assert.equal(await freeSlug(db, 'Constitution'), 'constitution-2');
 	assert.equal(await freeSlug(db, '¿Qué?'), 'que');
+});
+
+test('a Handbook page shows live values in place of placeholders, and leaves unknown ones as typed', () => {
+	const live = { motto: 'Build it.', board: '- Ana: President', 'stat:discord': '300' };
+	assert.equal(fillLive('Our motto: {{motto}}\n\n{{ board }}\n{{stat:Discord}} people. {{nope}}', live), 'Our motto: Build it.\n\n- Ana: President\n300 people. {{nope}}');
+	assert.equal(hasLive('No placeholders here.'), false);
+	assert.equal(hasLive('Board: {{board}}'), true);
+});
+
+test("Badger's text includes a team's public overview alongside its Markdown doc without duplicating", async () => {
+	const { sql, db } = await seeded();
+	sql.exec(`INSERT INTO kb_versions (page_id, body) SELECT id, 'Hardware lab is on floor 2.' FROM kb_pages WHERE slug = 'hardware'`);
+	const out = await knowledgeText(db, false, async () => ({ 'team_overview:2': 'Build a screenless wearable device.' }));
+	assert.match(out, /# Hardware\nSection: Teams\n\nBuild a screenless wearable device\.\n\nHardware lab is on floor 2\./);
 });

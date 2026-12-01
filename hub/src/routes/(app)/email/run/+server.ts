@@ -6,5 +6,5 @@ import type { RequestHandler } from './$types';
 export const POST: RequestHandler = async ({ locals: { env, viewer } }) => {
 	execOnly(viewer);
 	await runDailyReminders(env);
-	redirect(303, '/email?ok=reminders');
+	redirect(303, '/email?show=sent&ok=reminders');
 };

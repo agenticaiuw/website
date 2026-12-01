@@ -6,6 +6,7 @@ export type Field =
 	| { t: 'number'; k: string; label: string; hint?: string }
 	| { t: 'bool'; k: string; label: string; hint?: string }
 	/** A project team in the hub, stored by its id. */
+	| { t: 'member'; k: string; label: string; hint?: string }
 	| { t: 'team'; k: string; label: string; hint?: string }
 	| { t: 'group'; k: string; label: string; fields: Field[] }
 	| { t: 'list'; k: string; label: string; item: string; fields: Field[]; title?: string; hint?: string }
@@ -20,7 +21,7 @@ const url = (k: string, label: string, hint?: string, optional = false): Field =
 const lines = (k: string, label: string, hint = 'Each new line starts a new line on the page.'): Field => ({ t: 'long', k, label, hint });
 const card = (k: string, label: string): Field => ({ t: 'group', k, label, fields: [text('eyebrow', 'Label'), text('title', 'Title'), long('body', 'Text')] });
 
-export const PAGES = ['Every page', 'Home', 'Teams', 'Events', 'Join', 'Partners', 'FAQ'];
+export const PAGES = ['Every page', 'Home', 'Teams', 'Events', 'Join', 'Partners'];
 
 export const SECTIONS: Section[] = [
 	{
@@ -76,8 +77,7 @@ export const SECTIONS: Section[] = [
 			{ t: 'group', k: 'teams', label: 'Teams', fields: [text('title', 'Title'), text('blurb', 'One-line description')] },
 			{ t: 'group', k: 'events', label: 'Events', fields: [text('title', 'Title'), text('blurb', 'One-line description')] },
 			{ t: 'group', k: 'partners', label: 'Partners', fields: [text('title', 'Title'), text('blurb', 'One-line description')] },
-			{ t: 'group', k: 'join', label: 'Join', fields: [text('title', 'Title')] },
-			{ t: 'group', k: 'faq', label: 'FAQ', fields: [text('title', 'Title')] }
+			{ t: 'group', k: 'join', label: 'Join', fields: [text('title', 'Title')] }
 		]
 	},
 	{
@@ -96,7 +96,7 @@ export const SECTIONS: Section[] = [
 		key: 'stats',
 		title: 'Community numbers',
 		page: 'Home',
-		where: 'The numbers under the home headline. Also used in the FAQ and wherever {{stat:key}} appears.',
+		where: 'The numbers under the home headline, and wherever {{stat:key}} appears.',
 		fields: [
 			{
 				t: 'list',
@@ -106,10 +106,10 @@ export const SECTIONS: Section[] = [
 				title: 'label',
 				fields: [
 					text('key', 'Key', 'Short id for reusing the number in text, like {{stat:discord}}.'),
-					{ t: 'number', k: 'n', label: 'Number' },
+					{ t: 'number', k: 'n', label: 'Number', hint: 'For keys “discord”, “mailing”, and “team”, exact live counts sync automatically from Discord, the Google Group, and the Hub roster.' },
 					{ t: 'bool', k: 'approx', label: 'Approximate', hint: 'Shows as ~600, and “nearly 600” in sentences.' },
 					text('label', 'Label'),
-					text('prose', 'In a sentence', 'Like “members in its Discord”, for the FAQ.')
+					text('prose', 'In a sentence', 'Like “members in its Discord”, for {{stats_sentence}}.')
 				]
 			}
 		]
@@ -152,10 +152,8 @@ export const SECTIONS: Section[] = [
 				item: 'member',
 				title: 'name',
 				fields: [
-					text('name', 'Name'),
-					text('title', 'Title'),
-					text('leads', 'Team they head'),
-					text('subteam', 'Team key', 'The team’s key from Teams, like hardware. Links the card to that team.'),
+					{ t: 'member', k: 'member', label: 'Board member', hint: 'Name and team assignments come from the Hub roster.' },
+					text('title', 'Board title'),
 					url('linkedin', 'LinkedIn'),
 					url('officeHours', 'Office hours booking link'),
 					url('photo', 'Photo', 'Optional. A square image link.', true),
@@ -185,7 +183,7 @@ export const SECTIONS: Section[] = [
 		key: 'teams',
 		title: 'Project teams',
 		page: 'Teams',
-		where: 'The team picker and team goals on the Teams page, and each team’s own page. Also used in the FAQ.',
+		where: 'The team picker and team goals on the Teams page, and each team’s own page.',
 		fields: [
 			text('label', 'Label'),
 			text('heading', 'Heading'),
@@ -200,9 +198,7 @@ export const SECTIONS: Section[] = [
 				title: 'name',
 				fields: [
 					text('k', 'Key', 'Short id for the team’s page (/teams/key/) and its badger artwork: hardware, automation, cloud, research, design or business.'),
-					text('name', 'Name'),
-					text('short', 'Short name'),
-					{ t: 'team', k: 'team', label: 'Hub team', hint: 'The site shows this team’s head (its exec) and leads, as set on the team’s page in the hub.' },
+					{ t: 'team', k: 'team', label: 'Hub team', hint: 'Name, head and leads come from the Hub team.' },
 					long('line', 'Description'),
 					{ t: 'strings', k: 'goals', label: 'Goals this semester', item: 'goal' },
 					{ t: 'strings', k: 'code', label: 'Code folders', item: 'folder', hint: 'Folders in the project’s repository, like desktop. Each links to it on GitHub.' }
@@ -249,6 +245,7 @@ export const SECTIONS: Section[] = [
 		fields: [
 			text('heading', 'Heading'),
 			long('lede', 'Intro'),
+			long('eligibility', 'Who can join'),
 			text('officeHoursHeading', 'Office hours heading', 'Shown above the office hours cards.'),
 			text('officeHoursCta', 'Office hours button'),
 			text('discordLabel', 'Discord card label', 'Shown small above the Discord card title.'),
@@ -269,28 +266,6 @@ export const SECTIONS: Section[] = [
 			{ t: 'list', k: 'ways', label: 'Ways to partner', item: 'way', title: 'title', fields: [text('title', 'Title'), long('body', 'Text')] },
 			text('contactTitle', 'Contact card text')
 		]
-	},
-	{
-		key: 'faq',
-		title: 'FAQ',
-		page: 'FAQ',
-		where: 'The FAQ page, its search data and the AI briefing at /llms.txt.',
-		fields: [
-			text('heading', 'Heading'),
-			long('lede', 'Intro'),
-			{
-				t: 'list',
-				k: 'items',
-				label: 'Questions',
-				item: 'question',
-				title: 'q',
-				fields: [
-					text('q', 'Question'),
-					long('a', 'Answer'),
-					{ t: 'list', k: 'links', label: 'Links', item: 'link', title: 'label', fields: [text('label', 'Text'), url('href', 'Link')] }
-				]
-			}
-		]
 	}
 ];
 
@@ -308,6 +283,8 @@ export const TOKENS: [string, string][] = [
 	['{{stat:discord}}', 'A community number, by its key'],
 	['{{stats_sentence}}', 'All community numbers in one sentence'],
 	['{{teams_sentence}}', 'Every team and its head'],
+	['{{hive_summary}}', 'Project summary'],
+	['{{join_steps}}', 'Joining instructions'],
 	['{{board_sentence}}', 'Every board member, title and team'],
 	['{{social:Discord}}', 'A social link, by its name']
 ];

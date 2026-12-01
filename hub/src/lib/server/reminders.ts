@@ -1,11 +1,13 @@
+import { surveyPath } from '../club-needs';
 import { signDoneLink } from './auth';
 import { boardTaskHref, type BoardTask } from './board';
 import { addDays, clubTime, daysBetween, hourIn, isTime, todayIn, weekday } from '../dates.ts';
 import { all, first, getMeta, logTask, MEETING_EXPECTED, MEETING_SELECT, MEETING_TEAMS_JSON, meetingTeams, setMeta, TASK_SELECT, teamNames } from './db';
 import { andList, assignedEmail, canceledEmail, digestEmail, dueChangedEmail, taskNoticeEmail, taskReminderEmail, meetingEmail, reminderEmail, teamAddedEmail, urgentEmail, type DigestData, type EmailTask, type MeetingChanges, type ReminderGroups } from './emails';
 import { sendDueScheduled } from './inbox.ts';
-import { sendMail } from './mail';
+import { sendMail, sendMeetingMail } from './mail';
 import { MEETING_SOON_HOURS, reminderFor, remindKey, SEND_HOUR, shouldEscalate, SOON_DAYS, TASK_SOON_HOURS, timedReminderFor, urgentReminderFor, type ReminderKind, type TimedKind } from './schedule';
+import { DEFAULT_TASK_REMINDERS_STR, hasReminder, parseReminders } from '../task-reminders.ts';
 import type { Env, Member, MeetingRow, TaskRow, Team } from '../types.ts';
 
 export { DAILY_OVERDUE_FOR, ESCALATE_AFTER, SOON_DAYS } from './schedule';
@@ -21,8 +23,8 @@ async function emailTask(env: Env, t: TaskRow, opts: { withDone?: boolean; withA
 		team_name: t.team_name,
 		meeting_title: t.meeting_title,
 		assignee_name: opts.withAssignee ? t.assignee_name : undefined,
-		url: taskUrl(env, t.id),
-		doneUrl: opts.withDone ? `${env.APP_URL}/done?t=${await signDoneLink(env, t.id, t.assignee_id)}` : undefined
+		url: t.club_needs_form && !opts.withAssignee ? env.APP_URL + surveyPath : taskUrl(env, t.id),
+		doneUrl: opts.withDone && !t.club_needs_form ? `${env.APP_URL}/done?t=${await signDoneLink(env, t.id, t.assignee_id)}` : undefined
 	};
 }
 
@@ -56,7 +58,7 @@ export async function runDailyReminders(env: Env, now = new Date()) {
 	};
 
 	for (const t of tasks) {
-		const daily = t.assignee_active ? reminderFor(t.due_date, t.last_reminder_on, today) : null;
+		const daily = t.assignee_active ? reminderFor(t.due_date, t.last_reminder_on, today, t.reminders) : null;
 		// A task with a due time gets its heads-ups from runTimedTaskReminders; this run only covers it once it's overdue.
 		const kind = isTime(t.due_time) && daily !== 'overdue' ? null : daily;
 		if (kind) {
@@ -206,13 +208,12 @@ export async function sendExecDigest(env: Env, now = new Date()) {
  * Who a meeting's emails go to: everyone on its teams (every exec, if one is the exec team) and
  * anyone invited, or the whole club for a club event.
  */
-export function meetingPeople(db: D1Database, m: Pick<MeetingRow, 'id' | 'kind'>) {
+export function meetingPeople(db: D1Database, m: Pick<MeetingRow, 'id'>) {
 	return all<Member>(
 		db,
-		`SELECT * FROM members mb WHERE mb.active = 1 AND (?2 = 'event' OR ${MEETING_EXPECTED})
+		`SELECT * FROM members mb WHERE mb.active = 1 AND (EXISTS (SELECT 1 FROM meetings WHERE id = ?1 AND kind = 'event') OR ${MEETING_EXPECTED})
 		 ORDER BY mb.name COLLATE NOCASE`,
-		m.id,
-		m.kind
+		m.id
 	);
 }
 
@@ -229,13 +230,7 @@ export async function announceMeeting(env: Env, m: MeetingRow, opts: { mode?: 'n
 	if (!people.length) return { sent: 0, error: '' };
 	const changed = mode === 'changed' ? (opts.changes ?? {}) : undefined;
 	const msg = meetingEmail(null, emailMeeting(m), todayIn(env.TIMEZONE), env.APP_URL, { announce: true, changed, added: mode === 'added', repeats: opts.repeats, why: opts.why });
-	const res = await sendMail(env, {
-		to: { name: env.MAIL_FROM_NAME, email: env.MAIL_FROM },
-		bcc: people.map((p) => ({ name: p.name, email: p.email })),
-		kind: `meeting-${mode}`,
-		...msg
-	});
-	return res.ok ? { sent: people.length, error: '' } : { sent: 0, error: res.error ?? 'failed' };
+	return sendMeetingMail(env, people, `meeting-${mode}`, msg);
 }
 
 /**
@@ -257,14 +252,10 @@ export async function sendMeetingReminders(env: Env, now = new Date()) {
 		const people = await meetingPeople(env.DB, m);
 		if (!people.length) continue;
 		const soon = kind === 'soon' && isTime(m.time);
-		const res = await sendMail(env, {
-			to: { name: env.MAIL_FROM_NAME, email: env.MAIL_FROM },
-			bcc: people.map((p) => ({ name: p.name, email: p.email })),
-			kind: 'meeting',
-			...meetingEmail(null, emailMeeting(m), today, env.APP_URL, { soon })
-		});
-		if (res.ok) sent += people.length;
-		else failed += people.length;
+		const msg = meetingEmail(null, emailMeeting(m), today, env.APP_URL, { soon });
+		const result = await sendMeetingMail(env, people, 'meeting', msg);
+		sent += result.sent;
+		failed += result.failed;
 	}
 	return { sent, failed };
 }
@@ -284,7 +275,9 @@ export async function runTimedTaskReminders(env: Env, now = new Date()) {
 	);
 	const byPerson = new Map<number, { name: string; email: string; due: { task: TaskRow; kind: TimedKind }[] }>();
 	for (const t of tasks) {
-		const kind = t.assignee_active ? timedReminderFor({ ...t, date: t.due_date, time: t.due_time }, now, TASK_SOON_HOURS, env.TIMEZONE) : null;
+		const raw = t.assignee_active ? timedReminderFor({ ...t, date: t.due_date, time: t.due_time }, now, TASK_SOON_HOURS, env.TIMEZONE) : null;
+		const enabled = parseReminders(t.reminders);
+		const kind = raw === 'day' && !enabled.has('before') ? null : raw === 'soon' && !enabled.has('due') ? null : raw;
 		if (!kind) continue;
 		let b = byPerson.get(t.assignee_id);
 		if (!b) byPerson.set(t.assignee_id, (b = { name: t.assignee_name, email: t.assignee_email, due: [] }));
@@ -348,10 +341,10 @@ export async function makeRepeatingTasks(env: Env, today: string, dailyOnly = fa
 			if (o.status === 'dropped') continue;
 			const res = await db
 				.prepare(
-					`INSERT INTO tasks (title, details, assignee_id, assigned_by, team_id, meeting_id, due_date, due_time, urgent, repeat_days, repeat_until)
-					 SELECT ?, ?, id, ?, ?, ?, ?, ?, ?, ?, ? FROM members WHERE id = ? AND active = 1`
+					`INSERT INTO tasks (title, details, assignee_id, assigned_by, team_id, meeting_id, due_date, due_time, urgent, reminders, repeat_days, repeat_until, club_needs_form, club_needs_response)
+					 SELECT ?, ?, id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM members WHERE id = ? AND active = 1`
 				)
-				.bind(o.title, o.details, o.assigned_by, o.team_id, o.meeting_id, next, o.due_time, o.urgent, o.repeat_days, o.repeat_until, o.assignee_id)
+				.bind(o.title, o.details, o.assigned_by, o.team_id, o.meeting_id, next, o.due_time, o.urgent, o.reminders ?? DEFAULT_TASK_REMINDERS_STR, o.repeat_days, o.repeat_until, o.club_needs_form ?? 0, o.club_needs_response ?? null, o.assignee_id)
 				.run();
 			if (!res.meta.changes) continue;
 			const id = Number(res.meta.last_row_id);
@@ -412,7 +405,7 @@ export async function notifyAssigned(env: Env, assigner: { id: number; name: str
 	);
 	const byPerson = new Map<number, (TaskRow & { assignee_active: number })[]>();
 	for (const t of rows) {
-		if (!t.assignee_active) continue;
+		if (!t.assignee_active || !hasReminder(t.reminders, 'assigned')) continue;
 		byPerson.set(t.assignee_id, [...(byPerson.get(t.assignee_id) ?? []), t]);
 	}
 	let sent = 0;
@@ -526,13 +519,8 @@ export async function remindTask(env: Env, sender: { id: number; name: string },
 /** One BCC email to `people` saying the meeting (and `later` dates of its series) is canceled. */
 export async function announceCanceled(env: Env, m: MeetingRow, people: Member[], later: string[], why: { reason: string; by: string }) {
 	if (!people.length) return { sent: 0, error: '' };
-	const res = await sendMail(env, {
-		to: { name: env.MAIL_FROM_NAME, email: env.MAIL_FROM },
-		bcc: people.map((p) => ({ name: p.name, email: p.email })),
-		kind: 'meeting-canceled',
-		...canceledEmail(emailMeeting(m), todayIn(env.TIMEZONE), env.APP_URL, later, why)
-	});
-	return res.ok ? { sent: people.length, error: '' } : { sent: 0, error: res.error ?? 'failed' };
+	const msg = canceledEmail(emailMeeting(m), todayIn(env.TIMEZONE), env.APP_URL, later, why);
+	return sendMeetingMail(env, people, 'meeting-canceled', msg);
 }
 
 /**
@@ -543,12 +531,12 @@ export async function notifyHost(env: Env, m: MeetingRow, setBy: number, before:
 	const hosts = [m.host_id, m.cohost_id].filter((x): x is number => !!x);
 	for (const hostId of hosts) {
 		if (hostId === setBy || before.includes(hostId)) continue;
-		const host = await first<Member>(env.DB, 'SELECT * FROM members WHERE id = ? AND active = 1', hostId);
+		const host = await first<Member>(env.DB, 'SELECT * FROM members WHERE id = ?1 AND active = 1 AND (?2 = 0 OR id IN (SELECT member_id FROM all_lead_attendees))', hostId, m.all_leads);
 		if (!host) continue;
 		const otherId = hosts.find((x) => x !== hostId);
 		const cohost = otherId ? (await first<Pick<Member, 'name'>>(env.DB, 'SELECT name FROM members WHERE id = ?', otherId))?.name : undefined;
 		const msg = meetingEmail(host.name, emailMeeting(m), todayIn(env.TIMEZONE), env.APP_URL, { hosting: true, cohost });
-		await sendMail(env, { to: { name: host.name, email: host.email }, kind: 'meeting-host', ...msg });
+		await sendMeetingMail(env, [host], 'meeting-host', msg);
 	}
 }
 

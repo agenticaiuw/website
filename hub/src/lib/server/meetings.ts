@@ -1,7 +1,7 @@
 import { addDays, daysBetween, isTime } from '../dates';
 import { MAX_REPEATS, questionsOf, type AttendanceRow, type Content, type FormWithCount, type Revision } from '../meetings';
 export { canWrite } from '../meetings';
-import { meetingTeams } from '../meeting-teams';
+import { isAllLeadTitle, meetingTeams } from '../meeting-teams';
 import { canEditMeeting, isExec } from '../perm';
 import type { AttendanceStatus, Env, FormResponse, Member, MeetingKind, MeetingRow, Viewer } from '../types';
 import { all, first, HOST_NAMES, meetingById, MEETING_EXPECTED, MEETING_SELECT, MEETING_TEAMS_JSON, MEETING_VISIBLE, teamsByMember, visible } from './db';
@@ -27,12 +27,15 @@ export function readMeeting(form: Record<string, unknown>) {
 	const time = str(form.time);
 	const end = str(form.end_time);
 	const picked = list(form.team);
+	const title = str(form.title, 200);
+	const allLeads = str(form.all_leads) === '1' || isAllLeadTitle(title);
 	return {
-		kind: (picked.includes('club') ? 'event' : 'meeting') as MeetingKind,
+		allLeads,
+		kind: (!allLeads && picked.includes('club') ? 'event' : 'meeting') as MeetingKind,
 		// In the order the form lists them, so the first is the main team. Whole club comes in as
 		// 'club'; runnerFor fills in the team.
 		teamIds: [...new Set(picked.map(Number))].filter((n) => Number.isInteger(n) && n > 0),
-		title: str(form.title, 200),
+		title,
 		date: str(form.date),
 		time: isTime(time) ? time : '',
 		endTime: isTime(time) && isTime(end) ? end : '',
@@ -56,7 +59,7 @@ type MeetingInput = ReturnType<typeof readMeeting>;
  * Club events are open to everyone, so neither.
  */
 export async function invitesAndSkips(db: D1Database, m: MeetingInput, teamIds: number[]) {
-	if (m.kind === 'event') return { invites: [], skips: [] };
+	if (m.allLeads || m.kind === 'event') return { invites: [], skips: [] };
 	const teamsOf = await teamsByMember(db);
 	const onTeams = (memberId: number) => teamsOf.get(memberId)?.some((t) => teamIds.includes(t)) ?? false;
 	const ticked = new Set(m.people);
@@ -68,6 +71,7 @@ export async function invitesAndSkips(db: D1Database, m: MeetingInput, teamIds: 
 
 /** Who to tick on the form: everyone for a club event, else its teams minus skips plus invites. */
 export async function pickedFor(db: D1Database, m: MeetingRow, teamsOf: Map<number, number[]>, people: Member[]) {
+	if (m.all_leads) return new Set((await all<{ member_id: number }>(db, 'SELECT member_id FROM all_lead_attendees')).map((p) => p.member_id));
 	if (m.kind === 'event') return new Set(people.map((p) => p.id));
 	const [invites, skips] = await Promise.all([
 		all<{ member_id: number }>(db, 'SELECT member_id FROM meeting_invites WHERE meeting_id = ?', m.id),
@@ -114,7 +118,7 @@ export function setTeams(db: D1Database, teamIds: number[], ids: string, ...para
 
 /** The team behind a whole-club meeting: the one it already has, the exec team, or the team a lead runs. */
 export async function runnerFor(db: D1Database, v: Viewer, existing?: MeetingRow) {
-	if (existing?.kind === 'event') return existing.team_id;
+	if (existing?.kind === 'event' || existing?.all_leads) return existing.team_id;
 	if (isExec(v)) return (await first<{ id: number }>(db, "SELECT id FROM teams WHERE kind = 'exec' AND archived = 0 ORDER BY id"))?.id ?? null;
 	return [...v.leadOf][0] ?? null;
 }
@@ -147,10 +151,11 @@ export async function rosterFor(db: D1Database, m: MeetingRow) {
 		db,
 		`SELECT mb.*, a.status, a.self_report FROM members mb
 		 LEFT JOIN attendance a ON a.member_id = mb.id AND a.meeting_id = ?1
-		 WHERE a.status IS NOT NULL OR (?2 = 'meeting' AND mb.active = 1 AND ${MEETING_EXPECTED})
+		 WHERE (a.status IS NOT NULL AND (?3 = 0 OR mb.id IN (SELECT member_id FROM all_lead_attendees))) OR (?2 = 'meeting' AND mb.active = 1 AND ${MEETING_EXPECTED})
 		 ORDER BY mb.name COLLATE NOCASE`,
 		m.id,
-		m.kind
+		m.kind,
+		m.all_leads
 	);
 }
 
@@ -158,7 +163,7 @@ export async function attendanceHistory(db: D1Database, m: MeetingRow, v: Viewer
 	const history = await all<MeetingRow>(
 		db,
 		`${MEETING_SELECT}
-	 WHERE ${visible(v, MEETING_VISIBLE)} AND m.kind = ?2 AND (m.date, m.time, m.id) <= (?3, ?4, ?5)
+	 WHERE ${visible(v, MEETING_VISIBLE)} AND m.all_leads = ${m.all_leads ? 1 : 0} AND m.kind = ?2 AND (m.date, m.time, m.id) <= (?3, ?4, ?5)
 	 AND (?2 = 'event' OR EXISTS (SELECT 1 FROM meeting_teams mt
 	   WHERE mt.meeting_id = m.id AND mt.team_id IN (SELECT team_id FROM meeting_teams WHERE meeting_id = ?5)))
 	 ORDER BY m.date DESC, m.time DESC, m.id DESC`,

@@ -2,13 +2,17 @@
 	import Field from '$lib/components/Field.svelte';
 	import PageHead from '$lib/components/PageHead.svelte';
 	import PeoplePicker from '$lib/components/PeoplePicker.svelte';
+	import ReminderFields from '$lib/components/ReminderFields.svelte';
 	import RepeatFields from '$lib/components/RepeatFields.svelte';
 	import TeamSelect from '$lib/components/TeamSelect.svelte';
-	import { repeatText, URGENT_LABEL } from '$lib/tasks';
+	import { repeatText } from '$lib/tasks';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
 	const task = $derived(data.task);
+	const init = () => ({ due: data.task.due_date, time: data.task.due_time });
+	let dueDate = $state(init().due);
+	let dueTime = $state(init().time);
 </script>
 
 <PageHead eyebrow="Edit task" title={task.title} />
@@ -21,7 +25,7 @@
 	</Field>
 	<PeoplePicker
 		label="Assigned to"
-		hint="Everyone ticked is on this task. Tick someone to add them (they’re emailed); untick to take them off (their copy and its history are deleted)."
+		hint="Everyone ticked is on this task. Tick someone to add them (they’re emailed if “When assigned” is on); untick to take them off (their copy and its history are deleted)."
 		teams={data.pickTeams}
 		pickedTeams={new Set()}
 		people={data.people}
@@ -30,10 +34,10 @@
 		personName="assignee"
 	/>
 	<Field label="Due date" hint="Everyone already on the task is emailed the new date.">
-		<input type="date" name="due_date" required value={task.due_date} />
+		<input type="date" name="due_date" required bind:value={dueDate} />
 	</Field>
-	<Field label="Due time" hint="Optional. With a time, reminders go a day before and 4 hours before.">
-		<input type="time" name="due_time" value={task.due_time} />
+	<Field label="Due time" hint="Optional (Central time). Shifts day-before and day-of reminders to 24h and 4h before due.">
+		<input type="time" name="due_time" bind:value={dueTime} />
 	</Field>
 	<Field label="Team">
 		<TeamSelect name="team" teams={data.teamChoices} selected={task.team_id} blank="No team" />
@@ -43,10 +47,16 @@
 	{:else}
 		<RepeatFields days={task.repeat_days} until={task.repeat_until} />
 	{/if}
-	<label class="check wide">
-		<input type="checkbox" name="urgent" value="1" checked={!!task.urgent} />
-		{URGENT_LABEL}
-	</label>
+	<ReminderFields
+		due={dueDate}
+		{dueTime}
+		initialReminders={task.reminders}
+		initialUrgent={!!task.urgent}
+		today={data.today}
+		nowMs={data.nowMs}
+		timeZone={data.timeZone}
+		mode="edit"
+	/>
 	<div class="form-actions wide">
 		<button class="btn primary">Save</button>
 		<a class="btn ghost" href="/tasks/{task.id}">Cancel</a>

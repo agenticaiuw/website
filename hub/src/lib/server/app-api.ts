@@ -1,6 +1,6 @@
 import { json } from '@sveltejs/kit';
 import { boardTaskHref, type BoardTask } from './board';
-import { MEETING_SELECT, meetingTeams } from './db';
+import { MEETING_EXPECTED, MEETING_SELECT, meetingTeams } from './db';
 import type { Member, MeetingRow, TaskRow } from '../types';
 
 /**
@@ -81,11 +81,7 @@ export const meetingJson = (m: MeetingRow, appUrl: string) => ({
 export const MY_MEETINGS = `${MEETING_SELECT}
 	WHERE m.date BETWEEN ?2 AND ?3 AND (
 		m.kind = 'event'
-		OR m.id IN (SELECT meeting_id FROM meeting_invites WHERE member_id = ?1)
-		OR (m.id NOT IN (SELECT meeting_id FROM meeting_skips WHERE member_id = ?1) AND (
-			m.id IN (SELECT me.meeting_id FROM meeting_teams me JOIN team_members xe ON xe.team_id = me.team_id WHERE xe.member_id = ?1)
-			OR (?4 = 'exec' AND m.id IN (SELECT me.meeting_id FROM meeting_teams me JOIN teams te ON te.id = me.team_id WHERE te.kind = 'exec'))
-		))
+		OR EXISTS (SELECT 1 FROM members mb WHERE mb.id = ?1 AND ${MEETING_EXPECTED.replaceAll('?1', 'm.id')})
 	)
 	ORDER BY m.date, m.time, m.id`;
 

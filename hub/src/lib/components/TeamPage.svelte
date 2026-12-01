@@ -1,58 +1,88 @@
 <script lang="ts">
 	import { backdropClose, opensDialog, peopleList } from '$lib/actions.js';
-	import { formatDate } from '$lib/dates';
+	import { surveyPath } from '$lib/club-needs';
+	import { formatDate, formatTimestamp } from '$lib/dates';
 	import { isExec } from '$lib/perm';
 	import type { Viewer } from '$lib/types';
 	import { netIds } from '$lib/ui';
-	import type { TeamPageData } from '$lib/server/team-page';
+	import type { TeamPageData, TeamTab } from '$lib/server/team-page';
 	import BoardTaskForm from './BoardTaskForm.svelte';
+	import CommitHistory from './CommitHistory.svelte';
 	import Contacts from './Contacts.svelte';
+	import Empty from './Empty.svelte';
 	import Field from './Field.svelte';
 	import Kanban from './Kanban.svelte';
 	import Markdown from './Markdown.svelte';
 	import MeetingList from './MeetingList.svelte';
+	import MemberOptions from './MemberOptions.svelte';
+	import MemberTags from './MemberTags.svelte';
 	import PageHead from './PageHead.svelte';
 	import PersonName from './PersonName.svelte';
+	import PostButton from './PostButton.svelte';
 	import RosterPanel from './RosterPanel.svelte';
 	import SubteamAddMember from './SubteamAddMember.svelte';
 	import SubteamCards from './SubteamCards.svelte';
 	import TeamLibrary from './TeamLibrary.svelte';
 
-	/** A team's page, or one subteam's view of it (`data.selected`). */
+	/** A team's workspace (with sub-tabs), or one subteam's view of it (`data.selected`). */
 	let { data }: { data: TeamPageData & { viewer: Viewer } } = $props();
 	const v = $derived(data.viewer);
 	const team = $derived(data.team);
 	const selected = $derived(data.selected);
+	const tab = $derived(data.tab);
 	const execs = $derived(data.members.filter((member) => member.role === 'exec'));
 	const netId = $derived(netIds(data.members));
+	const availNetId = $derived(netIds(data.availablePeople));
 	const onSubteam = (subteamId: number) => data.members.filter((m) => data.subRoster.some((r) => r.subteam_id === subteamId && r.member_id === m.id));
 	const inSubteam = (subteamId: number, memberId: number) => data.subRoster.some((r) => r.subteam_id === subteamId && r.member_id === memberId);
 	const pencil = 'M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z';
+
+	const openTaskCount = $derived(
+		data.tasks.filter((t) => t.status !== 'done').length + data.legacy.filter((t) => t.status === 'open').length
+	);
+	const fileCount = $derived(data.teamFiles.length + data.library.length);
+
+	const tabs = $derived.by(() => {
+		const list: { key: TeamTab; label: string; count?: number }[] = [
+			{ key: 'docs', label: 'Docs & context' },
+			{ key: 'tasks', label: 'Tasks', count: openTaskCount || undefined },
+			{ key: 'meetings', label: 'Meetings', count: data.upcoming.length || undefined },
+			{ key: 'files', label: 'Files', count: fileCount || undefined },
+			{ key: 'members', label: 'Members', count: data.members.length || undefined }
+		];
+		if (data.contacts) list.push({ key: 'contacts', label: 'Contacts', count: data.contacts.total || undefined });
+		return list;
+	});
+
+	let addMode = $state<'existing' | 'new'>('existing');
+
+	function formatSize(bytes: number) {
+		if (bytes < 1024) return `${bytes} B`;
+		if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+		return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+	}
 </script>
 
 {#snippet heading()}
 	<span class="team-title"
 		>{selected?.name ?? team.name}
-		{#if !selected && data.editable}<button
-				type="button"
+		{#if !selected && !team.archived && data.about?.page && data.about.pageEditable}<a
 				class="icon-btn team-settings-button"
-				aria-label="Edit team page"
-				title="Edit team page"
-				aria-haspopup="dialog"
-				aria-controls="team-settings"
-				data-members-dialog="team-settings"
-				use:opensDialog={'team-settings'}
-				><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={pencil} /></svg></button
+				href="/handbook/{data.about.page.slug}?edit"
+				aria-label="Edit team page in Knowledge Base"
+				title="Edit team page in Knowledge Base"
+				><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={pencil} /></svg></a
 			>{/if}</span
 	>
 {/snippet}
 
-<PageHead eyebrow={selected ? team.name : 'Teams'} title={heading} sub={team.archived || selected?.archived ? 'Archived' : undefined}>
+<PageHead eyebrow={selected ? team.name : 'Team workspace'} title={heading} sub={team.archived || selected?.archived ? 'Archived' : undefined}>
 	{#snippet actions()}
 		{#if !selected && data.manager && !team.archived}<a class="btn" href="/meetings/new">New meeting</a>{/if}
 		{#if data.canCreate}<button type="button" class="btn primary" aria-haspopup="dialog" aria-controls="new-team-task" data-members-dialog="new-team-task" use:opensDialog={'new-team-task'}>New task</button>{/if}
 	{/snippet}
 </PageHead>
+
 {#if data.canCreate}
 	<dialog id="new-team-task" class="members-dialog" aria-labelledby="new-team-task-title" use:backdropClose>
 		<div class="members-dialog-content stack">
@@ -65,7 +95,7 @@
 				due={data.due}
 				members={data.manager ? data.members : undefined}
 				returnToBoard
-				returnPath={data.back}
+				returnPath={selected ? data.back : `${data.root}?tab=tasks`}
 				subteams={data.manager ? data.subteams.filter((s) => !s.archived) : undefined}
 				assignedPeople={data.assignedPeople}
 				assignedSubteams={data.assignedSubteams}
@@ -73,91 +103,10 @@
 		</div>
 	</dialog>
 {/if}
+
 <div class="stack">
-	{#if selected}<p><a href={data.root}>← {team.name}</a></p>{/if}
-	{#if !selected}
-		<div class="team-overview">
-			<div class="team-about">
-				{#if data.about?.line}<p class="team-line">{data.about.line}</p>{/if}
-				{#if data.about?.goals.length}
-					<h2 class="team-about-label">{data.about.goalsLabel}</h2>
-					<ul class="team-goals">{#each data.about.goals as goal}<li>{goal}</li>{/each}</ul>
-				{/if}
-				{#if data.about?.website}<p class="hint"><a href="/site/teams">Edit on the website</a></p>{/if}
-			</div>
-			<RosterPanel id="team-{team.id}-members" name={team.name} members={data.members} grantPath={isExec(v) ? `${data.root}/page-admins` : undefined} team={isExec(v) ? team : undefined} />
-		</div>
-		{#if data.about?.page?.body.trim()}
-			<article class="card handbook team-handbook" id="about">
-				<header class="team-handbook-head">
-					<h2 class="section-title">{data.about.page.title}</h2>
-					{#if data.about.pageEditable}<a class="btn small" href="/handbook/{data.about.page.slug}?edit">Edit</a>{/if}
-				</header>
-				<Markdown text={data.about.page.body} />
-			</article>
-		{:else if data.about?.page && data.about.pageEditable}
-			<p><a class="btn small" href="/handbook/{data.about.page.slug}?edit">Write the team's page</a></p>
-		{:else if data.about && !data.about.page && data.about.pageEditable && !team.archived}
-			<form method="post" action="{data.root}/handbook"><button class="btn small">Write the team's page</button></form>
-		{/if}
-		{#if data.resources.length > 0}
-			<nav class="team-resource-links" aria-label="Team links">
-				{#each data.resources as [label, url]}
-					<a href={url} target="_blank" rel="noopener noreferrer" aria-label="{label} (opens in a new tab)" title={label}>
-						{#if label === 'Discord'}
-							<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"
-								><path
-									d="M19.7 5.3A18 18 0 0 0 15.3 4l-.5 1a16.5 16.5 0 0 0-5.6 0l-.5-1a18 18 0 0 0-4.4 1.3C1.5 9.5.8 13.6 1.2 17.6a18 18 0 0 0 5.4 2.7l1.2-1.9-1.8-.9.4-.3a12.8 12.8 0 0 0 11.2 0l.4.3-1.8.9 1.2 1.9a18 18 0 0 0 5.4-2.7c.5-4.6-.8-8.7-3.1-12.3ZM8.5 15.2c-1.1 0-2-1-2-2.2s.9-2.2 2-2.2 2 1 2 2.2-.9 2.2-2 2.2Zm7 0c-1.1 0-2-1-2-2.2s.9-2.2 2-2.2 2 1 2 2.2-.9 2.2-2 2.2Z"
-								/></svg
-							>
-						{:else}
-							<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"
-								><path
-									d="M12 .8a11.2 11.2 0 0 0-3.54 21.83c.56.1.77-.24.77-.54v-2.15c-3.14.68-3.8-1.33-3.8-1.33-.51-1.3-1.25-1.65-1.25-1.65-1.02-.7.08-.69.08-.69 1.13.08 1.72 1.16 1.72 1.16 1 1.71 2.62 1.22 3.26.93.1-.72.39-1.22.7-1.5-2.51-.29-5.15-1.26-5.15-5.58 0-1.23.44-2.24 1.15-3.03-.12-.28-.5-1.43.11-2.98 0 0 .94-.3 3.08 1.16a10.7 10.7 0 0 1 5.6 0c2.14-1.46 3.08-1.16 3.08-1.16.61 1.55.23 2.7.11 2.98.71.79 1.15 1.8 1.15 3.03 0 4.33-2.65 5.29-5.17 5.57.4.35.76 1.03.76 2.08v3.16c0 .3.2.65.77.54A11.2 11.2 0 0 0 12 .8Z"
-								/></svg
-							>
-						{/if}
-					</a>
-				{/each}
-			</nav>
-		{/if}
-		<p class="team-exec">
-			{#if execs.length}{execs.length === 1 ? 'Exec' : 'Execs'} · {#each execs as member, index}{#if index > 0}{', '}{/if}<a href="/people/{member.id}">{member.name}</a>{/each}{#if team.cal_url}{' · '}<a
-						href={team.cal_url}
-						target="_blank"
-						rel="noopener noreferrer">Book on Cal.com ↗</a
-					>{/if}{:else}No exec assigned{/if}
-		</p>
-		{#if data.editable}
-			<dialog id="team-settings" class="members-dialog" aria-labelledby="team-settings-title" use:backdropClose>
-				<div class="members-dialog-content stack">
-					<header>
-						<h2 id="team-settings-title">Team settings</h2>
-						<form method="dialog"><button class="btn small">Close</button></form>
-					</header>
-					<form class="form-grid" method="post" action="{data.root}/profile">
-						<Field label="Discord"><input type="url" name="discord" value={team.discord_url} maxlength={2048} /></Field>
-						<Field label="GitHub"><input type="url" name="github" value={team.github_url} maxlength={2048} /></Field>
-						<Field label="Exec Cal.com link"><input type="url" name="cal" value={team.cal_url} maxlength={2048} placeholder="https://cal.com/…" /></Field>
-						<div class="wide"><button class="btn small primary">Save team page</button></div>
-					</form>
-				</div>
-			</dialog>
-		{/if}
-		<SubteamCards root={data.root} subteams={data.subteams} members={data.members} subRoster={data.subRoster} editable={data.editable} />
-		{#if data.signups.length}
-			<details class="card disclose team-signups">
-				<summary>Sign-ups ({data.signups.length})</summary>
-				<ul class="team-signup-list">
-					{#each data.signups as s, i (i)}
-						<li><span class="team-signup-name">{s.name}</span><span class="hint">{s.major} · {formatDate(s.day, data.today)}</span></li>
-					{/each}
-				</ul>
-			</details>
-		{/if}
-	{/if}
-	<div class="task-board-heading"><h2 class="section-title">Task board</h2></div>
 	{#if selected}
+		<p><a href={data.root}>← {team.name}</a></p>
 		<section class="stack">
 			<div class="subteam-heading">
 				<div>
@@ -206,37 +155,456 @@
 				</dialog>
 			{/if}
 		</section>
-	{/if}
-	<Kanban tasks={data.tasks} legacy={data.legacy} viewer={v} today={data.today} back={data.back} canCreate={data.canCreate} />
-	{#if data.contacts}<Contacts data={data.contacts} root={data.root} />{/if}
-	{#if !selected}
-		<div class="grid-2">
-			<section>
-				<h2 class="section-title">Upcoming meetings</h2>
-				<MeetingList meetings={data.upcoming} today={data.today} />
-			</section>
-			{#if data.recent.length > 0}
+		<Kanban tasks={data.tasks} legacy={data.legacy} viewer={v} today={data.today} back={data.back} canCreate={data.canCreate} />
+	{:else}
+		<nav class="team-tabs" aria-label="{team.name} workspace sections">
+			{#each tabs as t (t.key)}
+				<a
+					class="team-tab"
+					href="{data.root}?tab={t.key}"
+					aria-current={tab === t.key ? 'page' : undefined}
+				>
+					<span>{t.label}</span>
+					{#if t.count}<span class="team-tab-count">{t.count}</span>{/if}
+				</a>
+			{/each}
+		</nav>
+
+		{#if tab === 'docs'}
+			<div class="stack">
+				<div class="team-meta-bar">
+					<p class="team-exec">
+						{#if execs.length}{execs.length === 1 ? 'Exec' : 'Execs'} · {#each execs as member, index}{#if index > 0}{', '}{/if}<a href="/people/{member.id}">{member.name}</a>{/each}{#if data.about?.bookings.length}{#each data.about.bookings as booking}{' · '}<a href={booking.url} target="_blank" rel="noopener noreferrer">Office hours with {booking.name}</a>{/each}{:else if team.cal_url}{' · '}<a
+									href={team.cal_url}
+									target="_blank"
+									rel="noopener noreferrer">Book on Cal.com ↗</a
+								>{/if}{:else}No exec assigned{/if}
+					</p>
+					{#if data.resources.length > 0}
+						<nav class="team-resource-links" aria-label="Team links">
+							{#each data.resources as [label, url]}
+								<a href={url} target="_blank" rel="noopener noreferrer" aria-label="{label} (opens in a new tab)" title={label}>
+									{#if label === 'Discord'}
+										<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"
+											><path
+												d="M19.7 5.3A18 18 0 0 0 15.3 4l-.5 1a16.5 16.5 0 0 0-5.6 0l-.5-1a18 18 0 0 0-4.4 1.3C1.5 9.5.8 13.6 1.2 17.6a18 18 0 0 0 5.4 2.7l1.2-1.9-1.8-.9.4-.3a12.8 12.8 0 0 0 11.2 0l.4.3-1.8.9 1.2 1.9a18 18 0 0 0 5.4-2.7c.5-4.6-.8-8.7-3.1-12.3ZM8.5 15.2c-1.1 0-2-1-2-2.2s.9-2.2 2-2.2 2 1 2 2.2-.9 2.2-2 2.2Zm7 0c-1.1 0-2-1-2-2.2s.9-2.2 2-2.2 2 1 2 2.2-.9 2.2-2 2.2Z"
+											/></svg
+										>
+									{:else}
+										<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"
+											><path
+												d="M12 .8a11.2 11.2 0 0 0-3.54 21.83c.56.1.77-.24.77-.54v-2.15c-3.14.68-3.8-1.33-3.8-1.33-.51-1.3-1.25-1.65-1.25-1.65-1.02-.7.08-.69.08-.69 1.13.08 1.72 1.16 1.72 1.16 1 1.71 2.62 1.22 3.26.93.1-.72.39-1.22.7-1.5-2.51-.29-5.15-1.26-5.15-5.58 0-1.23.44-2.24 1.15-3.03-.12-.28-.5-1.43.11-2.98 0 0 .94-.3 3.08 1.16a10.7 10.7 0 0 1 5.6 0c2.14-1.46 3.08-1.16 3.08-1.16.61 1.55.23 2.7.11 2.98.71.79 1.15 1.8 1.15 3.03 0 4.33-2.65 5.29-5.17 5.57.4.35.76 1.03.76 2.08v3.16c0 .3.2.65.77.54A11.2 11.2 0 0 0 12 .8Z"
+											/></svg
+										>
+									{/if}
+								</a>
+							{/each}
+						</nav>
+					{/if}
+				</div>
+
+				<article class="card handbook" id="about">
+					<header class="team-handbook-head">
+						<div>
+							<h2 class="section-title">
+								{#if data.about?.page && !team.archived}
+									<a href="/handbook/{data.about.page.slug}">{team.name} knowledge base</a>
+								{:else}
+									{team.name} knowledge base
+								{/if}
+							</h2>
+							{#if data.about?.page?.edited_at}
+								<p class="hint" style="margin: 2px 0 0;">
+									Last committed by {data.about.page.editor ?? 'someone'}, {formatTimestamp(data.about.page.edited_at, data.zone)}
+								</p>
+							{/if}
+						</div>
+						{#if !team.archived}
+							<div class="doc-actions">
+								{#if data.about?.pageEditable}
+									<a class="btn small primary" href={data.about?.page ? `/handbook/${data.about.page.slug}?edit` : `${data.root}/context`}>
+										{data.about?.page?.body ? 'Edit document' : 'Add document'}
+									</a>
+								{/if}
+								{#if data.about?.page}
+									<a class="btn small" href="/handbook/{data.about.page.slug}">Open page</a>
+									<a class="btn small" href="{data.root}/document.md" download data-sveltekit-reload>Download .md</a>
+								{/if}
+							</div>
+						{/if}
+					</header>
+					<Markdown text={data.about?.page?.body ?? ''} empty="No team document written yet. Use “Add document” to write {team.name}’s official Markdown doc." />
+				</article>
+
+				{#if data.clubNeedsSurvey}
+					<section class="card team-forms">
+						<h2 class="section-title">Forms</h2>
+						<div class="team-form-row">
+							<a href={surveyPath}>{data.clubNeedsSurvey.title}</a>
+							{#if data.clubNeedsSurvey.responseCount !== null}
+								<span class="hint">{data.clubNeedsSurvey.responseCount} {data.clubNeedsSurvey.responseCount === 1 ? 'response' : 'responses'}</span>
+							{/if}
+						</div>
+					</section>
+				{/if}
+
+				{#if !data.about?.overviewInDocument && (data.about?.line || data.about?.goals.length || data.about?.code.length || data.about?.canEditWebsite)}
+					<section class="card team-public-overview">
+						<header class="team-handbook-head">
+							<div>
+								<h2 class="section-title">On the website</h2>
+								{#if data.about?.website && data.about?.k}
+									<p class="hint" style="margin: 2px 0 0;">
+										Published on <a href="https://agenticaiuw.com/teams/{data.about.k}/" target="_blank" rel="noopener noreferrer">agenticaiuw.com/teams/{data.about.k}/ ↗</a>
+									</p>
+								{:else if !data.about?.website}
+									<p class="hint" style="margin: 2px 0 0;">Not listed on the public website yet.</p>
+								{/if}
+							</div>
+							{#if !team.archived && data.about?.canEditWebsite && data.about?.page}
+								<a class="btn small" href="/handbook/{data.about.page.slug}?field=team-website#team-website">
+									{data.about.website ? 'Edit website info' : 'Add to website'}
+								</a>
+							{/if}
+						</header>
+						{#if data.about?.line}<p class="team-line">{data.about.line}</p>{/if}
+						{#if data.about?.goals.length}
+							<h3 class="team-about-label">{data.about.goalsLabel}</h3>
+							<ul class="team-goals">{#each data.about.goals as goal}<li>{goal}</li>{/each}</ul>
+						{/if}
+						{#if data.about?.code.length}
+							<h3 class="team-about-label">{data.about.codeLabel}</h3>
+							<p class="team-line">
+								{#each data.about.code as folder, i}{#if i > 0}{', '}{/if}{#if data.about.repoHref}<a href="{data.about.repoHref}/tree/main/{folder.replace(/^\/+/, '')}" target="_blank" rel="noopener noreferrer">{folder} ↗</a>{:else}<code>{folder}</code>{/if}{/each}
+							</p>
+						{/if}
+					</section>
+				{/if}
+
+				<SubteamCards root={data.root} subteams={data.subteams} members={data.members} subRoster={data.subRoster} editable={data.editable} />
+
+				{#if data.about?.commits.length}
+					<CommitHistory
+						commits={data.about.commits}
+						zone={data.zone}
+						here={data.about.page ? `/handbook/${data.about.page.slug}` : `${data.root}?tab=docs`}
+						currentId={data.about.page?.latestId ?? null}
+						latestId={data.about.page?.latestId ?? null}
+					/>
+				{/if}
+			</div>
+		{:else if tab === 'tasks'}
+			<div class="stack">
+				{#if data.canCreate}
+					<details class="card disclose">
+						<summary>Submit a task to {team.name}</summary>
+						<div style="margin-top: 12px;">
+							<BoardTaskForm
+								action="{data.root}/board"
+								due={data.due}
+								members={data.manager ? data.members : undefined}
+								returnToBoard
+								returnPath="{data.root}?tab=tasks"
+								subteams={data.manager ? data.subteams.filter((s) => !s.archived) : undefined}
+								assignedPeople={data.assignedPeople}
+								assignedSubteams={data.assignedSubteams}
+							/>
+						</div>
+					</details>
+				{/if}
+				<Kanban tasks={data.tasks} legacy={data.legacy} viewer={v} today={data.today} back="{data.root}?tab=tasks" canCreate={data.canCreate} />
+			</div>
+		{:else if tab === 'meetings'}
+			<div class="grid-2">
+				<section>
+					<h2 class="section-title">Upcoming meetings</h2>
+					<MeetingList meetings={data.upcoming} today={data.today} />
+				</section>
 				<section>
 					<h2 class="section-title">Recent meetings</h2>
-					<MeetingList meetings={data.recent} today={data.today} />
+					{#if data.recent.length > 0}
+						<MeetingList meetings={data.recent} today={data.today} />
+					{:else}
+						<Empty>No recent meetings.</Empty>
+					{/if}
 				</section>
-			{/if}
-		</div>
-		<TeamLibrary items={data.library} root={data.root} subteams={data.selectedIds} filters={data.libraryFilters} />
+			</div>
+		{:else if tab === 'files'}
+			<div class="stack">
+				<section class="card stack" id="team-files">
+					<header class="team-handbook-head">
+						<div>
+							<h2 class="section-title">{team.name} files <span class="count">{data.teamFiles.length}</span></h2>
+							<p class="hint" style="margin: 2px 0 0;">Store team invoices, receipts, specs, slides, or PDFs directly in {team.name}’s storage.</p>
+						</div>
+					</header>
+					{#if data.canUploadFile}
+						<form method="post" action="{data.root}/files" enctype="multipart/form-data" class="team-upload-form">
+							<input type="file" name="files" multiple required aria-label="Choose files to upload to {team.name}" />
+							<button class="btn primary small">Upload files</button>
+						</form>
+					{/if}
+					{#if data.teamFiles.length}
+						<ul class="team-file-list">
+							{#each data.teamFiles as f (f.key)}
+								<li class="team-file-row">
+									<div class="team-file-info">
+										<a href="/files/{encodeURIComponent(f.key)}" data-sveltekit-reload>{f.name}</a>
+										<span class="hint">
+											{formatSize(f.size)}{#if f.uploader} · Uploaded by {f.uploader}{/if} · {formatTimestamp(f.updated_at, data.zone)}
+										</span>
+									</div>
+									<div class="doc-actions">
+										<a class="btn small" href="/files/{encodeURIComponent(f.key)}" data-sveltekit-reload>Download</a>
+										{#if f.canRemove}
+											<form
+												method="post"
+												action="{data.root}/files/{encodeURIComponent(f.key)}/remove"
+												onsubmit={(e) => {
+													if (!confirm(`Remove ${f.name}?`)) e.preventDefault();
+												}}
+											>
+												<button class="btn small danger">Remove</button>
+											</form>
+										{/if}
+									</div>
+								</li>
+							{/each}
+						</ul>
+					{:else}
+						<Empty>No files uploaded to {team.name} yet.</Empty>
+					{/if}
+				</section>
+				<TeamLibrary items={data.library} root={data.root} subteams={data.selectedIds} filters={data.libraryFilters} />
+			</div>
+		{:else if tab === 'members'}
+			<div class="stack">
+				{#if data.canAddMember}
+					<section class="card stack">
+						<header class="team-handbook-head">
+							<h2 class="section-title">Add member to {team.name}</h2>
+							<div class="add-mode-toggle" role="tablist" aria-label="Add member method">
+								<button
+									type="button"
+									class="btn small"
+									class:primary={addMode === 'existing'}
+									onclick={() => (addMode = 'existing')}
+								>Existing Hub member</button>
+								<button
+									type="button"
+									class="btn small"
+									class:primary={addMode === 'new'}
+									onclick={() => (addMode = 'new')}
+								>New person (not in Hub yet)</button>
+							</div>
+						</header>
+						{#if addMode === 'existing'}
+							{#if data.availablePeople.length}
+								<form method="post" action="{data.root}/members" class="team-add-member-form">
+									<Field label="Person">
+										<select name="member" required>
+											<option value="">Choose a member…</option>
+											{#each data.availablePeople as p (p.id)}
+												<option value={p.id}>{p.name}{availNetId(p) ? ` (${availNetId(p)})` : ''} — {p.email}</option>
+											{/each}
+										</select>
+									</Field>
+									{#if isExec(v) && team.kind !== 'exec'}
+										<label class="check"><input type="checkbox" name="lead" value="1" /> Team lead</label>
+									{/if}
+									<div><button class="btn primary">Add to {team.name}</button></div>
+								</form>
+							{:else}
+								<p class="hint">Everyone on the Hub roster is already on {team.name}. Switch to “New person” above to invite someone new.</p>
+							{/if}
+						{:else}
+							<form method="post" action="{data.root}/members" class="team-add-member-form">
+								<div class="team-new-person-grid">
+									<Field label="Full name"><input name="name" maxlength={100} required placeholder="Jane Badger" /></Field>
+									<Field label="Email"><input type="email" name="email" maxlength={200} required placeholder="jbadger@wisc.edu" /></Field>
+								</div>
+								{#if isExec(v) && team.kind !== 'exec'}
+									<label class="check"><input type="checkbox" name="lead" value="1" /> Team lead</label>
+								{/if}
+								<div><button class="btn primary">Add new member to Hub & {team.name}</button></div>
+							</form>
+						{/if}
+					</section>
+				{/if}
+
+				<section class="card stack">
+					<h2 class="section-title">Roster <span class="count">{data.members.length}</span></h2>
+					{#if data.members.length}
+						<ul class="team-members">
+							{#each data.members as m (m.id)}
+								<li class="team-roster-row">
+									<div class="team-roster-person">
+										<a href="/people/{m.id}">{m.name}</a>
+										<MemberTags {m} />
+										<span class="hint">{m.available_hours == null ? 'Hours not set' : `${m.available_hours} h/week`}</span>
+										{#if m.can_manage_page}<span class="tag">Page admin</span>{/if}
+									</div>
+									{#if isExec(v)}
+										<div class="doc-actions">
+											<PostButton
+												action="{data.root}/page-admins/{m.id}"
+												name="enabled"
+												value={m.can_manage_page ? '0' : '1'}
+												label={m.can_manage_page ? 'Remove page access' : 'Grant page access'}
+												removeLabel={m.can_manage_page ? `Remove page access for ${m.name}` : undefined}
+												cls="btn small"
+											/>
+											<MemberOptions {team} m={{ ...m, member_id: m.id }} />
+										</div>
+									{/if}
+								</li>
+							{/each}
+						</ul>
+					{:else}
+						<Empty>No members yet.</Empty>
+					{/if}
+				</section>
+
+				{#if data.signups.length}
+					<details class="card disclose team-signups" open>
+						<summary>Sign-ups ({data.signups.length})</summary>
+						<ul class="team-signup-list">
+							{#each data.signups as s, i (i)}
+								<li><span class="team-signup-name">{s.name}</span><span class="hint">{s.major} · {formatDate(s.day, data.today)}</span></li>
+							{/each}
+						</ul>
+					</details>
+				{/if}
+			</div>
+		{:else if tab === 'contacts' && data.contacts}
+			<Contacts data={data.contacts} root={data.root} />
+		{/if}
 	{/if}
 </div>
 
 <style>
-	.team-about { flex: 1; min-width: 0; }
+	.team-tabs {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px;
+		border-bottom: 1px solid var(--line);
+		padding-bottom: 8px;
+	}
+	.team-tab {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		padding: 6px 12px;
+		border-radius: 8px;
+		text-decoration: none;
+		color: var(--muted);
+		font-weight: 500;
+		font-size: 14px;
+	}
+	.team-tab:hover {
+		color: var(--fg);
+		background: var(--surface-2, rgba(255, 255, 255, 0.04));
+	}
+	.team-tab[aria-current='page'] {
+		color: var(--fg);
+		background: var(--surface-2, rgba(255, 255, 255, 0.08));
+		font-weight: 600;
+	}
+	.team-tab-count {
+		font-size: 12px;
+		padding: 1px 6px;
+		border-radius: 999px;
+		background: rgba(148, 163, 184, 0.16);
+		color: var(--muted);
+	}
+	.team-meta-bar {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px;
+	}
 	.team-line { margin: 0; max-width: 46rem; line-height: 1.55; }
 	.team-about-label { margin: 14px 0 4px; font-size: 14px; font-weight: 700; }
 	.team-goals { margin: 0 0 8px; padding-left: 20px; max-width: 46rem; line-height: 1.5; }
-	.team-about .hint { margin: 6px 0 0; }
-	.team-handbook-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+	.team-public-overview .hint { margin: 6px 0 0; }
+	.doc-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+	.team-handbook-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
 	.team-handbook-head .section-title { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+	.team-upload-form {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 10px;
+		align-items: center;
+		padding: 12px;
+		border: 1px dashed var(--line);
+		border-radius: 10px;
+	}
+	.team-file-list {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		gap: 8px;
+	}
+	.team-file-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px;
+		padding: 10px 12px;
+		border: 1px solid var(--line);
+		border-radius: 10px;
+	}
+	.team-file-info {
+		display: grid;
+		gap: 2px;
+		min-width: 0;
+	}
+	.team-file-info a {
+		font-weight: 600;
+		overflow-wrap: anywhere;
+	}
+	.add-mode-toggle {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+	}
+	.team-add-member-form {
+		display: grid;
+		gap: 12px;
+		max-width: 38rem;
+	}
+	.team-new-person-grid {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 12px;
+	}
+	.team-roster-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px 12px;
+	}
+	.team-roster-person {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 6px 8px;
+		min-width: 0;
+	}
 	.team-signups { margin-bottom: 20px; }
+	.team-form-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+	.team-form-row a { font-weight: 600; }
 	.team-signup-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 	.team-signup-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-width: 0; }
 	.team-signup-name { font-weight: 500; overflow-wrap: anywhere; }
 	.team-signup-list .hint { overflow-wrap: anywhere; }
+	@media (max-width: 640px) {
+		.team-new-person-grid {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
 </style>

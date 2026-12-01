@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { meetingTimes, reasonBox } from '$lib/actions.js';
 	import { addDays, isTime } from '$lib/dates';
-	import { meetingTeams } from '$lib/meeting-teams';
+	import { isAllLeadTitle, meetingTeams } from '$lib/meeting-teams';
 	import { MAX_REPEATS, REPEATS } from '$lib/meetings';
 	import { isExec } from '$lib/perm';
 	import type { MeetingKind, MeetingRow, Viewer } from '$lib/types';
@@ -39,6 +39,9 @@
 		last?: string;
 	} = $props();
 
+	let meetingTitle = $derived(m?.title ?? '');
+	let leadsOnly = $derived(!!m?.all_leads);
+	const allLeads = $derived(leadsOnly || isAllLeadTitle(meetingTitle));
 	const until = $derived(last ?? addDays(m?.date ?? today, 63));
 	const club = $derived((m?.kind ?? kind) === 'event');
 	const pickedTeams = $derived(new Set(club ? [] : m ? meetingTeams(m).map((t) => t.id) : [teamList[0]?.id]));
@@ -50,6 +53,10 @@
 {/snippet}
 
 <form method="post" {action} class="card form-grid" use:meetingTimes>
+	<label class="check wide"><input type="checkbox" name="all_leads" value="1" bind:checked={leadsOnly} /> All leads and execs</label>
+	{#if allLeads}
+		<p class="hint wide">Attendance and reminders include active execs and people marked Lead on an active team.</p>
+	{:else}
 	<PeoplePicker
 		label="Who’s it for"
 		hint="Tick the teams it’s for. Everyone on them sees it, is on its attendance and gets the reminder, including people who join the team later. Untick anyone who doesn’t need to come. Pick more than one team for a joint meeting. Whole club makes it a club event open to everyone."
@@ -61,8 +68,9 @@
 		{teamsOf}
 		personName="person"
 	/>
+	{/if}
 	<Field label="Title" wide>
-		<input name="title" required maxlength={200} value={m?.title ?? ''} placeholder={kind === 'event' ? 'e.g. General meeting' : 'e.g. Weekly standup'} />
+		<input name="title" required maxlength={200} bind:value={meetingTitle} placeholder={kind === 'event' ? 'e.g. General meeting' : 'e.g. Weekly standup'} />
 	</Field>
 	<div class="field">
 		<span class="label">Hosts</span>
@@ -104,9 +112,6 @@
 	<Field label="Location" hint="Room, Discord channel or Zoom link">
 		<input name="location" maxlength={200} value={m?.location ?? ''} />
 	</Field>
-	<Field label="Meeting doc" hint="Optional link, like a file on the Files page">
-		<input type="url" name="doc_url" maxlength={500} value={m?.doc_url ?? ''} />
-	</Field>
 	<Field label="Agenda" hint="Markdown works: - bullets, **bold**, links." wide>
 		<textarea name="agenda" rows={6} value={m?.agenda ?? ''}></textarea>
 	</Field>
@@ -121,7 +126,7 @@
 		<span class="hint">
 			{m
 				? 'Everyone on it hears about a new date, time, place or series; otherwise just anyone you added. Nothing is sent for agenda or notes edits.'
-				: 'One email to everyone ticked above (the whole club for a club event). The usual reminder still goes out before it.'}
+				: 'Everyone on the meeting gets one announcement and the usual reminders.'}
 		</span>
 	</div>
 	{#if m && m.date >= today}

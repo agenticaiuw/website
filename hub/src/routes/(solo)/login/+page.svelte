@@ -9,7 +9,7 @@
 	<CodeForm {...form} />
 {:else}
 	<h1>Sign in</h1>
-	<p class="sub">For Agentic AI UW execs and project members. We'll email you a 6-digit code; no password needed.</p>
+	<p class="sub">For {data.clubName} execs and project members. We'll email you a 6-digit code; no password needed.</p>
 	<form method="post" action="/login" class="stack">
 		<input type="hidden" name="next" value={data.next} />
 		<label class="field">

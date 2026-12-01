@@ -1,11 +1,12 @@
-import { redirect } from '@sveltejs/kit';
+import { readSurveyResponse } from '$lib/server/club-needs';
+import { error, redirect } from '@sveltejs/kit';
 import { boardTasks } from '$lib/server/board';
 import { isDate, isTime, todayIn } from '$lib/dates';
 import { activeMembers, all, first, groupStats, roster, TASK_ON_TEAM, TASK_SELECT, teams, teamsByMember } from '$lib/server/db';
 import { id, list, readForm, str } from '$lib/server/form';
 import { canAssign, canSeeTask, isExec } from '$lib/perm';
 import { notifyAssigned } from '$lib/server/reminders';
-import { createTasks, readRepeat } from '$lib/server/tasks';
+import { createTasks, readReminders, readRepeat } from '$lib/server/tasks';
 import type { TaskRow } from '$lib/types';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -54,12 +55,18 @@ export const actions: Actions = {
 	// New tasks: one per line, for everyone picked.
 	default: async ({ request, locals: { env, viewer: v } }) => {
 		const form = await readForm(request);
+		const survey = form.survey === 'club-needs';
+		const response = id(form.needs_response);
+		if (response && !(await readSurveyResponse(env.DB,v,response))) error(404, 'Response not found');
 		const assignees = list(form.assignee).map(Number).filter((n) => Number.isInteger(n) && n > 0);
 		// The teams ticked, in form order. Each person's task goes under the first one they're on.
 		const picked = [...new Set(list(form.team).map(Number))].filter((n) => Number.isInteger(n) && n > 0);
 		// A lead who ticked people one by one files them under a team they lead.
 		const led = isExec(v) ? [] : [...v.leadOf];
-		const teamsOf = picked.length > 1 || (!picked.length && led.length) ? await teamsByMember(env.DB) : new Map<number, number[]>();
+		const teamsOf = !isExec(v) || picked.length > 1 ? await teamsByMember(env.DB) : new Map<number, number[]>();
+		if (!isExec(v) && canAssign(v) && assignees.some(a => a !== v.id && !led.some(t => teamsOf.get(a)?.includes(t)))) {
+			redirect(303, '/tasks/new?error=forbidden');
+		}
 		const on = (a: number) => (t: number) => teamsOf.get(a)?.includes(t) ?? false;
 		// One task per line that has a title, each with its own due date and optional time.
 		const dues = list(form.due_date);
@@ -69,6 +76,7 @@ export const actions: Actions = {
 			.filter((r) => r.title);
 		if (!rows.length) redirect(303, '/tasks/new?error=missing');
 		if (rows.some((r) => !isDate(r.due))) redirect(303, '/tasks/new?error=date');
+		const reminders = readReminders(form);
 		const ids: number[] = [];
 		for (const row of rows) {
 			const result = await createTasks(env, v, {
@@ -78,9 +86,11 @@ export const actions: Actions = {
 				due: row.due,
 				dueTime: row.time,
 				teamId: picked[0] ?? null,
-				teamOf: (a) => picked.find(on(a)) ?? picked[0] ?? (a === v.id ? null : (led.find(on(a)) ?? led[0] ?? null)),
+				teamOf: (a) => isExec(v) ? picked.find(on(a)) ?? picked[0] ?? null : picked.find(on(a)) ?? (a === v.id ? null : led.find(on(a)) ?? null),
+				survey, response,
 				meetingId: null,
 				urgent: str(form.urgent) === '1',
+				reminders,
 				...readRepeat(form, row.due)
 			});
 			if ('error' in result) redirect(303, ids.length ? '/tasks?error=partial' : `/tasks/new?error=${result.error}`);

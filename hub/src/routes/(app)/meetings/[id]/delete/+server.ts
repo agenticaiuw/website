@@ -24,7 +24,7 @@ export const POST: RequestHandler = async ({ params, url, request, locals: { env
 	const reason = str((await readForm(request)).reason, 300);
 	if (upcoming.length && !reason) redirect(303, `/meetings/${m.id}/edit?error=reason`);
 	const people = new Map<number, Member>();
-	for (const x of upcoming) for (const p of await meetingPeople(db, { id: x.id, kind: m.kind })) people.set(p.id, p);
+	for (const x of upcoming) for (const p of await meetingPeople(db, x)) people.set(p.id, p);
 	const stmts = [db.prepare('DELETE FROM meetings WHERE id = ?').bind(m.id)];
 	if (following) stmts.push(db.prepare(`DELETE ${LATER_IN_SERIES}`).bind(m.series_id, m.date, m.team_id));
 	await db.batch(stmts);

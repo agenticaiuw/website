@@ -1,5 +1,6 @@
-// The Files page: the club's files, for the whole club or for one team. The bytes are in R2 (FILES),
-// each under its club_files.key; the names, places and who added them are in D1.
+// The club's archived files, for the whole club or for one team. They have no page; their links still
+// download. The bytes are in R2 (FILES), each under its club_files.key; the names, places and who added
+// them are in D1.
 // A team's files are seen by its members and execs; Exec Board files by execs only.
 import { all, first } from './db.ts';
 import type { Env, Viewer } from '../types.ts';

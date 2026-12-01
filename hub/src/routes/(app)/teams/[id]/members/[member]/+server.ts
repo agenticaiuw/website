@@ -18,5 +18,5 @@ export const POST: RequestHandler = async ({ params, request, locals: { env, vie
 		teamId ?? 0,
 		id(params.member) ?? 0
 	);
-	redirect(303, teamBack(request, teamId));
+	redirect(303, teamBack(request, teamId, 'members'));
 };

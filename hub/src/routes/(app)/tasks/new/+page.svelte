@@ -1,41 +1,50 @@
 <script lang="ts">
+	import { surveyPath, responseHref } from '$lib/club-needs';
 	import { addRow } from '$lib/actions.js';
 	import Field from '$lib/components/Field.svelte';
 	import PageHead from '$lib/components/PageHead.svelte';
 	import PeoplePicker from '$lib/components/PeoplePicker.svelte';
+	import ReminderFields from '$lib/components/ReminderFields.svelte';
 	import RepeatFields from '$lib/components/RepeatFields.svelte';
 	import TeamSelect from '$lib/components/TeamSelect.svelte';
 	import { canAssign, isExec } from '$lib/perm';
-	import { URGENT_LABEL } from '$lib/tasks';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
 	const v = $derived(data.viewer);
+	const init = () => ({ due: data.due });
+	let dueDate = $state(init().due);
+	let dueTime = $state('');
 </script>
 
 <PageHead
 	eyebrow="Tasks"
-	title="New task"
+	title={data.survey ? `Assign ${data.surveyTitle}` : data.responseId ? 'Assign follow-up task' : 'New task'}
 	sub={canAssign(v)
-		? 'Give it to one person or a whole team. Each person is emailed and reminded until they’re done, and you see everyone’s progress on one task.'
-		: 'Track something you committed to. You’ll get reminders before it’s due.'}
->
-	{#snippet actions()}<a class="btn" href="/teams">Create a shared team task</a>{/snippet}
-</PageHead>
+		? 'Give it to one person or a whole team. Choose which emails go out below, and track everyone’s progress on one task.'
+		: 'Track something you committed to. Choose which reminder emails you want below.'}
+/>
 <form method="post" action="/tasks" class="card form-grid">
+	{#if data.survey}
+		<input type="hidden" name="survey" value="club-needs" />
+		<p class="wide">Each assignee gets a <a href={surveyPath}>survey link</a>. Submitting their answers completes their task.</p>
+	{:else if data.responseId}
+		<input type="hidden" name="needs_response" value={data.responseId} />
+		<p class="wide">Follow-up for <a href={responseHref(data.responseId)}>{data.responder}’s {data.surveyTitle} response</a>.</p>
+	{/if}
 	<div class="field wide">
 		<span class="label">What needs to happen</span>
 		<div class="action-rows" data-rows>
 			<div class="task-row" data-row>
-				<input name="title" required maxlength={200} placeholder="e.g. Order the nRF52 dev boards" aria-label="Task" />
-				<input type="date" name="due_date" required value={data.due} min={data.minDue} aria-label="Due date" />
-				<input type="time" name="due_time" aria-label="Due time (optional)" />
+				<input name="title" value={data.survey ? `Complete the ${data.surveyTitle}` : ''} required maxlength={200} placeholder="e.g. Order the nRF52 dev boards" aria-label="Task" />
+				<input type="date" name="due_date" required bind:value={dueDate} min={data.minDue} aria-label="Due date" />
+				<input type="time" name="due_time" bind:value={dueTime} aria-label="Due time (optional)" />
 			</div>
 		</div>
-		<div>
+		{#if !data.survey}<div>
 			<button type="button" class="btn ghost small js-only" data-add-row use:addRow>+ Another task</button>
-		</div>
-		<span class="hint">Each line is its own task with its own due date and, if you want, a time. Everyone you pick gets every task, in one email.</span>
+		</div>{/if}
+		<span class="hint">Each line is its own task with its own due date and, if you want, a time (Central time). Everyone you pick gets every task, in one email.</span>
 	</div>
 	<Field label="Details" hint="Optional. Links, context, what “done” looks like. With several tasks, each one gets these details." wide>
 		<textarea name="details" rows={4}></textarea>
@@ -58,10 +67,7 @@
 		</Field>
 	{/if}
 	<RepeatFields days={0} until={null} />
-	<label class="check wide">
-		<input type="checkbox" name="urgent" value="1" />
-		{URGENT_LABEL}
-	</label>
+	<ReminderFields due={dueDate} {dueTime} today={data.today} nowMs={data.nowMs} timeZone={data.timeZone} mode="create" />
 	<div class="form-actions wide">
 		<button class="btn primary">Create task</button>
 		<a class="btn ghost" href="/tasks">Cancel</a>

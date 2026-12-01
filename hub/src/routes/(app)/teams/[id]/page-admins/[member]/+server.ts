@@ -12,5 +12,5 @@ export const POST: RequestHandler = async ({ params, request, locals: { env, vie
 	const enabled = str((await readForm(request)).enabled);
 	if (enabled !== '1' && enabled !== '0') error(404, 'Not found');
 	await run(env.DB, 'UPDATE team_members SET can_manage_page = ? WHERE team_id = ? AND member_id = ?', Number(enabled), team, member);
-	redirect(303, `/teams/${team}?ok=saved`);
+	redirect(303, `/teams/${team}?tab=members&ok=saved`);
 };

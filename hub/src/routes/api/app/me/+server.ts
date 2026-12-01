@@ -20,7 +20,7 @@ export async function GET(e) {
 			since
 		),
 		boardTasks(env.DB, member.id, { assignee: member.id, openOrDoneSince: since }),
-		all<MeetingRow>(env.DB, MY_MEETINGS, member.id, since, addDays(today, AHEAD_DAYS), member.role)
+		all<MeetingRow>(env.DB, MY_MEETINGS, member.id, since, addDays(today, AHEAD_DAYS))
 	]);
 	return json({
 		member: memberJson(member),

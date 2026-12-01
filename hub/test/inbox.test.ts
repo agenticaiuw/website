@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { Env } from '../src/lib/types.ts';
+import type { Env, SendEmailBinding } from '../src/lib/types.ts';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import { baseSubject, htmlToText, frameHtml, messageIds, receiveEmail, replyTargets, scheduledIn, scheduleMessage, sendDueScheduled, sendMessage, splitQuote, threadList, threadMessages } from '../src/lib/server/inbox.ts';
+import { baseSubject, cancelScheduled, htmlToText, frameHtml, messageIds, receiveEmail, recipientsOk, replyTargets, scheduledIn, scheduleMessage, scheduleNewMessage, sendDueScheduled, sendMessage, sendNewMessage, splitQuote, threadById, threadList, threadMessages } from '../src/lib/server/inbox.ts';
 import { dayGroup, listDate } from '../src/lib/inbox.ts';
 
 function fakeEnv() {
@@ -11,6 +11,7 @@ function fakeEnv() {
 	sql.exec('CREATE TABLE members (id INTEGER PRIMARY KEY, name TEXT NOT NULL);');
 	sql.exec(readFileSync(new URL('../migrations/0037_inbox.sql', import.meta.url), 'utf8'));
 	sql.exec(readFileSync(new URL('../migrations/0039_inbox_send.sql', import.meta.url), 'utf8'));
+	sql.exec(readFileSync(new URL('../migrations/0045_inbox_original.sql', import.meta.url), 'utf8'));
 	sql.exec('CREATE TABLE email_log (id INTEGER PRIMARY KEY, to_email TEXT, subject TEXT, kind TEXT, status TEXT, error TEXT, html TEXT, bcc TEXT);');
 	const fix = (p: unknown[]) => p.map((x) => (x instanceof ArrayBuffer ? new Uint8Array(x) : x)) as never[];
 	const prepare = (q: string) => {
@@ -91,7 +92,7 @@ test('an email becomes a thread, with its attachments and inline image kept in R
 	assert.equal(objects.size, 3); // raw + 2 files
 	assert.equal(m.text, 'Hi!'); // from the HTML, without the script
 	const html = frameHtml(m.html, m.files);
-	assert.match(html, new RegExp(`src="/inbox/file/${m.files[0].id}"`));
+	assert.match(html, new RegExp(`src="/email/file/${m.files[0].id}"`));
 	assert.match(html, /Content-Security-Policy/);
 	const [t] = await threadList(env.DB, 'open');
 	assert.equal(t.unread, 1);
@@ -217,4 +218,154 @@ test('the message list dates and groups conversations the way Outlook does', () 
 		['2026-11-25T15:00:00Z', '2026-11-24T15:00:00Z', '2026-11-23T15:00:00Z', '2026-11-18T15:00:00Z', '2026-11-12T15:00:00Z', '2026-11-03T15:00:00Z', '2026-10-20T15:00:00Z', '2026-08-01T15:00:00Z'].map((d) => dayGroup(d, zone, now)),
 		['Today', 'Yesterday', 'This week', 'Last week', 'Two weeks ago', 'Three weeks ago', 'Last month', 'Older']
 	);
+});
+
+test('meeting reminders reach only the attendees by BCC and skip the club mailbox', async () => {
+	const { sendMeetingMail } = await import('../src/lib/server/mail.ts');
+	const { env, sql } = fakeEnv();
+	const deliveries: Parameters<SendEmailBinding['send']>[0][] = [];
+	env.DEV_MODE = '';
+	env.EMAIL = { send: async (msg) => {
+		deliveries.push(msg);
+		return { messageId: 'fixture@example.test' };
+	} };
+	const club = { name: 'Club', email: env.MAIL_FROM.toUpperCase() };
+	const people = Array.from({ length: 54 }, (_, i) => ({ name: '', email: `member${i}@example.test` }));
+	const content = { subject: 'Tomorrow', text: 'Meeting reminder', html: '<p>Meeting reminder</p>' };
+	assert.equal((await sendMeetingMail(env, [club], 'meeting', content)).sent, 0);
+	assert.equal((await sendMeetingMail(env, [club, ...people], 'meeting', content)).sent, 54);
+	assert.deepEqual(deliveries.map((m) => [m.to, m.cc, (m.bcc as string[]).length]), [[undefined, undefined, 50], [undefined, undefined, 4]]);
+	assert.deepEqual(deliveries.flatMap((m) => m.bcc ?? []), people.map((p) => p.email));
+	assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM email_log').get()?.n, 1);
+});
+
+test('a late original joins the reply by Message-ID and sorts before it even when the subject changed', async () => {
+	const { env } = fakeEnv();
+	const id = await receiveEmail(env, eml(['From: support@example.com', 'Subject: RE: Partnership ticket 123',
+		'Message-ID: <reply@example.com>', 'In-Reply-To: <original@example.edu>', '', 'Our reply']));
+	assert.equal(await receiveEmail(env, eml(['From: member@example.edu', 'Subject: Partnership',
+		'Message-ID: <original@example.edu>', '', 'Our original message'])), id);
+	assert.deepEqual((await threadMessages(env.DB, id)).map(m => m.text.trim()), ['Our original message','Our reply']);
+	assert.equal((await threadList(env.DB,'open'))[0].preview, 'Our reply');
+});
+
+test('a new email starts a done thread with its exact subject and files, and reopens when a recipient replies', async () => {
+	const { env, sql } = fakeEnv();
+	sql.exec("INSERT INTO members (id, name) VALUES (1, 'Evan Liu')");
+	const file = { name: 'deck.pdf', type: 'application/pdf', bytes: new TextEncoder().encode('pdf').buffer as ArrayBuffer };
+	const sent = await sendNewMessage(
+		env,
+		1,
+		'Partnership opportunity',
+		{ to: ['jane@acme.com', 'bob@acme.com'], cc: ['lee@example.edu'], bcc: ['hidden@example.org'], text: 'Hello there,\n\nWould love to chat.', files: [file] },
+		'America/Chicago'
+	);
+	assert.equal(sent.ok, true);
+	assert.ok(sent.threadId);
+
+	assert.deepEqual(await threadList(env.DB, 'open'), []);
+	const [doneThread] = await threadList(env.DB, 'done');
+	assert.equal(doneThread.id, sent.threadId);
+	assert.equal(doneThread.subject, 'Partnership opportunity');
+	assert.equal(doneThread.who, 'Evan Liu sent');
+	assert.equal(doneThread.files, 1);
+	assert.equal(doneThread.unread, 0);
+
+	const [out] = await threadMessages(env.DB, sent.threadId);
+	assert.equal(out.direction, 'out');
+	assert.equal(out.subject, 'Partnership opportunity');
+	assert.equal(out.in_reply_to, '');
+	assert.equal(out.to_emails, 'jane@acme.com, bob@acme.com');
+	assert.equal(out.cc_emails, 'lee@example.edu');
+	assert.equal(out.bcc_emails, 'hidden@example.org');
+	assert.deepEqual(out.files.map((f) => f.name), ['deck.pdf']);
+
+	// A reply from the second To recipient even without In-Reply-To joins this thread and reopens it.
+	const replyId = await receiveEmail(env, eml([
+		'From: Bob <bob@acme.com>',
+		'To: team@agenticaiuw.com',
+		'Subject: Re: Partnership opportunity',
+		'Message-ID: <bob-reply@acme.com>',
+		'',
+		'Sounds great!'
+	]));
+	assert.equal(replyId, sent.threadId);
+	const [reopened] = await threadList(env.DB, 'open');
+	assert.equal(reopened.id, sent.threadId);
+	assert.equal(reopened.unread, 1);
+	assert.equal(reopened.who, 'Bob');
+});
+
+test('a new email supports BCC-only recipients and keeps failed sends open with the error', async () => {
+	const { env } = fakeEnv();
+	const deliveries: Parameters<SendEmailBinding['send']>[0][] = [];
+	env.DEV_MODE = '';
+	env.EMAIL = {
+		send: async (msg) => {
+			deliveries.push(msg);
+			return { messageId: 'bcc-msg@agenticaiuw.com' };
+		}
+	};
+	const ok = await sendNewMessage(env, null, 'Club update', { to: [], cc: [], bcc: ['a@wisc.edu', 'b@wisc.edu'], text: 'Hello all!', files: [] }, 'America/Chicago');
+	assert.equal(ok.ok, true);
+	assert.equal(deliveries.length, 1);
+	assert.equal(deliveries[0].to, undefined);
+	assert.deepEqual(deliveries[0].bcc, ['a@wisc.edu', 'b@wisc.edu']);
+
+	// Without an EMAIL binding, the failed email stays in Open with its error.
+	env.EMAIL = undefined;
+	const failed = await sendNewMessage(env, null, 'Will fail', { to: ['a@wisc.edu'], cc: [], bcc: [], text: 'Hi', files: [] }, 'America/Chicago');
+	assert.equal(failed.ok, false);
+	assert.ok(failed.threadId);
+	const thread = await threadById(env.DB, failed.threadId!);
+	assert.equal(thread?.status, 'open');
+	const [msg] = await threadMessages(env.DB, failed.threadId!);
+	assert.match(msg.error, /EMAIL sending binding/);
+});
+
+test('a scheduled new email shows in Open, sends with its exact subject into Done, and canceling removes an empty thread', async () => {
+	const { env, objects, sql } = fakeEnv();
+	sql.exec("INSERT INTO members (id, name) VALUES (1, 'Evan Liu')");
+	const file = { name: 'agenda.txt', type: 'text/plain', bytes: new TextEncoder().encode('items').buffer as ArrayBuffer };
+	const at = Date.parse('2026-11-26T14:00:00Z');
+	const tid = await scheduleNewMessage(env, 1, 'Tomorrow kickoff', { to: ['jane@acme.com'], cc: [], bcc: [], text: 'See you soon', files: [file] }, at);
+
+	const [pending] = await threadList(env.DB, 'open');
+	assert.equal(pending.id, tid);
+	assert.equal(pending.who, 'Evan Liu scheduled');
+	assert.equal(pending.preview, 'See you soon');
+	assert.equal(pending.unread, 0);
+
+	assert.deepEqual(await sendDueScheduled(env, new Date(at)), { sent: 1, failed: 0 });
+	assert.deepEqual(await threadList(env.DB, 'open'), []);
+	const [sentThread] = await threadList(env.DB, 'done');
+	assert.equal(sentThread.id, tid);
+	assert.equal(sentThread.who, 'Evan Liu sent');
+	const [out] = await threadMessages(env.DB, tid);
+	assert.equal(out.subject, 'Tomorrow kickoff');
+	assert.equal(out.in_reply_to, '');
+	assert.deepEqual(out.files.map((f) => f.name), ['agenda.txt']);
+	assert.equal([...objects.keys()].filter((k) => k.startsWith('sched/')).length, 0);
+
+	// Canceling a scheduled new email cleans up its waiting file and empty thread; canceling a reply keeps its thread.
+	const cancelTid = await scheduleNewMessage(env, 1, 'Never mind', { to: ['jane@acme.com'], cc: [], bcc: [], text: 'Draft', files: [file] }, at);
+	const [waiting] = await scheduledIn(env.DB, cancelTid);
+	assert.deepEqual(await cancelScheduled(env, cancelTid, waiting.id), { canceled: true, deletedThread: true });
+	assert.equal(await threadById(env.DB, cancelTid), null);
+	assert.equal([...objects.keys()].filter((k) => k.startsWith('sched/')).length, 0);
+
+	await scheduleMessage(env, 1, tid, { mode: 'reply', of: out.id, to: ['jane@acme.com'], cc: [], bcc: [], text: 'Follow-up', files: [] }, at);
+	const [replyWaiting] = await scheduledIn(env.DB, tid);
+	assert.deepEqual(await cancelScheduled(env, tid, replyWaiting.id), { canceled: true, deletedThread: false });
+	assert.ok(await threadById(env.DB, tid));
+});
+
+test('recipientsOk enforces at least one recipient and Cloudflare visible recipient limits', () => {
+	assert.equal(recipientsOk([], [], []), false);
+	assert.equal(recipientsOk([], ['cc@example.com'], []), false);
+	assert.equal(recipientsOk(['to@example.com'], [], []), true);
+	assert.equal(recipientsOk([], [], ['bcc@example.com']), true);
+	const fifty = Array.from({ length: 50 }, (_, i) => `u${i}@example.com`);
+	assert.equal(recipientsOk([fifty[0]], fifty.slice(1), []), true);
+	assert.equal(recipientsOk([fifty[0]], fifty.slice(1), ['extra@example.com']), false);
 });

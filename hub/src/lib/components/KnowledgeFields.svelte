@@ -1,0 +1,131 @@
+<script lang="ts">
+	import { page } from '$app/state';
+	import { siteForm } from '$lib/actions.js';
+	import Markdown from './Markdown.svelte';
+	import SiteFields from './SiteFields.svelte';
+	import { PAGE_HREF, SITE, type Field } from '$lib/site';
+	import type { Sources } from '$lib/knowledge-sources';
+	import { fillLive, type Live } from '$lib/live';
+	import type { publicFields, savePublicFields } from '$lib/server/knowledge-public';
+	type Entry = Awaited<ReturnType<typeof publicFields>>[number];
+	type Result = Awaited<ReturnType<typeof savePublicFields>>['data'];
+	type Data = Record<string, unknown>;
+	let {field, here, live, result, sources}: {field:Entry; here:string; sources:Sources; live:Live; result?:Result|null} = $props();
+	const section = $derived(field.section);
+	const editing = $derived(!!field.editor && (page.url.searchParams.get('field') === section.key || !!result));
+	const publicUrl = $derived(SITE + (section.key === 'project' ? '/hive/' : PAGE_HREF[section.page] ?? '/'));
+	const rows = $derived((field.display.items ?? []) as Data[]);
+	const editUrl = $derived(here + '?field=' + section.key);
+	const editableFields = $derived(section.key === 'teams' ? section.fields.filter((f) => f.k !== 'items') : section.fields);
+	function publicLink(value: unknown) {
+		const href = fillLive(String(value ?? ''),live).trim();
+		if (!href) return '';
+		try {
+			const url = new URL(href,SITE);
+			return ['https:','http:','mailto:'].includes(url.protocol) ? url.href : '';
+		} catch { return ''; }
+	}
+</script>
+
+{#snippet values(fields: Field[], entry: Data)}
+	<dl>
+		{#each fields as f}
+			{@const val = entry[f.k]}
+			{#if f.t === 'member' || f.t === 'team'}
+				{#if entry.name}<dt>{f.label}</dt><dd>{String(entry.name)}</dd>{/if}
+			{:else if f.t === 'list' && Array.isArray(val) && val.length}
+				<dt>{f.label}</dt><dd><ul>{#each val as item}<li>{@render values(f.fields, item)}</li>{/each}</ul></dd>
+			{:else if f.t === 'group' && val && typeof val === 'object'}
+				<dt>{f.label}</dt><dd>{@render values(f.fields, val as Data)}</dd>
+			{:else if f.t === 'strings' && Array.isArray(val) && val.length}
+				<dt>{f.label}</dt><dd><ul>{#each val as line}<li><Markdown text={fillLive(String(line), live)} /></li>{/each}</ul></dd>
+			{:else if val !== '' && (typeof val === 'string' || typeof val === 'number' || typeof val === 'boolean')}
+				<dt>{f.label}</dt><dd>{#if typeof val === 'string' && (f.t === 'long' || f.t === 'rich')}<Markdown text={fillLive(val, live)} />{:else}{fillLive(String(val), live)}{/if}</dd>
+			{/if}
+		{/each}
+	</dl>
+{/snippet}
+
+<section class="card topic-field" id={section.key}>
+	<header>
+		<h2>{section.key === 'reasons' ? fillLive(String(field.display.heading || section.title), live) : section.title}</h2>
+		{#if field.editor && !editing}
+			<div class="controls"><a class="btn small" href="{editUrl}#{section.key}" aria-label="Edit {section.title}">Edit</a>
+			<a class="hint" href="/site/{section.key}/history">History</a></div>
+		{/if}
+	</header>
+	<p class="hint">Published on <a href={publicUrl}>the website ↗</a></p>
+	{#if editing && field.editor}
+		<form method="post" action="{here}?/publicFields" class="stack" use:siteForm>
+			<input type="hidden" name="data" /><input type="hidden" name="base" value={field.editor.base} />
+			<input type="hidden" name="section" value={section.key} />
+			{#if result?.errors.length}<ul>{#each result.errors as reason}<li>{reason}</li>{/each}</ul>{/if}
+			{#if result?.staleShown}<p>This section changed while you were editing. Review the <a href={here + '#' + section.key}>current version</a> before saving.</p>{/if}
+			<div data-site-root><SiteFields {sources} listSection={section.key} fields={editableFields} data={result?.data ?? field.editor.data} teams={field.editor.teams} board={field.editor.board} /></div>
+			{#if section.key === 'teams'}
+				<p class="hint">Each team’s description, semester goals, and code folders are edited on that team’s own page.</p>
+			{/if}
+			<label>Change note (optional)<input name="note" maxlength="200" value={result?.note ?? ''} /></label>
+			<div><button class="btn primary">Save to website</button> <a class="btn" href={here + '#' + section.key}>Cancel</a></div>
+		</form>
+	{:else if section.key === 'teams'}
+		{@render values(editableFields, field.display)}
+		{#if field.teamLinks?.length}
+			<div class="team-dir">
+				<h3>Teams</h3>
+				<p class="hint">Each team’s public description, goals, and code folders are edited on its own team page.</p>
+				<ul class="entries">
+					{#each field.teamLinks as t (t.teamId)}
+						<li>
+							<div>
+								<strong>{#if t.slug}<a href="/handbook/{t.slug}#team-website">{t.name}</a>{:else}{t.name}{/if}</strong>
+								{#if t.line}<p class="team-dir-line">{t.line}</p>{/if}
+							</div>
+							{#if t.slug}
+								<a class="btn small" href="/handbook/{t.slug}?field=team-website#team-website">Edit on {t.short}</a>
+							{/if}
+						</li>
+					{/each}
+				</ul>
+			</div>
+		{/if}
+	{:else if section.key === 'stats' || section.key === 'reasons'}
+		<ul class="entries">
+			{#each rows as row,i}
+				<li>
+					<div>
+						{#if section.key === 'stats'}
+							<strong>{row.approx ? '≈ ' : ''}{Number(row.n).toLocaleString('en-US')}</strong> {row.label}
+						{:else}
+							<h3>{fillLive(String(row.title),live)}</h3>
+							<Markdown text={fillLive(String(row.body),live)} />
+							{#if publicLink(row.linkHref)}<a href={publicLink(row.linkHref)}>{row.linkLabel || row.linkHref}</a>{/if}
+						{/if}
+					</div>
+					{#if field.editor}<a class="btn small" href="{editUrl}#{section.key}-item-{i}" aria-label="Edit {row.label ?? row.title}">Edit</a>{/if}
+				</li>
+			{/each}
+		</ul>
+	{:else}
+		{@render values(section.fields, field.display)}
+	{/if}
+</section>
+
+<style>
+	.topic-field {max-width: 46rem; margin-top: 1rem; overflow-wrap: anywhere}
+	header, .controls, .entries li {display: flex; align-items: baseline; gap: .65rem}
+	header, .entries li {justify-content: space-between}
+	header {flex-wrap: wrap}
+	h2, h3 {margin: 0}
+	.entries {list-style: none; padding: 0; margin: 0}
+	.entries li {padding: .85rem 0; border-top: 1px solid var(--line); align-items: start}
+	.entries li > div {min-width: 0}
+	.entries li > a {flex-shrink: 0}
+	dl {margin: 0.8rem 0}
+	dt {font-weight: 650; margin-top: 0.65rem}
+	dd {margin: 0.15rem 0 0; white-space: pre-line}
+	ul {padding-left: 1.25rem}
+	.team-dir {margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--line)}
+	.team-dir .hint {margin: 0.25rem 0 0.75rem}
+	.team-dir-line {margin: 0.2rem 0 0; color: var(--muted)}
+</style>

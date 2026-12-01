@@ -2,16 +2,17 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { addDays, clubTime, daysBetween, dueLabel, hourIn, isDate, todayIn } from '../src/lib/dates.ts';
 import { renderMarkdown } from '../src/lib/markdown.ts';
+import { buildReminderPreview, DEFAULT_TASK_REMINDERS_STR, formatReminderSummary, parseReminders, serializeReminders } from '../src/lib/task-reminders.ts';
 import { MEETING_SOON_HOURS, reminderFor, remindKey, shouldEscalate, TASK_SOON_HOURS, timedReminderFor, urgentReminderFor } from '../src/lib/server/schedule.ts';
 
 const due = '2026-11-10';
 
 /** Simulates the daily run from `start` to `end`, returning the days a reminder went out. */
-function simulate(start: string, end: string) {
+function simulate(start: string, end: string, reminders?: string) {
 	const sent: [string, string][] = [];
 	let last: string | null = null;
 	for (let d = start; d <= end; d = addDays(d, 1)) {
-		const kind = reminderFor(due, last, d);
+		const kind = reminderFor(due, last, d, reminders);
 		if (kind) {
 			sent.push([d, kind]);
 			last = d;
@@ -20,8 +21,16 @@ function simulate(start: string, end: string) {
 	return sent;
 }
 
-test('a heads-up the day before, due-day, then daily overdue for 3 days, then every 3 days', () => {
+test('default schedule: day before, due day, and day after only', () => {
 	assert.deepEqual(simulate('2026-11-01', '2026-11-22'), [
+		['2026-11-09', 'soon'],
+		['2026-11-10', 'today'],
+		['2026-11-11', 'overdue']
+	]);
+});
+
+test('ongoing overdue option: daily overdue for 3 days, then every 3 days', () => {
+	assert.deepEqual(simulate('2026-11-01', '2026-11-22', 'assigned,before,due,after,overdue'), [
 		['2026-11-09', 'soon'],
 		['2026-11-10', 'today'],
 		['2026-11-11', 'overdue'],
@@ -33,16 +42,77 @@ test('a heads-up the day before, due-day, then daily overdue for 3 days, then ev
 	]);
 });
 
+test('custom reminder selections only fire on the chosen stages', () => {
+	assert.deepEqual(simulate('2026-11-01', '2026-11-22', 'due'), [['2026-11-10', 'today']]);
+	assert.deepEqual(simulate('2026-11-01', '2026-11-22', 'assigned'), []);
+	assert.deepEqual(simulate('2026-11-01', '2026-11-22', ''), []);
+	assert.equal(serializeReminders(['after', 'assigned', 'bogus', 'assigned']), 'assigned,after');
+	assert.equal(parseReminders('').size, 0);
+	assert.equal(serializeReminders(parseReminders(null)), DEFAULT_TASK_REMINDERS_STR);
+	assert.equal(formatReminderSummary(''), 'No automatic emails');
+	assert.equal(formatReminderSummary(DEFAULT_TASK_REMINDERS_STR), 'When assigned · Day before · Day of · Day after');
+});
+
+test('reminder preview shows exact club times and marks past slots as skipped', () => {
+	const tz = 'America/Chicago';
+	const nowMs = clubTime('2026-11-27', '23:00', tz);
+	const normal = buildReminderPreview({
+		due: '2026-12-04',
+		dueTime: '',
+		reminders: ['assigned', 'before', 'due', 'after'],
+		today: '2026-11-27',
+		nowMs,
+		timeZone: tz,
+		mode: 'create'
+	});
+	assert.equal(normal.activeCount, 4);
+	assert.equal(normal.ongoing, false);
+	assert.deepEqual(
+		normal.steps.map((s) => `${s.id}:${s.when}`),
+		['assigned:Right away', 'before:Thu, Dec 3, 9:00 AM', 'due:Fri, Dec 4, 9:00 AM', 'after:Sat, Dec 5, 9:00 AM']
+	);
+
+	// Timed task shifts day-before to 24h before and due-day to 4h before.
+	const timed = buildReminderPreview({
+		due: '2026-12-04',
+		dueTime: '17:00',
+		reminders: ['assigned', 'before', 'due', 'after'],
+		today: '2026-11-27',
+		nowMs,
+		timeZone: tz,
+		mode: 'create'
+	});
+	assert.deepEqual(
+		timed.steps.map((s) => `${s.id}:${s.when}`),
+		['assigned:Right away', 'before:Thu, Dec 3, 5:00 PM', 'due:Fri, Dec 4, 1:00 PM', 'after:Sat, Dec 5, 9:00 AM']
+	);
+
+	// Due tomorrow at 11 PM tonight: day-before 9 AM already passed and is skipped.
+	const tomorrow = buildReminderPreview({
+		due: '2026-11-28',
+		dueTime: '',
+		reminders: ['assigned', 'before', 'due', 'after'],
+		today: '2026-11-27',
+		nowMs,
+		timeZone: tz,
+		mode: 'create'
+	});
+	assert.equal(tomorrow.activeCount, 3);
+	assert.ok(tomorrow.steps.find((s) => s.id === 'before')?.skipped);
+	assert.equal(tomorrow.steps.find((s) => s.id === 'due')?.skipped, undefined);
+});
+
 test('never two reminders in one day, even if the run repeats', () => {
-	assert.equal(reminderFor(due, '2026-11-12', '2026-11-12'), null);
+	assert.equal(reminderFor(due, '2026-11-12', '2026-11-12', 'overdue'), null);
 });
 
 test('a task assigned the day before it is due still gets a heads-up', () => {
 	assert.equal(reminderFor(due, null, '2026-11-09'), 'soon');
 });
 
-test('a task created already overdue is reminded right away', () => {
-	assert.equal(reminderFor(due, null, '2026-11-20'), 'overdue');
+test('a task created already overdue is reminded right away when ongoing overdue is on', () => {
+	assert.equal(reminderFor(due, null, '2026-11-20', 'overdue'), 'overdue');
+	assert.equal(reminderFor(due, null, '2026-11-20'), null);
 });
 
 test('moving the due date out restarts the schedule', () => {

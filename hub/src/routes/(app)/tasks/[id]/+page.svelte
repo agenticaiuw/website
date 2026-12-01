@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { surveyPath, responseHref } from '$lib/club-needs';
+	import { canRunBusiness } from '$lib/perm';
 	import { BOARD_STATUSES, individualStage } from '$lib/board';
 	import Markdown from '$lib/components/Markdown.svelte';
 	import MoveCard from '$lib/components/MoveCard.svelte';
@@ -6,6 +8,7 @@
 	import TaskList from '$lib/components/TaskList.svelte';
 	import { formatDue, formatTimestamp } from '$lib/dates';
 	import { canCompleteTask, canManageTask, canSeeTask } from '$lib/perm';
+	import { formatReminderSummary } from '$lib/task-reminders';
 	import { ACTIVITY_VERB, repeatText } from '$lib/tasks';
 	import { andList } from '$lib/text';
 	import type { PageData } from './$types';
@@ -69,16 +72,20 @@
 				<dt>Due</dt>
 				<dd>{formatDue(task.due_date, task.due_time, today)}</dd>
 			</div>
+			<div>
+				<dt>Email reminders</dt>
+				<dd>{formatReminderSummary(task.reminders, task.urgent)}</dd>
+			</div>
 			{#if task.repeat_days > 0}
 				<div>
 					<dt>Repeats</dt>
 					<dd>{repeatText(task, today)}{task.repeated ? ' · the next one has been made' : ' · the next one is made on the due date'}</dd>
 				</div>
 			{/if}
-			{#if task.urgent}
+			{#if task.urgent && task.urgent_until}
 				<div>
-					<dt>Urgent</dt>
-					<dd>Reminded every 2 hours once due{task.urgent_until ? `, until ${formatTimestamp(task.urgent_until, data.timeZone)}` : ''}</dd>
+					<dt>Urgent until</dt>
+					<dd>{formatTimestamp(task.urgent_until, data.timeZone)}</dd>
 				</div>
 			{/if}
 			<div>
@@ -89,6 +96,11 @@
 				<dt>Assigned by</dt>
 				<dd>{task.assigner_name ?? '—'}</dd>
 			</div>
+			{#if task.club_needs_form}
+				<div><dt>Form</dt><dd><a href={surveyPath}>Fill out the Club Needs Survey</a></dd></div>
+			{:else if task.club_needs_response && (task.club_needs_response === v.id || canRunBusiness(v))}
+				<div><dt>Survey follow-up</dt><dd><a href={responseHref(task.club_needs_response)}>View linked response</a></dd></div>
+			{/if}
 			{#if data.meeting}
 				<div>
 					<dt>From meeting</dt>

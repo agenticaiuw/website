@@ -3,7 +3,6 @@
 	import NewPersonForm from '$lib/components/NewPersonForm.svelte';
 	import PageHead from '$lib/components/PageHead.svelte';
 	import Stat from '$lib/components/Stat.svelte';
-	import Tabs from '$lib/components/Tabs.svelte';
 	import { attendanceRate } from '$lib/people';
 	import { pct } from '$lib/ui';
 	import type { PageData } from './$types';
@@ -18,7 +17,6 @@
 
 {#if !data.exec}
 	<PageHead title="People" sub="Everyone on the club roster." />
-	<Tabs label="Teams or people" options={[["teams", "Teams"], ["people", "People"]]} current="people" href={(v) => `/${v}`} />
 	<ul class="roster">
 		{#each data.roster as r}
 			<li>
@@ -33,7 +31,6 @@
 			<button type="button" class="btn primary" aria-haspopup="dialog" aria-controls="add-people-dialog" data-members-dialog="add-people-dialog" use:opensDialog={'add-people-dialog'}>Add people</button>
 		{/snippet}
 	</PageHead>
-	<Tabs label="Teams or people" options={[["teams", "Teams"], ["people", "People"]]} current="people" href={(v) => `/${v}`} />
 	<dialog id="add-people-dialog" class="members-dialog" aria-labelledby="add-people-title" use:backdropClose>
 		<div class="members-dialog-content stack">
 			<header>
@@ -45,7 +42,7 @@
 				<summary>Add many at once</summary>
 				<form method="post" action="/people/import" class="stack">
 					<p class="hint">
-						One per line: <code>Name, email</code>, with <code>, exec</code> on the end for execs. Anyone already on the roster is updated, not duplicated. Put people on teams from the Teams page.
+						One per line: <code>Name, email</code>, with <code>, exec</code> on the end for execs. Anyone already on the roster is updated, not duplicated. Put people on teams from each team's page.
 					</p>
 					<textarea name="lines" rows={6} placeholder={'Bucky Badger, bucky@wisc.edu\nAva Chen, achen@wisc.edu, exec'} required></textarea>
 					<div><button class="btn primary">Add</button></div>

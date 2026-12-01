@@ -1,10 +1,16 @@
+<script lang="ts">
+	import type { PageData } from './$types';
+
+	let { data }: { data: PageData } = $props();
+</script>
+
 <div class="prose">
 	<h1>Privacy</h1>
 	<p class="sub">The Hub: hub.agenticaiuw.com and The Hub for iPhone. Updated November 18, 2026.</p>
 
 	<h2>Who runs it</h2>
 	<p>
-		Agentic AI UW, a student organization at the University of Wisconsin–Madison. The Hub is where members see their
+		{data.clubName}, a student organization at the {data.university}. The Hub is where members see their
 		tasks and meetings.
 	</p>
 

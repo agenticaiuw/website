@@ -35,6 +35,7 @@ export const POST: RequestHandler = async ({ params, request, locals: { env, vie
 	const made = await boardTask(db, v.id, task);
 	if (made) await notifyBoardAssigned(env, v, made);
 	const requestedReturn = safeRedirect(str(form.return_path));
-	const boardReturn = new RegExp(`^/teams/${team}/subteams/[1-9]\\d*$`).test(requestedReturn) ? requestedReturn : `/teams/${team}`;
-	redirect(303, str(form.return_to_board) === '1' ? `${boardReturn}?ok=created#board-task-${task}` : `${boardTaskHref(task)}?ok=created`);
+	const isSubteamReturn = new RegExp(`^/teams/${team}/subteams/[1-9]\\d*$`).test(requestedReturn);
+	const boardReturn = isSubteamReturn ? `${requestedReturn}?ok=created` : `/teams/${team}?tab=tasks&ok=created`;
+	redirect(303, str(form.return_to_board) === '1' ? `${boardReturn}#board-task-${task}` : `${boardTaskHref(task)}?ok=created`);
 };

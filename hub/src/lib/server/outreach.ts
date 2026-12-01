@@ -1,8 +1,8 @@
 // Outreach: people and organizations outside the club (companies, faculty, campus offices,
 // investors, other clubs). Execs and the Business team see them, on the Business team's page. Kept apart from the newsletter list: nothing here is ever
 // added to the newsletter or the Google Group.
-import { all, BUSINESS_TEAM, first, nowIso, run } from './db';
-import { isEmail, str, type FormData } from './form';
+import { all, BUSINESS_TEAM, first, nowIso, run } from './db.ts';
+import { id as parseId, isEmail, list, str, type FormData } from './form.ts';
 
 export type Outreach = {
 	id: number;
@@ -108,11 +108,70 @@ export function saveOutreach(db: D1Database, id: number, v: OutreachInput) {
 
 export const deleteOutreach = (db: D1Database, id: number) => run(db, 'DELETE FROM outreach WHERE id = ?', id);
 
+/** Columns that can be changed across many contacts at once, with their max lengths. */
+export const BULK_FIELDS = {
+	status: 80,
+	priority: 40,
+	kind: 80,
+	owner: 100,
+	region: 80
+} as const;
+
+export type BulkField = keyof typeof BULK_FIELDS;
+
+export const isBulkField = (value: string): value is BulkField => Object.hasOwn(BULK_FIELDS, value);
+
+/** Positive, deduplicated contact ids from a form submission. */
+export function parseOutreachIds(raw: FormData[string] | undefined): number[] {
+	const out: number[] = [];
+	const seen = new Set<number>();
+	for (const item of list(raw)) {
+		const n = parseId(item);
+		if (n !== null && !seen.has(n)) {
+			seen.add(n);
+			out.push(n);
+		}
+	}
+	return out;
+}
+
+// D1 caps bound parameters per statement at 100; chunking keeps large selections safe.
+const CHUNK = 80;
+const chunks = <T>(items: T[]) => {
+	const out: T[][] = [];
+	for (let i = 0; i < items.length; i += CHUNK) out.push(items.slice(i, i + CHUNK));
+	return out;
+};
+
+/** Sets one column on every selected contact. Returns how many rows changed. */
+export async function bulkUpdateOutreach(db: D1Database, ids: number[], field: BulkField, value: string): Promise<number> {
+	if (!ids.length) return 0;
+	const clean = value.trim().slice(0, BULK_FIELDS[field]);
+	const now = nowIso();
+	const res = await db.batch(
+		chunks(ids).map((part) =>
+			db.prepare(`UPDATE outreach SET ${field} = ?, updated_at = ? WHERE id IN (${part.map(() => '?').join(', ')})`).bind(clean, now, ...part)
+		)
+	);
+	return res.reduce((n, r) => n + (r.meta?.changes ?? 0), 0);
+}
+
+/** Removes every selected contact. Returns how many rows were deleted. */
+export async function bulkDeleteOutreach(db: D1Database, ids: number[]): Promise<number> {
+	if (!ids.length) return 0;
+	const res = await db.batch(
+		chunks(ids).map((part) => db.prepare(`DELETE FROM outreach WHERE id IN (${part.map(() => '?').join(', ')})`).bind(...part))
+	);
+	return res.reduce((n, r) => n + (r.meta?.changes ?? 0), 0);
+}
+
 /** Shown as a link only when it is one; the column sometimes holds a name or a note instead. */
 export const linkHref = (link: string) => (/^https?:\/\/\S+$/i.test(link) ? link : '');
 
 /** The Business team's id: its page holds the contacts. */
-export const businessTeamId = (db: D1Database) => db.prepare('SELECT id FROM teams WHERE name = ?').bind(BUSINESS_TEAM).first<number>('id');
+export const businessTeamId = async (db: D1Database) =>
+	(await db.prepare('SELECT id FROM teams WHERE is_business = 1 ORDER BY id LIMIT 1').first<number>('id').catch(() => null)) ??
+	(await db.prepare('SELECT id FROM teams WHERE name = ?').bind(BUSINESS_TEAM).first<number>('id'));
 
 /** The contacts list on the Business team's page, filtered by `contact_*` in the address. */
 export async function contactsSection(db: D1Database, url: URL) {

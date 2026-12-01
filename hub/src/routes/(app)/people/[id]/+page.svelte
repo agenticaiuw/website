@@ -4,6 +4,7 @@
 	import Empty from '$lib/components/Empty.svelte';
 	import Field from '$lib/components/Field.svelte';
 	import PageHead from '$lib/components/PageHead.svelte';
+	import PasskeyPanel from '$lib/components/PasskeyPanel.svelte';
 	import Stat from '$lib/components/Stat.svelte';
 	import TaskList from '$lib/components/TaskList.svelte';
 	import { formatDate } from '$lib/dates';
@@ -80,13 +81,20 @@
 		{:else}
 			<Empty>No attendance recorded.</Empty>
 		{/if}
+		{#if data.self || data.passkeys.length}
+			<PasskeyPanel keys={data.passkeys} self={data.self} canRevoke={data.canRevokeKeys} name={p.name} zone={data.zone} />
+		{/if}
 		{#if data.canEdit}
 			<details class="card disclose">
 				<summary>Edit profile</summary>
 				<form method="post" action="/people/{p.id}" class="stack">
 					<Field label="Name"><input name="name" required maxlength={100} value={p.name} /></Field>
 					<Field label="Email"><input type="email" name="email" required maxlength={200} value={p.email} /></Field>
-					<Field label="Title" hint="Optional, shown next to their name. Like Advisor."><input name="title" maxlength={60} value={p.title} /></Field>
+					{#if data.onBoard}
+						<p class="hint">Board title{p.title ? ` (“${p.title}”)` : ''} lives in the <a href={data.boardHref}>Knowledge base</a>.</p>
+					{:else}
+						<Field label="Title" hint="Optional, shown next to their name. Like Advisor."><input name="title" maxlength={60} value={p.title} /></Field>
+					{/if}
 					<Field label="Major"><input name="major" maxlength={120} value={p.major ?? ''} /></Field>
 					<Field label="Discord"><input name="discord" maxlength={100} value={p.discord} /></Field>
 					<Field label="GitHub"><input name="github" maxlength={100} value={p.github} /></Field>

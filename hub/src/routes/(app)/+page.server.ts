@@ -1,3 +1,4 @@
+import { requestsWrittenUpdates } from '$lib/meeting-teams';
 import { boardTasks } from '$lib/server/board';
 import { addDays, todayIn } from '$lib/dates';
 import { all, first, groupStats, MEETING_EXPECTED, MEETING_SELECT, MEETING_VISIBLE, TASK_SELECT, visible } from '$lib/server/db';
@@ -28,15 +29,17 @@ export const load: PageServerLoad = async ({ locals: { env, viewer: v } }) => {
 	]);
 
 	// Meetings this week the viewer is expected at and hasn't written an update for.
-	const updateDue = await all<{ id: number }>(
+	const updateMeetings = upcoming.filter(requestsWrittenUpdates);
+	const updateDue = updateMeetings.length ? await all<{ id: number }>(
 		db,
-		`SELECT m.id FROM meetings m JOIN members mb ON mb.id = ?1 WHERE m.kind = 'meeting' AND m.date BETWEEN ?2 AND ?3
+		`SELECT m.id FROM meetings m JOIN members mb ON mb.id = ?1 WHERE m.id IN (SELECT value FROM json_each(?4)) AND m.date BETWEEN ?2 AND ?3
 		 AND ${MEETING_EXPECTED.replaceAll('?1', 'm.id')}
 		 AND NOT EXISTS (SELECT 1 FROM meeting_updates u WHERE u.meeting_id = m.id AND u.member_id = ?1)`,
 		v.id,
 		today,
-		addDays(today, 7)
-	);
+		addDays(today, 7),
+		JSON.stringify(updateMeetings.map((m) => m.id))
+	) : [];
 
 	return {
 		title: 'My work',

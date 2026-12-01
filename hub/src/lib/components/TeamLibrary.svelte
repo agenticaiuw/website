@@ -39,6 +39,7 @@
 	<h2 id="team-library-title" class="section-title">Library</h2>
 	{#if items.length}
 		<form method="get" action="{root}#team-library" class="team-library-filters">
+			<input type="hidden" name="tab" value="files" />
 			{#each subteams as id}<input type="hidden" name="subteam" value={id} />{/each}
 			<label
 				>File type<select name="library_type"

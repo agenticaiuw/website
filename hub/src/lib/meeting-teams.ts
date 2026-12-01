@@ -13,3 +13,9 @@ export function meetingTeams(m: Pick<MeetingRow, 'team_id' | 'team_name' | 'team
 
 /** "Browser", "Browser and PC", "Browser, Cloud and PC". */
 export const teamNames = (m: Parameters<typeof meetingTeams>[0]) => andList(meetingTeams(m).map((t) => t.name));
+
+export const isAllLeadTitle = (title: string) => /^all[\s-]+leads?[\s-]+meeting$/i.test(title.trim());
+
+export function requestsWrittenUpdates(m: Pick<MeetingRow, 'kind' | 'all_leads' | 'team_kind'> & { invite_only?: number }) {
+	return m.kind === 'meeting' && !m.invite_only && (!!m.all_leads || m.team_kind === 'exec');
+}

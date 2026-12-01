@@ -14,7 +14,7 @@ export const load: PageServerLoad = async ({ params, locals: { env, viewer } }) 
 	const [latest, teams] = await Promise.all([latestRows(env.DB), teamNames(env.DB)]);
 	return {
 		title: `Version ${v.id}`,
-		active: 'site' as const,
+		active: 'handbook' as const,
 		zone: env.TIMEZONE,
 		section: { key: section.key, title: section.title },
 		version: { id: v.id, name: v.name, edited_at: v.edited_at, restored_from: v.restored_from, note: v.note },

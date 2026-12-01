@@ -1,9 +1,10 @@
 import { error, redirect } from '@sveltejs/kit';
 import { addDays, daysBetween, formatDate, isDate, todayIn } from '$lib/dates';
-import { meetingTeams } from '$lib/meeting-teams';
+import { meetingTeams, requestsWrittenUpdates } from '$lib/meeting-teams';
 import { canEditMeeting, isExec } from '$lib/perm';
 import { activeMembers, all, meetingById, nowIso, roster, TASK_SELECT } from '$lib/server/db';
 import { readForm, str } from '$lib/server/form';
+import { canEdit as canEditKb, pagesFor as kbPagesFor } from '$lib/server/knowledge';
 import { meetingTiming } from '$lib/server/meeting-content';
 import { loadMeeting } from '$lib/server/meeting-access';
 import {
@@ -27,8 +28,74 @@ import { MEETING_SOON_HOURS, reminderTimes, remindKey } from '$lib/server/schedu
 import type { Member, TaskRow } from '$lib/types';
 import type { Actions, PageServerLoad } from './$types';
 
-const VIEWS = ['preparation', 'follow-up', 'form', 'attendance', 'library'] as const;
+const VIEWS = ['meeting', 'attendance', 'library'] as const;
 type MeetingView = (typeof VIEWS)[number];
+
+type PastSeriesMeeting = { id: number; title: string; date: string; agenda: string; notes: string };
+
+async function loadPastSeries(db: D1Database, m: { id: number; series_id: string | null; date: string }): Promise<PastSeriesMeeting[]> {
+	if (!m.series_id) return [];
+	const rows = await all<PastSeriesMeeting>(
+		db,
+		`SELECT id, title, date, agenda, notes FROM meetings
+		 WHERE series_id = ?1 AND (date < ?2 OR (date = ?2 AND id < ?3))
+		 ORDER BY date DESC, id DESC LIMIT 30`,
+		m.series_id,
+		m.date,
+		m.id
+	);
+	if (!rows.length) return [];
+	const ids = rows.map((r) => r.id);
+	const placeholders = ids.map(() => '?').join(',');
+	const [legacyAgenda, legacySummary] = await Promise.all([
+		all<{ meeting_id: number; title: string; duration_minutes: number; body: string | null }>(
+			db,
+			`SELECT a.meeting_id, a.title, a.duration_minutes, n.body
+			 FROM meeting_agenda a
+			 LEFT JOIN meeting_speaker_notes n ON n.agenda_id = a.id
+			 WHERE a.meeting_id IN (${placeholders}) AND a.removed = 0
+			 ORDER BY a.position, a.id`,
+			...ids
+		).catch(() => []),
+		all<{ meeting_id: number; entry_id: string; body: string }>(
+			db,
+			`SELECT r.meeting_id, r.entry_id, r.body
+			 FROM meeting_summary_revisions r
+			 WHERE r.meeting_id IN (${placeholders})
+			   AND r.version = (SELECT MAX(r2.version) FROM meeting_summary_revisions r2 WHERE r2.entry_id = r.entry_id)
+			 ORDER BY r.id`,
+			...ids
+		).catch(() => [])
+	]);
+	return rows.map((r) => {
+		const agendaParts: string[] = [];
+		if (r.agenda.trim()) agendaParts.push(r.agenda.trim());
+		const items = legacyAgenda.filter((a) => a.meeting_id === r.id);
+		if (items.length) {
+			agendaParts.push(
+				items
+					.map((a) => {
+						const dur = a.duration_minutes > 0 ? ` (~${a.duration_minutes} min)` : '';
+						const note = a.body?.trim() ? `\n  - ${a.body.trim().replace(/\n/g, '\n  ')}` : '';
+						return `- **${a.title}**${dur}${note}`;
+					})
+					.join('\n')
+			);
+		}
+		const notesParts: string[] = [];
+		if (r.notes.trim()) notesParts.push(r.notes.trim());
+		for (const s of legacySummary.filter((x) => x.meeting_id === r.id)) {
+			if (s.body.trim()) notesParts.push(s.body.trim());
+		}
+		return {
+			id: r.id,
+			title: r.title,
+			date: r.date,
+			agenda: agendaParts.join('\n\n'),
+			notes: notesParts.join('\n\n')
+		};
+	});
+}
 
 export const load: PageServerLoad = async ({ params, url, locals: { env, viewer: v } }) => {
 	const m = await loadMeeting(env, v, params.id);
@@ -37,12 +104,11 @@ export const load: PageServerLoad = async ({ params, url, locals: { env, viewer:
 	const zone = env.TIMEZONE;
 	const today = todayIn(zone);
 	const editable = canEditMeeting(v, m);
-	const [rosterRows, actions, people, toRemind, form, content, attendance, summary, series, updates] = await Promise.all([
+	const [rosterRows, actions, people, toRemind, content, attendance, summary, series, updates, pastSeries, checklist, decisions, readableKb] = await Promise.all([
 		rosterFor(db, m),
 		all<TaskRow>(db, `${TASK_SELECT} WHERE t.meeting_id = ? ORDER BY t.status = 'open' DESC, t.due_date, a.name`, m.id),
 		editable ? activeMembers(db) : Promise.resolve([] as Member[]),
 		editable && m.date >= today ? meetingPeople(db, m) : Promise.resolve([] as Member[]),
-		formForMeeting(db, m.id),
 		meetingContent(db, m.id),
 		attendanceHistory(db, m, v),
 		summaryRevisions(db, m.id),
@@ -51,8 +117,28 @@ export const load: PageServerLoad = async ({ params, url, locals: { env, viewer:
 			db,
 			'SELECT u.member_id, mb.name, u.body, u.updated_at FROM meeting_updates u JOIN members mb ON mb.id = u.member_id WHERE u.meeting_id = ? ORDER BY u.updated_at',
 			m.id
-		)
+		),
+		loadPastSeries(db, m),
+		all<{ id: number; title: string; done: number }>(
+			db,
+			'SELECT id, title, done FROM meeting_checklist WHERE meeting_id = ? ORDER BY sort, id',
+			m.id
+		).catch(() => []),
+		all<{ id: number; summary: string; kb_slug: string; kb_title: string; created_at: string }>(
+			db,
+			'SELECT id, summary, kb_slug, kb_title, created_at FROM meeting_decisions WHERE meeting_id = ? ORDER BY id DESC',
+			m.id
+		).catch(() => []),
+		kbPagesFor(db, v).catch(() => [])
 	]);
+	const kbPages = await Promise.all(
+		readableKb.map(async (p) => ({
+			slug: p.slug,
+			title: p.title,
+			area: p.area,
+			editable: await canEditKb(db, v, p)
+		}))
+	);
 	// Its two reminders (a day before, an hour before): which are still to come, and whether one went out.
 	const remindAt = reminderTimes(m, MEETING_SOON_HOURS, zone);
 	const remindKeyNow = remindKey(m);
@@ -62,6 +148,7 @@ export const load: PageServerLoad = async ({ params, url, locals: { env, viewer:
 	const roster_ = rosterRows.map(({ id, name, email, status, self_report }) => ({ id, name, email, status, self_report }));
 	const timing = meetingTiming(m, zone);
 	const view = url.searchParams.get('view') as MeetingView | null;
+	const requestsUpdates = requestsWrittenUpdates(m);
 	const myAttendance = roster_.find((r) => r.id === v.id);
 	return {
 		title: m.title,
@@ -74,12 +161,15 @@ export const load: PageServerLoad = async ({ params, url, locals: { env, viewer:
 		roster: roster_,
 		actions,
 		people: roster(people),
-		others: roster(people.filter((p) => !roster_.some((r) => r.id === p.id))),
+		others: m.all_leads ? [] : roster(people.filter((p) => !roster_.some((r) => r.id === p.id))),
 		toRemind: toRemind.length,
 		reminded: m.reminded_day_for === remindKeyNow || m.reminded_soon_for === remindKeyNow,
 		remindAhead,
-		form,
 		content,
+		pastSeries,
+		checklist,
+		decisions,
+		kbPages,
 		attendance: {
 			history: attendance.history.map(({ id, title, date }) => ({ id, title, date })),
 			rows: attendance.rows,
@@ -91,11 +181,11 @@ export const load: PageServerLoad = async ({ params, url, locals: { env, viewer:
 		summary,
 		updates,
 		// Everyone expected who hasn't written one yet.
-		noUpdate: m.kind === 'meeting' ? roster_.filter((r) => !updates.some((u) => u.member_id === r.id)).map((r) => r.name) : [],
-		mayUpdate: !timing.ended && (m.kind === 'event' || !!myAttendance),
+		noUpdate: requestsUpdates && m.kind === 'meeting' ? roster_.filter((r) => !updates.some((u) => u.member_id === r.id)).map((r) => r.name) : [],
+		mayUpdate: requestsUpdates && !timing.ended && !!myAttendance,
 		seriesLeft: series.length,
 		ended: timing.ended,
-		selectedView: (view && VIEWS.includes(view) ? view : timing.ended ? 'follow-up' : 'preparation') as MeetingView,
+		selectedView: (view && VIEWS.includes(view) ? view : 'meeting') as MeetingView,
 		defaultDue: addDays(m.date > today ? m.date : today, 7),
 		canCheckIn: timing.started && !timing.ended && (m.kind === 'event' || !!myAttendance) && (!myAttendance?.status || myAttendance.self_report === 1),
 		myStatus: myAttendance?.status ?? null
@@ -109,7 +199,7 @@ export const actions: Actions = {
 		if (!existing || !canEditMeeting(v, existing)) error(404, 'Not found');
 		const form = await readForm(request);
 		const m = readMeeting(form);
-		if (m.kind === 'event') m.teamIds = [await runnerFor(env.DB, v, existing)].filter((t) => t !== null);
+		if (m.allLeads || m.kind === 'event') m.teamIds = [await runnerFor(env.DB, v, existing)].filter((t) => t !== null);
 		// The main team stays the same while it's still picked.
 		const teamId = m.teamIds.includes(existing.team_id) ? existing.team_id : m.teamIds[0];
 		const edit = `/meetings/${existing.id}/edit?error=`;
@@ -130,8 +220,8 @@ export const actions: Actions = {
 		const wasOn = new Set((await meetingPeople(db, existing)).map((p) => p.id));
 		const stmts = [
 			db
-				.prepare('UPDATE meetings SET kind = ?, team_id = ?, title = ?, date = ?, time = ?, end_time = ?, location = ?, doc_url = ?, agenda = ?, notes = ?, host_id = ?, cohost_id = ?, updated_at = ? WHERE id = ?')
-				.bind(m.kind, teamId, m.title, m.date, m.time, m.endTime, m.location, m.docUrl, m.agenda, m.notes, m.host, m.cohost, now, existing.id),
+				.prepare('UPDATE meetings SET kind = ?, team_id = ?, title = ?, date = ?, time = ?, end_time = ?, location = ?, doc_url = ?, agenda = ?, notes = ?, host_id = ?, cohost_id = ?, all_leads = ?, updated_at = ? WHERE id = ?')
+				.bind(m.kind, teamId, m.title, m.date, m.time, m.endTime, m.location, m.docUrl, m.agenda, m.notes, m.host, m.cohost, Number(m.allLeads), now, existing.id),
 			...setTeams(db, m.teamIds, '?1', existing.id),
 			...setWho(db, who, '?1', existing.id)
 		];
@@ -150,13 +240,13 @@ export const actions: Actions = {
 			dates = repeatDates(m.date, every || cadence(existing.date, later), until).slice(1);
 			const seriesId = existing.series_id ?? existing.id;
 			if (!existing.series_id) stmts.push(db.prepare('UPDATE meetings SET series_id = ?1 WHERE id = ?1').bind(existing.id));
-			const update = db.prepare('UPDATE meetings SET kind = ?, team_id = ?, title = ?, date = ?, time = ?, end_time = ?, location = ?, doc_url = ?, host_id = ?, cohost_id = ?, updated_at = ? WHERE id = ?');
+			const update = db.prepare('UPDATE meetings SET kind = ?, team_id = ?, title = ?, date = ?, time = ?, end_time = ?, location = ?, doc_url = ?, host_id = ?, cohost_id = ?, all_leads = ?, updated_at = ? WHERE id = ?');
 			later.forEach((o, i) => {
-				if (i < dates.length) stmts.push(update.bind(m.kind, teamId, m.title, dates[i], m.time, m.endTime, m.location, m.docUrl, m.host, m.cohost, now, o.id));
+				if (i < dates.length) stmts.push(update.bind(m.kind, teamId, m.title, dates[i], m.time, m.endTime, m.location, m.docUrl, m.host, m.cohost, Number(m.allLeads), now, o.id));
 				else stmts.push(db.prepare('DELETE FROM meetings WHERE id = ?').bind(o.id));
 			});
-			const insert = db.prepare('INSERT INTO meetings (team_id, kind, series_id, title, date, time, end_time, location, doc_url, agenda, notes, created_by, host_id, cohost_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
-			for (const d of dates.slice(later.length)) stmts.push(insert.bind(teamId, m.kind, seriesId, m.title, d, m.time, m.endTime, m.location, m.docUrl, m.agenda, '', v.id, m.host, m.cohost));
+			const insert = db.prepare('INSERT INTO meetings (team_id, kind, series_id, title, date, time, end_time, location, doc_url, agenda, notes, created_by, host_id, cohost_id, all_leads) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+			for (const d of dates.slice(later.length)) stmts.push(insert.bind(teamId, m.kind, seriesId, m.title, d, m.time, m.endTime, m.location, m.docUrl, m.agenda, '', v.id, m.host, m.cohost, Number(m.allLeads)));
 			// Teams and people for every later one, old and new, once they're all in place.
 			await db.batch(stmts);
 			stmts.length = 0;

@@ -24,7 +24,7 @@
 					<span class="m-body">
 						<span class="m-title">{m.title}</span>
 						<span class="m-meta"
-							>{m.kind === 'event' ? 'Club event' : teamNames(m)}{m.time ? ` · ${formatTimeRange(m.time, m.end_time)}` : ''}{m.location ? ` · ${m.location}` : ''}{m.host_name
+							>{m.all_leads ? 'Leads and execs' : m.kind === 'event' ? 'Club event' : teamNames(m)}{m.time ? ` · ${formatTimeRange(m.time, m.end_time)}` : ''}{m.location ? ` · ${m.location}` : ''}{m.host_name
 								? ` · Host: ${m.host_name}`
 								: ''}</span
 						>

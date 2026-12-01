@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Field, HubTeam } from '$lib/site';
+	import { referencedSources, type Sources } from '$lib/knowledge-sources';
 	import SiteFields from './SiteFields.svelte';
 
 	type Data = Record<string, unknown>;
@@ -7,7 +8,7 @@
 	type StringsField = Extract<Field, { t: 'strings' }>;
 
 	/** The website editor's inputs for one set of fields. The siteForm action reads them back by `data-k`. */
-	let { fields, data, teams }: { fields: Field[]; data: Data; teams: HubTeam[] } = $props();
+	let { fields, data, teams, board = [], sources = {}, listSection = '' }: { fields: Field[]; sources?: Sources; data: Data; teams: HubTeam[]; listSection?: string; board?: { id: number; name: string }[] } = $props();
 
 	const rowsFor = (s: string, min = 2) => Math.min(14, Math.max(min, Math.ceil(s.length / 70) + s.split('\n').length - 1));
 	/** "Head: …" and "Leads: …" for a hub team, as the site will show them. */
@@ -16,7 +17,7 @@
 			? [`Head: ${t.heads.join(', ') || 'none yet'}`, `Leads: ${t.leads.map((l) => (l.title ? `${l.name} (${l.title})` : l.name)).join(', ') || 'none yet'}`].join(' · ')
 			: '';
 	const itemTitle = (f: ListField, item: Data, i: number) =>
-		(f.title && String(item?.[f.title] ?? '').trim()) || (i >= 0 ? `${f.item.charAt(0).toUpperCase() + f.item.slice(1)} ${i + 1}` : `New ${f.item}`);
+		(item?.member ? board.find((b) => b.id === Number(item.member))?.name : '') || (item?.team ? teams.find((t) => t.id === Number(item.team))?.name : '') || (f.title && String(item?.[f.title] ?? '').trim()) || (i >= 0 ? `${f.item.charAt(0).toUpperCase() + f.item.slice(1)} ${i + 1}` : `New ${f.item}`);
 </script>
 
 {#snippet hint(text?: string)}{#if text}<span class="hint">{text}</span>{/if}{/snippet}
@@ -30,11 +31,28 @@
 {/snippet}
 
 {#snippet listItem(f: ListField, item: Data, i: number, open: boolean)}
-	<li class="site-item" data-item>
+	<li class="site-item" class:inline-entry={listSection === 'stats' || listSection === 'reasons'} data-item id={listSection && i >= 0 ? listSection + '-item-' + i : undefined}>
+		{#if listSection === 'stats' || listSection === 'reasons'}
+			<div class="entry-form">
+				{#if listSection === 'stats'}
+					<label class="field"><span class="label">Label</span><input data-k="label" value={String(item.label ?? '')} required /></label>
+					<div class="number-row">
+						<label class="field"><span class="label">Count</span><input type="number" min="0" step="1" data-k="n" value={String(item.n ?? '')} required /></label>
+						<label class="check"><input type="checkbox" data-k="approx" checked={!!item.approx} /> Approximate</label>
+					</div>
+					<details open={i < 0}><summary>Reference and wording</summary>
+						<SiteFields {sources} fields={f.fields.filter(x => x.k === 'key' || x.k === 'prose')} data={item} {teams} {board} />
+					</details>
+				{:else}
+					<SiteFields {sources} fields={f.fields} data={item} {teams} {board} />
+				{/if}
+			</div>
+		{:else}
 		<details {open}>
 			<summary><span class="site-item-title" data-item-title data-title-key={f.title ?? ''} data-fallback="New {f.item}">{itemTitle(f, item, i)}</span></summary>
-			<div class="site-item-body"><SiteFields fields={f.fields} data={item} {teams} /></div>
+			<div class="site-item-body"><SiteFields {sources} fields={f.fields} data={item} {teams} {board} /></div>
 		</details>
+		{/if}
 		{@render tools(f.item)}
 	</li>
 {/snippet}
@@ -48,10 +66,13 @@
 
 {#each fields as f}
 	{@const value = data?.[f.k]}
-	{#if f.t === 'group'}
+	{@const refs = typeof value === 'string' ? referencedSources(value, sources) : []}
+	{#if f.k === 'links' && data.a === '{{social_channels}}' && Array.isArray(value) && !value.length}
+		<div hidden data-list data-k="links"><ol data-items></ol></div>
+	{:else if f.t === 'group'}
 		<fieldset class="site-group" data-obj data-k={f.k}>
 			<legend>{f.label}</legend>
-			<SiteFields fields={f.fields} data={(value as Data) ?? {}} {teams} />
+			<SiteFields {sources} fields={f.fields} data={(value as Data) ?? {}} {teams} {board} />
 		</fieldset>
 	{:else if f.t === 'list'}
 		{@const items = (value as Data[]) ?? []}
@@ -84,6 +105,12 @@
 			{f.label}
 			{#if f.hint}<span class="hint">{' '}{f.hint}</span>{/if}
 		</label>
+	{:else if f.t === 'member'}
+		<label class="field"><span class="label">{f.label}</span>
+			<select data-k={f.k}><option value="">Choose a board member</option>
+				{#each board as b}<option value={b.id} selected={b.id === Number(value)}>{b.name}</option>{/each}
+			</select>{@render hint(f.hint)}
+		</label>
 	{:else if f.t === 'team'}
 		{@const chosen = teams.find((t) => t.id === Number(value))}
 		<label class="field">
@@ -115,4 +142,14 @@
 			{@render hint(f.hint)}
 		</label>
 	{/if}
+	{#if refs.length && typeof value === 'string'}
+		<div class="hint">Sources {#each refs as source}<a href={source.href}>{source.title}</a> {/each}</div>
+	{/if}
 {/each}
+
+<style>
+	.inline-entry > :global(.site-item-tools) {position: static; margin: 0 1rem .75rem}
+	.entry-form {padding: 1rem; display: grid; gap: .75rem; min-width: 0}
+	.number-row {display:flex; align-items:center; gap:1rem; flex-wrap:wrap}
+	.entry-form summary {cursor:pointer}
+</style>

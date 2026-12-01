@@ -33,24 +33,35 @@ export function activeMembers(db: D1Database) {
 export function teams(db: D1Database, includeArchived = false) {
 	return all<Team>(
 		db,
-		`SELECT * FROM teams ${includeArchived ? '' : 'WHERE archived = 0'} ORDER BY kind = 'project', name COLLATE NOCASE`
+		`SELECT t.* FROM teams t
+		 LEFT JOIN kb_pages p ON p.team_id = t.id AND p.removed_at = ''
+		 ${includeArchived ? '' : 'WHERE t.archived = 0'}
+		 ORDER BY t.kind = 'project', COALESCE(p.sort, 999999), t.name COLLATE NOCASE`
+	).catch(() =>
+		all<Team>(db, `SELECT * FROM teams ${includeArchived ? '' : 'WHERE archived = 0'} ORDER BY kind = 'project', name COLLATE NOCASE`)
 	);
 }
 
-/** The team that runs the website, social posts and outside contacts. */
+/** Legacy fallback name for the team that runs the website, social posts and outside contacts (replaced by teams.is_business). */
 export const BUSINESS_TEAM = 'Business';
 
 export async function loadViewer(db: D1Database, member: Member): Promise<Viewer> {
-	const rows = await all<{ team_id: number; is_lead: number; name: string }>(
+	const rows = await all<{ team_id: number; is_lead: number; name: string; is_business?: number }>(
 		db,
-		'SELECT x.team_id, x.is_lead, t.name FROM team_members x JOIN teams t ON t.id = x.team_id WHERE x.member_id = ?',
+		'SELECT x.team_id, (x.is_lead AND t.archived = 0) AS is_lead, t.name, t.is_business FROM team_members x JOIN teams t ON t.id = x.team_id WHERE x.member_id = ?',
 		member.id
+	).catch(() =>
+		all<{ team_id: number; is_lead: number; name: string; is_business?: number }>(
+			db,
+			'SELECT x.team_id, (x.is_lead AND t.archived = 0) AS is_lead, t.name FROM team_members x JOIN teams t ON t.id = x.team_id WHERE x.member_id = ?',
+			member.id
+		)
 	);
 	return {
 		...member,
 		teamIds: new Set(rows.map((r) => r.team_id)),
 		leadOf: new Set(rows.filter((r) => r.is_lead).map((r) => r.team_id)),
-		business: rows.some((r) => r.name === BUSINESS_TEAM)
+		business: rows.some((r) => (r.is_business !== undefined ? !!r.is_business : r.name === BUSINESS_TEAM))
 	};
 }
 
@@ -130,7 +141,7 @@ export const MEETING_SELECT = `
 export { meetingTeams, teamNames } from '../meeting-teams.ts';
 
 /** Same idea as TASK_VISIBLE, for meetings; club events are open to everyone. `?1` is the viewer's id. */
-export const MEETING_VISIBLE = `(
+export const MEETING_VISIBLE = `(CASE WHEN m.all_leads = 1 THEN ?1 IN (SELECT member_id FROM all_lead_attendees) ELSE
 	m.kind = 'event'
 	OR m.id IN (
 		SELECT mv.meeting_id FROM meeting_teams mv JOIN teams tv ON tv.id = mv.team_id
@@ -138,19 +149,20 @@ export const MEETING_VISIBLE = `(
 	)
 	OR m.id IN (SELECT meeting_id FROM attendance WHERE member_id = ?1)
 	OR m.id IN (SELECT meeting_id FROM meeting_invites WHERE member_id = ?1)
-)`;
+END)`;
 
 /**
  * Members (`mb`) a meeting is for: everyone on any of its teams, every exec if one of them is the
  * exec team, and anyone invited. `?1` is the meeting's id.
  */
-export const MEETING_EXPECTED = `(
+export const MEETING_EXPECTED = `(CASE WHEN (SELECT lm.all_leads FROM meetings lm WHERE lm.id = ?1) = 1
+	THEN mb.id IN (SELECT member_id FROM all_lead_attendees) ELSE
 	(mb.id NOT IN (SELECT member_id FROM meeting_skips WHERE meeting_id = ?1) AND (
 		mb.id IN (SELECT xe.member_id FROM team_members xe JOIN meeting_teams me ON me.team_id = xe.team_id WHERE me.meeting_id = ?1)
 		OR (mb.role = 'exec' AND EXISTS (SELECT 1 FROM meeting_teams me JOIN teams te ON te.id = me.team_id WHERE me.meeting_id = ?1 AND te.kind = 'exec'))
 	))
 	OR mb.id IN (SELECT member_id FROM meeting_invites WHERE meeting_id = ?1)
-)`;
+END)`;
 
 /**
  * Team ids for each active member, counting every exec as on the exec team the way meetings do.

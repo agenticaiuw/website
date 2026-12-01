@@ -4,54 +4,183 @@
 	import { page } from '$app/state';
 	import Notice from '$lib/components/Notice.svelte';
 	import { ERRORS, FLASH } from '$lib/flash';
-	import { canRunBusiness, isExec } from '$lib/perm';
+	import { isExec } from '$lib/perm';
 	import { initials } from '$lib/ui';
 
-	let { data, children }: { data: { viewer: import('$lib/types').Viewer; collab: boolean; unread: number }; children: Snippet } = $props();
+	type SideTeam = { id: number; name: string; kind: 'exec' | 'project' };
+	let { data, children }: { data: { viewer: import('$lib/types').Viewer; collab: boolean; unread: number; openWork: number; myTeams: SideTeam[]; allTeams: SideTeam[]; kbLabel?: string }; children: Snippet } = $props();
 
-	type NavKey = 'home' | 'tasks' | 'meetings' | 'teams' | 'handbook' | 'files' | 'hive-iphone' | 'inbox' | 'email' | 'collaboration' | 'site';
+	type NavKey = 'home' | 'tasks' | 'meetings' | 'people' | 'handbook' | 'files' | 'hive-iphone' | 'site' | 'inbox' | 'collaboration' | 'connect' | 'settings' | 'more';
 
 	/** Simple line icons for the sidebar, drawn on a 24px grid. */
 	const ICONS: Record<NavKey, string> = {
 		home: '<circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/>',
 		tasks: '<path d="M10 6h10M10 12h10M10 18h10"/><path d="m3.5 6 1.5 1.5L7.5 5M3.5 12l1.5 1.5L7.5 11"/><circle cx="5.25" cy="18" r="1.5"/>',
 		meetings: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
-		teams: '<rect x="3.5" y="3.5" width="7" height="7" rx="1.75"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.75"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.75"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.75"/>',
+		people: '<circle cx="9.5" cy="8.5" r="3.25"/><path d="M3.5 19a6 6 0 0 1 12 0"/><circle cx="17" cy="9.5" r="2.5"/><path d="M16.5 14.5a4.5 4.5 0 0 1 4 4.5"/>',
 		handbook: '<path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5v-15Z"/><path d="M5 19.5A1.5 1.5 0 0 0 6.5 21H19v-3M9 7.5h6"/>',
-		files: '<path d="M3.5 7A2 2 0 0 1 5.5 5h4l2 2.5h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2V7Z"/>',
+		files: '<path d="M3.5 7.5A2 2 0 0 1 5.5 5.5H10l2 2h6.5a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-10Z"/>',
 		'hive-iphone': '<rect x="7" y="2.5" width="10" height="19" rx="2.2"/><path d="M10.5 18h3"/>',
+		site: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v4.75l3 1.75"/>',
 		collaboration: '<circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="m8.2 10.8 7.6-3.6M8.2 13.2l7.6 3.6"/>',
-		inbox: '<path d="M3.5 13.5 6 5.5A2 2 0 0 1 7.9 4h8.2a2 2 0 0 1 1.9 1.5l2.5 8V18a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-4.5Z"/><path d="M3.5 13.5H8l1.5 2.5h5l1.5-2.5h4.5"/>',
-		email: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m3.5 7 8.5 6 8.5-6"/>',
-		site: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 3.8 5.6 3.8 9s-1.2 6.4-3.8 9c-2.6-2.6-3.8-5.6-3.8-9S9.4 5.6 12 3Z"/>'
+		inbox: '<rect width="18" height="14" x="3" y="5" rx="2"/><path d="m3 7 9 6 9-6"/>',
+		connect: '<polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/>',
+		settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>',
+		more: '<circle cx="12" cy="12" r="9"/><circle cx="8.25" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="15.75" cy="12" r="1" fill="currentColor" stroke="none"/>'
 	};
+
+	type MoreItem = { key: NavKey; href: string; label: string; desc: string; divider?: boolean };
 
 	const viewer = $derived(data.viewer);
 	const links = $derived.by(() => {
 		const list: [NavKey, string, string][] = [
 			['home', '/', 'My work'],
-			['tasks', '/tasks', 'Tasks'],
-			['meetings', '/meetings', 'Meetings'],
-			['teams', '/teams', 'Teams'],
-			['handbook', '/handbook', 'Handbook'],
-			['files', '/files', 'Files'],
-			['hive-iphone', '/hive-iphone', 'Hive iPhone']
+			['handbook', '/handbook', data.kbLabel || 'Knowledge base']
 		];
-		if (canRunBusiness(viewer)) list.push(['site', '/site', 'Website']);
-		if (isExec(viewer)) list.push(['inbox', '/inbox', 'Inbox'], ['email', '/email', 'Email']);
-		// Only once the agent workspace is connected; until then the page has nothing to show.
-		if (isExec(viewer) && data.collab) list.push(['collaboration', '/collaboration', 'Collaboration']);
+		if (isExec(viewer)) list.push(['inbox', '/email', 'Email']);
 		return list;
 	});
+	const moreLinks = $derived.by(() => {
+		const list: MoreItem[] = [
+			{ key: 'people', href: '/people', label: 'People', desc: 'Member directory & roster' },
+			{ key: 'meetings', href: '/meetings', label: 'Meetings', desc: 'Team meetings & club events' },
+			{ key: 'tasks', href: '/tasks', label: 'Tasks', desc: 'Open, overdue & done tasks' },
+			{ key: 'hive-iphone', href: '/hive-iphone', label: 'Hive iPhone', desc: 'Register your iPhone for Hive' }
+		];
+		if (isExec(viewer) && data.collab) {
+			list.push({ key: 'collaboration', href: '/collaboration', label: 'Collaboration', desc: 'Agent sessions', divider: true });
+		}
+		return list;
+	});
+
 	const active = $derived(page.data.active as NavKey | undefined);
+	const activeTeamId = $derived.by(() => {
+		const match = page.url.pathname.match(/^\/teams\/(\d+)(?:\/|$)/);
+		return match ? Number(match[1]) : null;
+	});
+	const myTeamIds = $derived(new Set(data.myTeams.map((t) => t.id)));
+	const otherTeams = $derived(data.allTeams.filter((t) => !myTeamIds.has(t.id)));
+	const isMoreItemActive = (key: NavKey) => active === key;
+	const inMore = $derived(moreLinks.some((item) => isMoreItemActive(item.key)));
+
 	// A conversation page sends its own count, after marking itself read.
 	const unread = $derived((page.data.unread as number | undefined) ?? data.unread);
+	const openWork = $derived(data.openWork);
+
+	// X-style "More" flyout that expands to the right of the sidebar (fixed so sidebar overflow never clips it).
+	let moreOpen = $state(false);
+	let moreBtn = $state<HTMLButtonElement | null>(null);
+	let morePop = $state<HTMLDivElement | null>(null);
+	let popPos = $state({ top: 0, left: 0 });
+
+	let whoOpen = $state(false);
+	let whoBtn = $state<HTMLButtonElement | null>(null);
+	let whoPop = $state<HTMLDivElement | null>(null);
+	let whoPos = $state({ top: 0, left: 0 });
+
+	function positionMore() {
+		if (!moreBtn) return;
+		const rect = moreBtn.getBoundingClientRect();
+		const mobile = window.innerWidth <= 900;
+		const popW = morePop?.offsetWidth || 248;
+		const popH = morePop?.offsetHeight || 260;
+		if (mobile) {
+			popPos = {
+				top: Math.min(rect.bottom + 8, window.innerHeight - popH - 12),
+				left: Math.max(12, Math.min(rect.left, window.innerWidth - popW - 12))
+			};
+		} else {
+			popPos = {
+				top: Math.max(12, Math.min(rect.top - 6, window.innerHeight - popH - 12)),
+				left: Math.min(rect.right + 10, window.innerWidth - popW - 12)
+			};
+		}
+	}
+
+	function positionWho() {
+		if (!whoBtn) return;
+		const rect = whoBtn.getBoundingClientRect();
+		const mobile = window.innerWidth <= 900;
+		const popW = whoPop?.offsetWidth || 256;
+		const popH = whoPop?.offsetHeight || 220;
+		if (mobile) {
+			whoPos = {
+				top: Math.min(rect.bottom + 8, window.innerHeight - popH - 12),
+				left: Math.max(12, Math.min(rect.right - popW, window.innerWidth - popW - 12))
+			};
+		} else {
+			whoPos = {
+				top: Math.max(12, rect.top - popH - 8),
+				left: Math.max(12, Math.min(rect.left, window.innerWidth - popW - 12))
+			};
+		}
+	}
+
+	function toggleMore() {
+		whoOpen = false;
+		moreOpen = !moreOpen;
+		if (moreOpen) {
+			positionMore();
+			requestAnimationFrame(positionMore);
+		}
+	}
+
+	function toggleWho() {
+		moreOpen = false;
+		whoOpen = !whoOpen;
+		if (whoOpen) {
+			positionWho();
+			requestAnimationFrame(positionWho);
+		}
+	}
+
+	function closeMore(restoreFocus = false) {
+		if (!moreOpen) return;
+		moreOpen = false;
+		if (restoreFocus) moreBtn?.focus();
+	}
+
+	function closeWho(restoreFocus = false) {
+		if (!whoOpen) return;
+		whoOpen = false;
+		if (restoreFocus) whoBtn?.focus();
+	}
+
+	$effect(() => {
+		if (!moreOpen && !whoOpen) return;
+		const onDown = (e: PointerEvent) => {
+			const target = e.target as Node | null;
+			if (moreOpen && !(target && (moreBtn?.contains(target) || morePop?.contains(target)))) closeMore();
+			if (whoOpen && !(target && (whoBtn?.contains(target) || whoPop?.contains(target)))) closeWho();
+		};
+		const onKey = (e: KeyboardEvent) => {
+			if (e.key === 'Escape') {
+				e.preventDefault();
+				if (moreOpen) closeMore(true);
+				if (whoOpen) closeWho(true);
+			}
+		};
+		const onResize = () => {
+			if (moreOpen) positionMore();
+			if (whoOpen) positionWho();
+		};
+		window.addEventListener('pointerdown', onDown);
+		window.addEventListener('keydown', onKey);
+		window.addEventListener('resize', onResize);
+		return () => {
+			window.removeEventListener('pointerdown', onDown);
+			window.removeEventListener('keydown', onKey);
+			window.removeEventListener('resize', onResize);
+		};
+	});
 
 	// Short confirmations after a redirect (?ok=…, ?error=…). They're read once, then taken out of
 	// the address so a reload doesn't show them again.
 	const read = (url: URL) => ({ ok: FLASH[url.searchParams.get('ok') ?? ''] ?? '', err: ERRORS[url.searchParams.get('error') ?? ''] ?? '' });
 	let notices = $state({ ...read(page.url), key: 0 });
 	afterNavigate(({ type }) => {
+		moreOpen = false;
+		whoOpen = false;
 		const next = read(page.url);
 		if (type !== 'enter') notices = { ...next, key: notices.key + 1 };
 		if (next.ok || next.err) {
@@ -71,26 +200,170 @@
 		</a>
 		<nav class="nav" aria-label="Main">
 			{#each links as [key, href, label]}
-				<a {href} aria-current={active === key ? 'page' : undefined}>
+				<a {href} aria-current={active === key || (key === 'handbook' && active === 'site') ? 'page' : undefined}>
 					<svg class="nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"
 						>{@html ICONS[key]}</svg
 					>
 					<span>{label}</span>
+					{#if key === 'home' && openWork}<span class="nav-count" aria-label="{openWork} open tasks">{openWork}</span>{/if}
 					{#if key === 'inbox' && unread}<span class="nav-count" aria-label="{unread} unread">{unread}</span>{/if}
 				</a>
 			{/each}
+			<button
+				type="button"
+				class="nav-more-btn"
+				class:is-open={moreOpen}
+				bind:this={moreBtn}
+				aria-haspopup="menu"
+				aria-expanded={moreOpen}
+				aria-controls="nav-more-menu"
+				aria-current={inMore ? 'page' : undefined}
+				onclick={toggleMore}
+			>
+				<svg class="nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"
+					>{@html ICONS.more}</svg
+				>
+				<span>More</span>
+				<svg class="nav-more-chevron" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"
+					><path d="m9 6 6 6-6 6" /></svg
+				>
+			</button>
+			{#if data.myTeams.length}
+				<div class="nav-section">
+					<span class="nav-section-label">{data.myTeams.length === 1 ? 'My team' : 'My teams'}</span>
+				</div>
+				{#each data.myTeams as t (t.id)}
+					<a href="/teams/{t.id}" aria-current={activeTeamId === t.id ? 'page' : undefined}>
+						<span class="nav-team-dot" class:exec={t.kind === 'exec'} aria-hidden="true"></span>
+						<span class="nav-team-name">{t.name}</span>
+					</a>
+				{/each}
+			{/if}
+			{#if otherTeams.length}
+				<div class="nav-section">
+					<span class="nav-section-label">All teams</span>
+				</div>
+				{#each otherTeams as t (t.id)}
+					<a href="/teams/{t.id}" aria-current={activeTeamId === t.id ? 'page' : undefined}>
+						<span class="nav-team-dot" class:exec={t.kind === 'exec'} aria-hidden="true"></span>
+						<span class="nav-team-name">{t.name}</span>
+					</a>
+				{/each}
+			{/if}
+			<img class="side-badge" src="/badge-wave.svg" alt="" width="68" height="63" />
 		</nav>
-		<img class="side-badge" src="/badge-wave.svg" alt="" width="76" height="70" />
 		<div class="who">
-			<a href="/people/{viewer.id}" class="who-name" title="Your profile">
+			<button
+				type="button"
+				class="who-btn"
+				class:is-open={whoOpen}
+				bind:this={whoBtn}
+				aria-haspopup="menu"
+				aria-expanded={whoOpen}
+				aria-controls="who-menu"
+				title={viewer.name}
+				onclick={toggleWho}
+			>
 				<span class="avatar" aria-hidden="true">{initials(viewer.name)}</span>
 				<span class="who-text">{viewer.name}</span>
-			</a>
-			<form method="post" action="/logout" data-sveltekit-reload>
-				<button class="link-btn">Sign out</button>
-			</form>
+				<svg class="who-dots" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
+					<circle cx="5" cy="12" r="1.75" /><circle cx="12" cy="12" r="1.75" /><circle cx="19" cy="12" r="1.75" />
+				</svg>
+			</button>
 		</div>
 	</aside>
+	{#if moreOpen}
+		<div
+			id="nav-more-menu"
+			class="nav-more-pop"
+			role="menu"
+			aria-label="More pages"
+			bind:this={morePop}
+			style="top:{popPos.top}px;left:{popPos.left}px"
+		>
+			{#each moreLinks as item (item.key)}
+				{#if item.divider}<div class="nav-more-sep" role="separator"></div>{/if}
+				<a
+					href={item.href}
+					role="menuitem"
+					aria-current={isMoreItemActive(item.key) ? 'page' : undefined}
+					onclick={() => (moreOpen = false)}
+				>
+					<svg class="nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"
+						>{@html ICONS[item.key]}</svg
+					>
+					<span class="nav-more-text">
+						<span class="nav-more-label">{item.label}</span>
+						<span class="nav-more-desc">{item.desc}</span>
+					</span>
+				</a>
+			{/each}
+		</div>
+	{/if}
+	{#if whoOpen}
+		<div
+			id="who-menu"
+			class="nav-more-pop who-pop"
+			role="menu"
+			aria-label="Account menu"
+			bind:this={whoPop}
+			style="top:{whoPos.top}px;left:{whoPos.left}px"
+		>
+			<a
+				href="/people/{viewer.id}"
+				role="menuitem"
+				aria-current={page.url.pathname === `/people/${viewer.id}` ? 'page' : undefined}
+				onclick={() => (whoOpen = false)}
+			>
+				<svg class="nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+					<circle cx="12" cy="8.5" r="3.5" /><path d="M5 19.5a7 7 0 0 1 14 0" />
+				</svg>
+				<span class="nav-more-text">
+					<span class="nav-more-label">View profile</span>
+					<span class="nav-more-desc">Your tasks & attendance</span>
+				</span>
+			</a>
+			<a
+				href="/connect"
+				role="menuitem"
+				aria-current={active === 'connect' ? 'page' : undefined}
+				onclick={() => (whoOpen = false)}
+			>
+				<svg class="nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"
+					>{@html ICONS.connect}</svg
+				>
+				<span class="nav-more-text">
+					<span class="nav-more-label">MCP & CLI</span>
+					<span class="nav-more-desc">Connect agents & terminal</span>
+				</span>
+			</a>
+			<a
+				href="/settings"
+				role="menuitem"
+				aria-current={active === 'settings' ? 'page' : undefined}
+				onclick={() => (whoOpen = false)}
+			>
+				<svg class="nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"
+					>{@html ICONS.settings}</svg
+				>
+				<span class="nav-more-text">
+					<span class="nav-more-label">Settings</span>
+					<span class="nav-more-desc">Profile, hours & passkeys</span>
+				</span>
+			</a>
+			<div class="nav-more-sep" role="separator"></div>
+			<form method="post" action="/logout" data-sveltekit-reload>
+				<button class="who-menu-btn who-signout" role="menuitem">
+					<svg class="nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+						<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><polyline points="16 17 21 12 16 7" /><line x1="21" y1="12" x2="9" y2="12" />
+					</svg>
+					<span class="nav-more-text">
+						<span class="nav-more-label">Sign out</span>
+					</span>
+				</button>
+			</form>
+		</div>
+	{/if}
 	<main class="main">
 		{#if notices.ok || notices.err}
 			{#key notices.key}
@@ -101,7 +374,7 @@
 			{/key}
 		{/if}
 		<div class="content">
-			{#key page.url.pathname}
+			{#key active === 'inbox' ? '/email' : page.url.pathname}
 				{@render children()}
 			{/key}
 		</div>

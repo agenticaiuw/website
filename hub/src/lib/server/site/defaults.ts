@@ -301,14 +301,15 @@ export default {
 	},
 	"join": {
 		"heading": "Join any time of year.",
-		"lede": "Start with our Discord, then book office hours with the head of the team you want to join. There’s no application, no cutoff and no recruiting season, and every major and every level is welcome.",
+		"lede": "Start with our Discord, then book office hours with the head of the team you want to join. There’s no application, no cutoff and no recruiting season.",
 		"officeHoursHeading": "Book office hours with a team head",
 		"officeHoursCta": "Book office hours",
 		"discordLabel": "Our official channel of communication",
 		"discordTitle": "Join our Discord",
 		"discordBody": "Meetings, events and club news are shared on Discord, and it’s where members talk and ask questions every day.",
 		"discordCta": "Join Discord",
-		"discordHref": "{{social:Discord}}"
+		"discordHref": "{{social:Discord}}",
+		"eligibility": "Every major and experience level is welcome. You can join without prior AI experience."
 	},
 	"partners": {
 		"heading": "Partner with us",
@@ -332,127 +333,6 @@ export default {
 			}
 		],
 		"contactTitle": "Email us and we’ll get back to you"
-	},
-	"faq": {
-		"heading": "Questions, answered.",
-		"lede": "The short version of what the club is, what we build and how to get involved.",
-		"items": [
-			{
-				"q": "What is Agentic AI UW?",
-				"a": "{{club}} is the flagship AI club at the {{university}}, founded in {{founded}}. We build agentic AI products that make a difference in everyday life. We are a community of builders, learners, entrepreneurs and techno optimists, open to every major.",
-				"links": []
-			},
-			{
-				"q": "How big is Agentic AI UW?",
-				"a": "{{club}} has {{stats_sentence}}.",
-				"links": []
-			},
-			{
-				"q": "Why does the club exist?",
-				"a": "{{vision}}",
-				"links": []
-			},
-			{
-				"q": "What is agentic AI?",
-				"a": "An AI agent doesn’t just answer; it does the work. Ask a chatbot to clean up your files and it will explain how. An agent opens the folder, does it, then checks that it worked. The model underneath can be the same. The difference is the tools and systems it is connected to.",
-				"links": []
-			},
-			{
-				"q": "What is the club building?",
-				"a": "Hive: AI agents that can use your laptop, phone and browser and do the digital work you do. Every team builds a part of it, all in one open GitHub repository.",
-				"links": [
-					{
-						"label": "See the project",
-						"href": "/hive/"
-					},
-					{
-						"label": "Code on GitHub",
-						"href": "https://github.com/agenticaiuw/hive"
-					}
-				]
-			},
-			{
-				"q": "What are the project teams?",
-				"a": "The teams building Hive are {{teams_sentence}}. Members can contribute across teams as they learn.",
-				"links": [
-					{
-						"label": "Book office hours with a team",
-						"href": "/join/#office-hours"
-					}
-				]
-			},
-			{
-				"q": "Who runs Agentic AI UW?",
-				"a": "A seven-person founding board: {{board_sentence}}. Each board member heads a project team and holds office hours.",
-				"links": [
-					{
-						"label": "Meet the founding board",
-						"href": "/#team"
-					}
-				]
-			},
-			{
-				"q": "Do I need to be a computer science major or have AI experience?",
-				"a": "No. Every major and every level is welcome, and no prior AI experience is needed. Business and design teams build alongside engineers.",
-				"links": []
-			},
-			{
-				"q": "How do I join Agentic AI UW?",
-				"a": "Join our Discord, the club’s official channel of communication, then book office hours with the head of the team you want to join. You can join any time of year; there is no application, no cutoff and no recruiting season.",
-				"links": [
-					{
-						"label": "Discord",
-						"href": "{{social:Discord}}"
-					},
-					{
-						"label": "Book office hours",
-						"href": "/join/#office-hours"
-					}
-				]
-			},
-			{
-				"q": "How can a company, professor or researcher work with the club?",
-				"a": "Email {{email}}. We welcome sponsors, companies with a problem worth solving, faculty with an idea and anyone curious about what we build.",
-				"links": [
-					{
-						"label": "Partner with us",
-						"href": "/partners/"
-					}
-				]
-			},
-			{
-				"q": "Has Agentic AI UW been in the news?",
-				"a": "Yes. The Daily Cardinal, UW–Madison’s student newspaper, covered the club on September 3, 2026.",
-				"links": [
-					{
-						"label": "Read the article",
-						"href": "https://www.dailycardinal.com/article/2026/09/agentic-ai-uw-brings-next-step-in-artificial-intelligence-to-uw-madison"
-					}
-				]
-			},
-			{
-				"q": "Where can I follow Agentic AI UW?",
-				"a": "On Instagram (@agenticaiuw), LinkedIn (Agentic AI UW) and X (@AgenticAIUW). Day-to-day discussion happens in the club Discord.",
-				"links": [
-					{
-						"label": "Discord",
-						"href": "{{social:Discord}}"
-					},
-					{
-						"label": "Instagram",
-						"href": "{{social:Instagram}}"
-					},
-					{
-						"label": "LinkedIn",
-						"href": "{{social:LinkedIn}}"
-					},
-					{
-						"label": "X",
-						"href": "{{social:X}}"
-					}
-				]
-			}
-		]
 	},
 	"links": {
 		"social": [
@@ -508,9 +388,6 @@ export default {
 		},
 		"join": {
 			"title": "How to join · {{club}}"
-		},
-		"faq": {
-			"title": "FAQ · {{club}}"
 		}
 	}
 };

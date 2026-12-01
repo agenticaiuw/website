@@ -1,10 +1,11 @@
 // The reminder policy, kept free of I/O so it reads in one place and runs under `npm test`.
 
 import { addDays, clubTime, daysBetween, isTime } from '../dates.ts';
+import { parseReminders, type TaskReminderKey } from '../task-reminders.ts';
 
 export const SOON_DAYS = 1; // one heads-up the day before a task with no time is due
 export const ESCALATE_AFTER = 3; // days overdue before whoever assigned it hears about it
-export const DAILY_OVERDUE_FOR = 3; // overdue reminders go out daily this long, then every 3 days
+export const DAILY_OVERDUE_FOR = 3; // when ongoing overdue reminders are on: daily this long, then every 3 days
 export const SEND_HOUR = 9; // club time
 const SEND_TIME = '09:00';
 export const URGENT_FROM_HOUR = 19; // club time; urgent tasks start getting reminders this evening of the due date
@@ -25,18 +26,30 @@ export type TimedKind = 'day' | 'soon';
 /**
  * What, if anything, to remind the assignee about today. Works from the last reminder date
  * instead of exact day matches, so a missed or repeated daily run never skips or doubles up.
+ * Default schedule: day before, day of, and day after (stops after that unless `overdue` is enabled).
  */
-export function reminderFor(due: string, lastReminderOn: string | null, today: string): ReminderKind | null {
+export function reminderFor(
+	due: string,
+	lastReminderOn: string | null,
+	today: string,
+	reminders?: string | readonly TaskReminderKey[] | null
+): ReminderKind | null {
 	if (lastReminderOn === today) return null;
+	const enabled = parseReminders(reminders);
 	const daysLeft = daysBetween(today, due);
 	if (daysLeft > SOON_DAYS) return null;
 	if (daysLeft > 0) {
+		if (!enabled.has('before')) return null;
 		const alreadyWarned = lastReminderOn !== null && lastReminderOn >= addDays(due, -SOON_DAYS);
 		return alreadyWarned ? null : 'soon';
 	}
-	if (daysLeft === 0) return 'today';
-	if (lastReminderOn === null || -daysLeft <= DAILY_OVERDUE_FOR) return 'overdue';
-	return daysBetween(lastReminderOn, today) >= 3 ? 'overdue' : null;
+	if (daysLeft === 0) return enabled.has('due') ? 'today' : null;
+	if (enabled.has('overdue')) {
+		if (lastReminderOn === null || -daysLeft <= DAILY_OVERDUE_FOR) return 'overdue';
+		return daysBetween(lastReminderOn, today) >= 3 ? 'overdue' : null;
+	}
+	if (enabled.has('after') && daysLeft === -1) return 'overdue';
+	return null;
 }
 
 /**

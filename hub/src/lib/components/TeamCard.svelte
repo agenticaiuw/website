@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { backdropClose, opensDialog } from '$lib/actions.js';
 	import type { Team, TeamMemberRow } from '$lib/types';
-	import Choice from './Choice.svelte';
 	import Empty from './Empty.svelte';
 	import Field from './Field.svelte';
 	import MemberOptions from './MemberOptions.svelte';
@@ -11,7 +10,7 @@
 	import Menu from './Menu.svelte';
 	import NewPersonForm from './NewPersonForm.svelte';
 
-	type TeamInfo = Pick<Team, 'id' | 'name' | 'kind' | 'archived'>;
+	type TeamInfo = Pick<Team, 'id' | 'name' | 'kind' | 'archived'> & { slug?: string | null };
 	/** A team on the Teams page: who runs it, its people (in a dialog), and for execs its settings and adding people. */
 	let {
 		team: t,
@@ -60,17 +59,10 @@
 			{/if}
 			{#if editable}
 				<Menu label="{t.name} settings" form>
+					{#if t.slug}
+						<p class="hint">Rename or change visibility in the <a href="/handbook/{t.slug}?edit#page-settings">Knowledge base</a>.</p>
+					{/if}
 					<form method="post" action="/teams/{t.id}" class="stack">
-						<Field label="Name"><input name="name" value={t.name} required maxlength={100} /></Field>
-						<Choice
-							name="kind"
-							label="Who sees its meetings and tasks"
-							selected={t.kind}
-							options={[
-								['project', 'Its members'],
-								['exec', 'Execs only']
-							]}
-						/>
 						<label class="check"><input type="checkbox" name="archived" value="1" checked={!!t.archived} /> Archived</label>
 						<div><button class="btn primary small">Save</button></div>
 					</form>

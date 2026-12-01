@@ -3,7 +3,7 @@ export type { Field, Section } from './server/site/schema';
 export type { HubTeam } from './server/site/store';
 
 export const SITE = 'https://agenticaiuw.com';
-export const PAGE_HREF: Record<string, string> = { 'Every page': '/', Home: '/', Teams: '/teams/', Events: '/events/', Join: '/join/', Partners: '/partners/', FAQ: '/faq/' };
+export const PAGE_HREF: Record<string, string> = { 'Every page': '/', Home: '/', Teams: '/teams/', Events: '/events/', Join: '/join/', Partners: '/partners/' };
 
 /** Who saved a version and when; `null` is the original site text. */
 export type Edit = { id: number; name: string | null; edited_at: string } | null;

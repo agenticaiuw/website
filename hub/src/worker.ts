@@ -4,7 +4,7 @@
 // @ts-ignore Written by the build.
 import app from '../.svelte-kit/cloudflare/_worker.js';
 import { scheduled } from './lib/server/reminders';
-import { rebuildWebsiteQuietly } from './lib/server/website';
+import { rebuildWebsiteQuietly, syncCommunityStatsQuietly } from './lib/server/website';
 import { syncGroupQuietly } from './lib/server/google-group';
 import { receiveEmail } from './lib/server/inbox';
 import type { Env } from './lib/types';
@@ -13,8 +13,9 @@ export default {
 	fetch: app.fetch,
 	async scheduled(controller: ScheduledController, env: Env) {
 		await scheduled(env, new Date(controller.scheduledTime));
-		await rebuildWebsiteQuietly(env);
 		await syncGroupQuietly(env);
+		await syncCommunityStatsQuietly(env);
+		await rebuildWebsiteQuietly(env);
 	},
 	async email(message: ForwardableEmailMessage, env: Env) {
 		try {

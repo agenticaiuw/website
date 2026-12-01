@@ -9,5 +9,5 @@ export const POST: RequestHandler = async ({ params, request, locals: { env, vie
 	if (!isExec(v)) redirect(303, '/?error=forbidden');
 	const teamId = id(params.id);
 	await run(env.DB, 'DELETE FROM team_members WHERE team_id = ? AND member_id = ?', teamId ?? 0, id(params.member) ?? 0);
-	redirect(303, teamBack(request, teamId));
+	redirect(303, teamBack(request, teamId, 'members'));
 };

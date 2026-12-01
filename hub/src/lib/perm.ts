@@ -36,6 +36,7 @@ export function canEditMeeting(v: Viewer, m: MeetingRow) {
 
 /** `listed`: invited to it, or marked in its attendance. */
 export function canSeeMeeting(v: Viewer, m: MeetingRow, listed: boolean) {
+	if (m.all_leads) return canEditMeeting(v, m) || v.leadOf.size > 0;
 	return m.kind === 'event' || canEditMeeting(v, m) || listed || meetingTeams(m).some((t) => t.kind === 'project' && v.teamIds.has(t.id));
 }
 

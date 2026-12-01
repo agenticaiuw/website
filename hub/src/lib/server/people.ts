@@ -67,8 +67,7 @@ export async function addToTeam(db: D1Database, teamId: number, memberId: number
 	return !was.length;
 }
 
-/** Back to the team's own page when that's where the change was made, else the Teams page. */
-export function teamBack(request: Request, teamId: number | null) {
-	const ref = request.headers.get('referer') ?? '';
-	return ref.includes(`/teams/${teamId}`) && !ref.includes(`/teams/${teamId}/`) ? `/teams/${teamId}?ok=saved` : `/teams?ok=saved#team-${teamId}`;
+/** Back to the team's own page after a change. */
+export function teamBack(_request: Request, teamId: number | null, tab?: string) {
+	return teamId ? `/teams/${teamId}?${tab ? `tab=${tab}&` : ''}ok=saved` : '/?ok=saved';
 }

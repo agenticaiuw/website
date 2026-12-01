@@ -25,6 +25,8 @@ export const load: PageServerLoad = async ({ params, locals: { env, viewer: v } 
 		title: `Edit: ${task.title}`,
 		active: 'tasks' as const,
 		today: todayIn(env.TIMEZONE),
+		nowMs: Date.now(),
+		timeZone: env.TIMEZONE,
 		task,
 		people: roster(people),
 		teamsOf,

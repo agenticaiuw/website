@@ -1,20 +1,22 @@
 import { redirect, type Handle, type HandleServerError } from '@sveltejs/kit';
-import { sessionMember } from '$lib/server/auth';
+import { bearerMember, sessionMember } from '$lib/server/auth';
 import { loadViewer } from '$lib/server/db';
 import { rebuildWebsiteQuietly } from '$lib/server/website';
 
-/** Pages and endpoints anyone can reach: sign-in, the iPhone app's API, public meeting forms, the team sign-up form, the website's text and newsletter signup, Badger's (signed with its token), and iOS profiled's signed UDID enrollment callback. */
-const PUBLIC = [/^\/(login|verify|logout|done|privacy|join)$/, /^\/api\/app\//, /^\/f\/[^/]+$/, /^\/api\/site$/, /^\/api\/newsletter$/, /^\/api\/bot\//, /^\/api\/hive-iphone\/enroll$/];
+/** Pages and endpoints anyone can reach: sign-in, the iPhone app's API, MCP (bearer-auth), CLI download, public meeting forms, the team sign-up form, the website's text and newsletter signup, Badger's (signed with its token), and iOS profiled's signed UDID enrollment callback. */
+const PUBLIC = [/^\/(login|verify|logout|done|privacy|join)$/, /^\/api\/app\//, /^\/mcp$/, /^\/cli\.mjs$/, /^\/f\/[^/]+$/, /^\/api\/site$/, /^\/api\/newsletter$/, /^\/api\/bot\//, /^\/api\/hive-iphone\/enroll$/];
 
-/** Posted to from outside this origin (the public website, or iOS profiled during .mobileconfig enrollment); each verifies its own origin or signed token. */
-const CROSS_SITE_POST = /^\/api\/(newsletter|hive-iphone\/enroll)$/;
+/** Endpoints called from outside the Hub's browser session (check their own origin, Bearer token, or signed enrollment token). */
+const CROSS_ORIGIN_OK = /^(\/api\/newsletter|\/api\/hive-iphone\/enroll|\/mcp)$/;
 
 export const handle: Handle = async ({ event, resolve }) => {
 	event.locals.env = event.platform!.env;
 	const { request, url } = event;
+	const hasBearer = /^Bearer\s+\S+$/i.test(request.headers.get('Authorization') ?? '');
 
-	// Every form posts to this site. Refuse cross-site posts on top of SameSite cookies.
-	if (request.method !== 'GET' && request.method !== 'HEAD' && !CROSS_SITE_POST.test(url.pathname)) {
+	// Every browser form posts to this site. Refuse cross-site posts on top of SameSite cookies.
+	// Bearer-authenticated API/MCP requests do not rely on ambient cookies.
+	if (request.method !== 'GET' && request.method !== 'HEAD' && !CROSS_ORIGIN_OK.test(url.pathname) && !hasBearer) {
 		const origin = request.headers.get('Origin');
 		const site = request.headers.get('Sec-Fetch-Site');
 		if ((origin && origin !== url.origin) || (site && site !== 'same-origin' && site !== 'none')) {
@@ -22,10 +24,11 @@ export const handle: Handle = async ({ event, resolve }) => {
 		}
 	}
 
-	// Everything else needs a signed-in, active roster member.
+	// Everything else needs a signed-in, active roster member (cookie session or Bearer token).
 	if (!PUBLIC.some((p) => p.test(url.pathname))) {
-		const member = await sessionMember(event);
+		const member = hasBearer ? await bearerMember(event) : await sessionMember(event);
 		if (!member) {
+			if (hasBearer) return new Response('Unauthorized.', { status: 401 });
 			if (request.method !== 'GET') redirect(302, '/login');
 			redirect(302, `/login?next=${encodeURIComponent(url.pathname + url.search)}`);
 		}
@@ -34,7 +37,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 
 	const response = await resolve(event);
 	// A save may have changed the website's text (a section, a team's people): rebuild it if so.
-	if (request.method === 'POST' && response.status < 400 && !CROSS_SITE_POST.test(url.pathname)) event.platform?.ctx.waitUntil(rebuildWebsiteQuietly(event.locals.env));
+	if (request.method === 'POST' && response.status < 400 && !CROSS_ORIGIN_OK.test(url.pathname)) event.platform?.ctx.waitUntil(rebuildWebsiteQuietly(event.locals.env));
 	try {
 		response.headers.set('X-Frame-Options', 'DENY');
 		response.headers.set('Referrer-Policy', 'same-origin');

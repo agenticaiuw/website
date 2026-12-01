@@ -6,5 +6,5 @@ import type { RequestHandler } from './$types';
 export const POST: RequestHandler = async ({ locals: { env, viewer } }) => {
 	execOnly(viewer);
 	await sendExecDigest(env);
-	redirect(303, '/email?ok=digest');
+	redirect(303, '/email?show=sent&ok=digest');
 };

@@ -4,7 +4,7 @@
 // address every other hub email comes from (Cloudflare Email Sending), with the headers that keep the conversation threaded.
 import PostalMime, { type Address, type Attachment } from 'postal-mime';
 import { all, first, run } from './db.ts';
-import { sendMail } from './mail.ts';
+import { MAX_RECIPIENTS, sendMail, type SendResult } from './mail.ts';
 import type { Env } from '../types.ts';
 
 const MiB = 1024 * 1024;
@@ -34,6 +34,7 @@ export type InboxMessage = {
 	thread_id: number;
 	direction: 'in' | 'out';
 	message_id: string;
+	in_reply_to: string;
 	refs: string;
 	from_name: string;
 	from_email: string;
@@ -119,7 +120,7 @@ async function findThread(db: D1Database, email: Parsed, from: string): Promise<
 	const rows = await all<{ thread_id: number; subject: string }>(
 		db,
 		`SELECT m.thread_id, t.subject FROM inbox_messages m JOIN inbox_threads t ON t.id = m.thread_id
-		 WHERE t.last_at > ? AND (lower(m.from_email) = ? OR (',' || lower(m.to_emails) || ',' || lower(m.cc_emails) || ',') LIKE '%,' || ? || ',%')
+		 WHERE t.last_at > ? AND (lower(m.from_email) = ? OR replace(',' || lower(m.to_emails) || ',' || lower(m.cc_emails) || ',', ' ', '') LIKE '%,' || ? || ',%')
 		 ORDER BY m.id DESC LIMIT 50`,
 		since,
 		from,
@@ -146,15 +147,21 @@ export async function receiveEmail(env: Pick<Env, 'DB' | 'MAIL'>, raw: ArrayBuff
 	const rawKey = `raw/${crypto.randomUUID()}.eml`;
 	await env.MAIL.put(rawKey, raw, { httpMetadata: { contentType: 'message/rfc822' } });
 
-	let threadId = await findThread(env.DB, email, fromEmail);
+	// A mailbox import or a delayed delivery can bring in the original after its reply.
+	const child = messageId ? await first<{thread_id:number; created_at:string}>(env.DB,
+		'SELECT thread_id,created_at FROM inbox_messages WHERE in_reply_to=? ORDER BY created_at,id LIMIT 1', messageId) : null;
+	let threadId = child?.thread_id ?? await findThread(env.DB, email, fromEmail);
+	const received = Date.now();
+	const sent = Date.parse(email.date ?? '');
+	const timestamp = new Date(child ? Math.min(Number.isFinite(sent) ? sent : received, Date.parse(child.created_at) - 1) : received).toISOString();
 	if (threadId === null) {
 		const row = await first<{ id: number }>(env.DB, 'INSERT INTO inbox_threads (subject) VALUES (?) RETURNING id', subject);
 		threadId = row!.id;
 	}
 	const msg = await first<{ id: number }>(
 		env.DB,
-		`INSERT INTO inbox_messages (thread_id, direction, message_id, in_reply_to, refs, from_name, from_email, reply_to, to_emails, cc_emails, subject, text, html, raw_key)
-		 VALUES (?, 'in', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+		`INSERT INTO inbox_messages (thread_id, direction, message_id, in_reply_to, refs, from_name, from_email, reply_to, to_emails, cc_emails, subject, text, html, raw_key, created_at)
+		 VALUES (?, 'in', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
 		threadId,
 		messageId,
 		messageIds(email.inReplyTo)[0] ?? '',
@@ -167,7 +174,7 @@ export async function receiveEmail(env: Pick<Env, 'DB' | 'MAIL'>, raw: ArrayBuff
 		subject,
 		clip(email.text?.trim() ? email.text : htmlToText(email.html ?? '')),
 		clip(email.html),
-		rawKey
+		rawKey, timestamp
 	);
 
 	const files = email.attachments.filter((a) => bytesOf(a.content).byteLength > 0);
@@ -187,7 +194,7 @@ export async function receiveEmail(env: Pick<Env, 'DB' | 'MAIL'>, raw: ArrayBuff
 				)
 			)
 		);
-	await run(env.DB, "UPDATE inbox_threads SET status = 'open', unread = 1, last_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?", threadId);
+	if (!child) await run(env.DB, "UPDATE inbox_threads SET status = 'open', unread = 1, last_at = max(last_at, ?) WHERE id = ?", timestamp, threadId);
 	return threadId;
 }
 
@@ -197,17 +204,39 @@ export async function threadList(db: D1Database, status: 'open' | 'done') {
 	const rows = await all<InboxThread>(
 		db,
 		`SELECT t.id, t.subject, t.status, t.unread, t.last_at,
-			(SELECT CASE WHEN m.direction = 'out' THEN COALESCE(mb.name, 'Someone') || ' replied' ELSE COALESCE(NULLIF(m.from_name, ''), m.from_email) END
-				FROM inbox_messages m LEFT JOIN members mb ON mb.id = m.sent_by WHERE m.thread_id = t.id ORDER BY m.id DESC LIMIT 1) AS who,
-			(SELECT substr(m.text, 1, 1500) FROM inbox_messages m WHERE m.thread_id = t.id ORDER BY m.id DESC LIMIT 1) AS preview,
+			COALESCE(
+				(SELECT CASE
+					WHEN m.direction = 'out' THEN COALESCE(mb.name, 'Someone') ||
+						CASE
+							WHEN lower(ltrim(m.subject)) LIKE 'fwd:%' OR lower(ltrim(m.subject)) LIKE 'fw:%' THEN ' forwarded'
+							WHEN m.in_reply_to != '' OR EXISTS (SELECT 1 FROM inbox_messages prev WHERE prev.thread_id = t.id AND (prev.created_at < m.created_at OR (prev.created_at = m.created_at AND prev.id < m.id))) THEN ' replied'
+							ELSE ' sent'
+						END
+					ELSE COALESCE(NULLIF(m.from_name, ''), m.from_email)
+				END
+				 FROM inbox_messages m LEFT JOIN members mb ON mb.id = m.sent_by WHERE m.thread_id = t.id ORDER BY m.created_at DESC, m.id DESC LIMIT 1),
+				(SELECT COALESCE(mb.name, 'Someone') || ' scheduled'
+				 FROM inbox_scheduled s LEFT JOIN members mb ON mb.id = s.created_by WHERE s.thread_id = t.id ORDER BY s.send_at, s.id LIMIT 1),
+				'Draft'
+			) AS who,
+			COALESCE(
+				(SELECT substr(m.text, 1, 1500) FROM inbox_messages m WHERE m.thread_id = t.id ORDER BY m.created_at DESC, m.id DESC LIMIT 1),
+				(SELECT substr(s.text, 1, 1500) FROM inbox_scheduled s WHERE s.thread_id = t.id ORDER BY s.send_at, s.id LIMIT 1),
+				''
+			) AS preview,
 			(SELECT COUNT(*) FROM inbox_messages m WHERE m.thread_id = t.id) AS count,
 			(SELECT COUNT(*) FROM inbox_attachments a JOIN inbox_messages m ON m.id = a.message_id WHERE m.thread_id = t.id AND a.inline = 0) AS files
-		 FROM inbox_threads t WHERE t.status = ? ORDER BY t.last_at DESC, t.id DESC LIMIT 1000`,
+		 FROM inbox_threads t WHERE t.status = ? AND t.merged_into IS NULL ORDER BY t.last_at DESC, t.id DESC LIMIT 1000`,
 		status
 	);
 	// The preview shows what they wrote, not the earlier emails quoted under it.
 	return rows.map((t) => ({ ...t, preview: splitQuote(t.preview ?? '').text.replace(/\s+/g, ' ').trim().slice(0, 300) }));
 }
+
+/** The Sent folder: every email the hub has sent from the club's address, newest first. Sign-in codes stay out. */
+export type SentEmail = { id: number; to_email: string; subject: string; kind: string; status: string; error: string; created_at: string };
+export const sentList = (db: D1Database) =>
+	all<SentEmail>(db, "SELECT id, to_email, subject, kind, status, error, created_at FROM email_log WHERE kind != 'login' ORDER BY id DESC LIMIT 150");
 
 /** True for a forward, whose quoted email is the point of it and stays unfolded. */
 export const isForward = (subject: string) => /^\s*(fwd?|fw)\s*:/i.test(subject);
@@ -241,13 +270,13 @@ export const unreadCount = async (db: D1Database) =>
 	(await first<{ n: number }>(db, "SELECT COUNT(*) AS n FROM inbox_threads WHERE unread = 1 AND status = 'open'"))?.n ?? 0;
 
 export const threadById = (db: D1Database, id: number) =>
-	first<{ id: number; subject: string; status: 'open' | 'done'; unread: number; last_at: string }>(db, 'SELECT * FROM inbox_threads WHERE id = ?', id);
+	first<{ id: number; subject: string; status: 'open' | 'done'; unread: number; last_at: string }>(db, 'SELECT * FROM inbox_threads WHERE id = (SELECT coalesce(merged_into,id) FROM inbox_threads WHERE id=?)', id);
 
 export async function threadMessages(db: D1Database, threadId: number) {
 	const [messages, files] = await Promise.all([
 		all<InboxMessage>(
 			db,
-			'SELECT m.*, mb.name AS sender FROM inbox_messages m LEFT JOIN members mb ON mb.id = m.sent_by WHERE m.thread_id = ? ORDER BY m.id',
+			'SELECT m.*, mb.name AS sender FROM inbox_messages m LEFT JOIN members mb ON mb.id = m.sent_by WHERE m.thread_id = ? ORDER BY m.created_at, m.id',
 			threadId
 		),
 		all<InboxAttachment>(
@@ -274,7 +303,7 @@ export function frameHtml(html: string, files: Pick<InboxAttachment, 'id' | 'con
 	const byCid = new Map(files.filter((f) => f.content_id).map((f) => [f.content_id.toLowerCase(), f.id]));
 	const body = html.replace(/cid:([^"'\s)>]+)/gi, (whole, cid: string) => {
 		const id = byCid.get(decodeURIComponent(cid).toLowerCase());
-		return id ? `/inbox/file/${id}` : whole;
+		return id ? `/email/file/${id}` : whole;
 	});
 	const csp = "default-src 'none'; img-src 'self' https: http: data:; style-src 'unsafe-inline' https:; font-src https: data:";
 	// Standards mode, as Gmail and Outlook show email; dark from the first paint (the page turns the email's own colors dark once it loads).
@@ -312,10 +341,10 @@ const toBase64 = (bytes: ArrayBuffer) => {
 	return btoa(s);
 };
 
-/** What sendMessage sends: a reply to one email in the thread, or that email forwarded. */
+/** What sendMessage sends: a reply to one email in the thread, that email forwarded, or a new email starting a thread. */
 export type SendInput = {
-	mode: 'reply' | 'forward';
-	/** The email answered or forwarded; the newest one if it's gone. */
+	mode: 'reply' | 'forward' | 'new';
+	/** The email answered or forwarded; null for a new email, or the newest one if it's gone. */
 	of: number | null;
 	to: string[];
 	cc: string[];
@@ -324,6 +353,20 @@ export type SendInput = {
 	files: { name: string; type: string; bytes: ArrayBuffer }[];
 };
 
+/** True if the To/Cc/Bcc lists have at least one destination and fit within Cloudflare's per-email visible limit. */
+export function recipientsOk(to: string[], cc: string[], bcc: string[]) {
+	if (!to.length && !bcc.length) return false;
+	const visible = to.length + cc.length;
+	return bcc.length ? visible < MAX_RECIPIENTS : visible <= MAX_RECIPIENTS;
+}
+
+/** Every file picked in a form, any kind, together under the limit; null if they're too big. */
+export async function pickedFiles(value: unknown) {
+	const values = (Array.isArray(value) ? value : value === undefined ? [] : [value]).filter((f): f is File => f instanceof File && f.size > 0);
+	if (values.reduce((n, f) => n + f.size, 0) > REPLY_FILES_LIMIT) return null;
+	return Promise.all(values.map(async (f) => ({ name: f.name || 'file', type: f.type || 'application/octet-stream', bytes: await f.arrayBuffer() })));
+}
+
 const list = (s: string) => s.split(', ').filter(Boolean);
 
 /** Who wrote an email, the way a quote names them. */
@@ -331,20 +374,24 @@ const author = (env: Env, m: InboxMessage) =>
 	m.direction === 'in' ? (m.from_name ? `${m.from_name} <${m.from_email}>` : m.from_email) : `${env.MAIL_FROM_NAME} <${env.MAIL_FROM}>`;
 
 /**
- * Sends a reply or a forward in this thread from the club address and keeps it in the thread, sent or
- * not. A reply quotes the email it answers and carries the headers that keep it threaded; a forward
- * carries that email's text and files.
+ * Sends a new email, reply or forward in this thread from the club address and keeps it in the thread,
+ * sent or not. A reply quotes the email it answers and carries the headers that keep it threaded; a
+ * forward carries that email's text and files.
  */
 export async function sendMessage(env: Env, senderId: number | null, threadId: number, input: SendInput, zone: string) {
 	const thread = await threadById(env.DB, threadId);
 	if (!thread) return { ok: false, error: 'Thread not found.' };
-	const messages = await threadMessages(env.DB, threadId);
-	const of = messages.find((m) => m.id === input.of) ?? messages[messages.length - 1];
+	if (!recipientsOk(input.to, input.cc, input.bcc)) return { ok: false, error: 'Check the To, Cc and Bcc addresses.' };
+	const isNew = input.mode === 'new';
 	const forward = input.mode === 'forward';
+	const messages = isNew ? [] : await threadMessages(env.DB, threadId);
+	const of = isNew ? undefined : (messages.find((m) => m.id === input.of) ?? messages[messages.length - 1]);
 	const refs = of && !forward ? [...of.refs.split(' ').filter(Boolean), of.message_id].filter(Boolean).slice(-20) : [];
-	const subject = forward
-		? /^\s*(fwd?|fw)\s*:/i.test(thread.subject) ? thread.subject : `Fwd: ${thread.subject}`
-		: /^\s*re\s*:/i.test(thread.subject) ? thread.subject : `Re: ${thread.subject}`;
+	const subject = isNew
+		? thread.subject
+		: forward
+			? /^\s*(fwd?|fw)\s*:/i.test(thread.subject) ? thread.subject : `Fwd: ${thread.subject}`
+			: /^\s*re\s*:/i.test(thread.subject) ? thread.subject : `Re: ${thread.subject}`;
 
 	// The email answered, quoted under the reply the way mail programs do; a forward carries it whole.
 	let quoteText = '';
@@ -375,23 +422,24 @@ export async function sendMessage(env: Env, senderId: number | null, threadId: n
 		.join('');
 
 	const [to, ...alsoTo] = input.to;
-	const result = await sendMail(env, {
-		to: { name: '', email: to },
-		cc: [...alsoTo, ...input.cc].map((email) => ({ name: '', email })),
-		bcc: input.bcc.map((email) => ({ name: '', email })),
+	const cc = [...alsoTo, ...input.cc].map((email) => ({ name: '', email }));
+	const bcc = input.bcc.map((email) => ({ name: '', email }));
+	const mailBase = {
+		cc,
 		subject,
 		text: input.text + quoteText,
 		html: `<div style="font-family:system-ui,sans-serif">${bodyHtml}${quoteHtml}</div>`,
 		kind: 'inbox',
 		headers: {
-			...(!forward && of?.message_id ? { 'In-Reply-To': `<${of.message_id}>` } : {}),
+			...(!isNew && !forward && of?.message_id ? { 'In-Reply-To': `<${of.message_id}>` } : {}),
 			...(refs.length ? { References: refs.map((r) => `<${r}>`).join(' ') } : {})
 		},
 		attachments: [
 			...carried.map((f) => ({ filename: cleanName(f.name), content: toBase64(f.bytes), mimeType: f.media_type })),
 			...input.files.map((f) => ({ filename: cleanName(f.name), content: toBase64(f.bytes), mimeType: f.type }))
 		]
-	});
+	};
+	const result = await sendMail(env, to ? { ...mailBase, to: { name: '', email: to }, bcc } : { ...mailBase, bcc });
 
 	const row = await first<{ id: number }>(
 		env.DB,
@@ -400,7 +448,7 @@ export async function sendMessage(env: Env, senderId: number | null, threadId: n
 		threadId,
 		// Cloudflare picks the Message-ID; their reply's In-Reply-To names it.
 		result.messageId ?? '',
-		!forward ? (of?.message_id ?? '') : '',
+		!isNew && !forward ? (of?.message_id ?? '') : '',
 		refs.join(' '),
 		env.MAIL_FROM_NAME,
 		env.MAIL_FROM,
@@ -425,12 +473,29 @@ export async function sendMessage(env: Env, senderId: number | null, threadId: n
 	return result;
 }
 
+/**
+ * Starts a new conversation and sends the email from the club address. Sent threads start in Done
+ * (and return to Open as unread if anyone replies); a failed send stays in Open with its error.
+ */
+export async function sendNewMessage(env: Env, senderId: number | null, subject: string, input: Omit<SendInput, 'mode' | 'of'>, zone: string): Promise<SendResult & { threadId?: number }> {
+	const cleanSubject = subject.trim().slice(0, 500);
+	if (!cleanSubject) return { ok: false, error: 'Add a subject.' };
+	if (!recipientsOk(input.to, input.cc, input.bcc)) return { ok: false, error: 'Check the To, Cc and Bcc addresses.' };
+	if (input.files.reduce((n, f) => n + f.bytes.byteLength, 0) > REPLY_FILES_LIMIT)
+		return { ok: false, error: 'The files together have to be under 18 MB.' };
+	const row = await first<{ id: number }>(env.DB, "INSERT INTO inbox_threads (subject, status, unread) VALUES (?, 'done', 0) RETURNING id", cleanSubject);
+	const threadId = row!.id;
+	const result = await sendMessage(env, senderId, threadId, { ...input, mode: 'new', of: null }, zone);
+	if (!result.ok) await run(env.DB, "UPDATE inbox_threads SET status = 'open' WHERE id = ?", threadId);
+	return { ...result, threadId };
+}
+
 // ---------- sending later ----------
 
 export type InboxScheduled = {
 	id: number;
 	thread_id: number;
-	mode: 'reply' | 'forward';
+	mode: 'reply' | 'forward' | 'new';
 	of_message: number | null;
 	to_emails: string;
 	cc_emails: string;
@@ -472,6 +537,15 @@ export async function scheduleMessage(env: Env, senderId: number, threadId: numb
 	);
 }
 
+/** Starts a new conversation with an email scheduled to send later. */
+export async function scheduleNewMessage(env: Env, senderId: number, subject: string, input: Omit<SendInput, 'mode' | 'of'>, sendAt: number) {
+	const cleanSubject = subject.trim().slice(0, 500);
+	const row = await first<{ id: number }>(env.DB, "INSERT INTO inbox_threads (subject, status, unread) VALUES (?, 'open', 0) RETURNING id", cleanSubject);
+	const threadId = row!.id;
+	await scheduleMessage(env, senderId, threadId, { ...input, mode: 'new', of: null }, sendAt);
+	return threadId;
+}
+
 /** A thread's emails waiting to send, soonest first, with their files' names. */
 export async function scheduledIn(db: D1Database, threadId: number) {
 	const rows = await all<InboxScheduled>(
@@ -482,11 +556,23 @@ export async function scheduledIn(db: D1Database, threadId: number) {
 	return rows.map(({ files, ...s }) => ({ ...s, files: waitingFiles({ files }).map((f) => ({ name: f.name, size: f.size })) }));
 }
 
-/** Cancels an email set to send later and lets go of its waiting files. */
+/** Cancels an email set to send later and lets go of its waiting files. Removes the thread too if nothing else is in it. */
 export async function cancelScheduled(env: Env, threadId: number, id: number) {
 	const row = await first<InboxScheduled>(env.DB, 'DELETE FROM inbox_scheduled WHERE id = ? AND thread_id = ? RETURNING *', id, threadId);
-	if (row) await Promise.all(waitingFiles(row).map((f) => env.MAIL.delete(f.key)));
-	return !!row;
+	if (!row) return { canceled: false, deletedThread: false };
+	await Promise.all(waitingFiles(row).map((f) => env.MAIL.delete(f.key)));
+	const remaining = await first<{ n: number }>(
+		env.DB,
+		'SELECT (SELECT COUNT(*) FROM inbox_messages WHERE thread_id = ?) + (SELECT COUNT(*) FROM inbox_scheduled WHERE thread_id = ?) AS n',
+		threadId,
+		threadId
+	);
+	let deletedThread = false;
+	if (!remaining?.n) {
+		await run(env.DB, 'DELETE FROM inbox_threads WHERE id = ?', threadId);
+		deletedThread = true;
+	}
+	return { canceled: true, deletedThread };
 }
 
 /**
@@ -503,7 +589,7 @@ export async function sendDueScheduled(env: Env, now = new Date()) {
 		const files = waitingFiles(s);
 		const bodies = await Promise.all(files.map(async (f) => (await env.MAIL.get(f.key))?.arrayBuffer() ?? null));
 		const input: SendInput = {
-			mode: s.mode === 'forward' ? 'forward' : 'reply',
+			mode: s.mode === 'forward' ? 'forward' : s.mode === 'new' ? 'new' : 'reply',
 			of: s.of_message,
 			to: list(s.to_emails),
 			cc: list(s.cc_emails),
@@ -512,8 +598,11 @@ export async function sendDueScheduled(env: Env, now = new Date()) {
 			files: files.flatMap((f, i) => (bodies[i] ? [{ name: f.name, type: f.type, bytes: bodies[i] }] : []))
 		};
 		const result = await sendMessage(env, s.created_by, s.thread_id, input, env.TIMEZONE);
-		if (result.ok) sent++;
-		else {
+		if (result.ok) {
+			sent++;
+			if (input.mode === 'new')
+				await run(env.DB, "UPDATE inbox_threads SET status = 'done' WHERE id = ? AND NOT EXISTS (SELECT 1 FROM inbox_messages WHERE thread_id = ? AND direction = 'in')", s.thread_id, s.thread_id);
+		} else {
 			failed++;
 			await run(env.DB, "UPDATE inbox_threads SET status = 'open', unread = 1 WHERE id = ?", s.thread_id);
 		}
