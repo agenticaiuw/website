@@ -4,9 +4,10 @@
 	import { formatDate, formatTimestamp } from '$lib/dates';
 	import { isExec } from '$lib/perm';
 	import type { Viewer } from '$lib/types';
-	import { netIds } from '$lib/ui';
+	import { collapseTasks, netIds } from '$lib/ui';
 	import type { TeamPageData, TeamTab } from '$lib/server/team-page';
 	import BoardTaskForm from './BoardTaskForm.svelte';
+	import BoardTaskList from './BoardTaskList.svelte';
 	import CommitHistory from './CommitHistory.svelte';
 	import Contacts from './Contacts.svelte';
 	import Empty from './Empty.svelte';
@@ -22,6 +23,7 @@
 	import RosterPanel from './RosterPanel.svelte';
 	import SubteamAddMember from './SubteamAddMember.svelte';
 	import SubteamCards from './SubteamCards.svelte';
+	import TaskList from './TaskList.svelte';
 	import TeamLibrary from './TeamLibrary.svelte';
 
 	/** A team's workspace (with sub-tabs), or one subteam's view of it (`data.selected`). */
@@ -41,6 +43,27 @@
 		data.tasks.filter((t) => t.status !== 'done').length + data.legacy.filter((t) => t.status === 'open').length
 	);
 	const fileCount = $derived(data.teamFiles.length + data.library.length);
+
+	/**
+	 * The team's open tasks as people on it see them first: overdue, then the coming week, then the rest.
+	 * The hub's regular tasks and the team's board tasks share one list, soonest due first; a shared task shows once.
+	 */
+	const openTasks = $derived.by(() => {
+		const tasks = data.legacy.filter((t) => t.status === 'open');
+		const board = data.tasks.filter((t) => t.status === 'open' || t.status === 'in_progress');
+		const part = (label: string, has: (due: string) => boolean, bad = false) => {
+			const items = [
+				...collapseTasks(tasks.filter((t) => has(t.due_date)), v.id).map(({ task, copies }) => ({ due: task.due_date, copies, card: null })),
+				...board.filter((t) => has(t.due_date)).map((card) => ({ due: card.due_date, copies: [], card }))
+			].sort((a, b) => a.due.localeCompare(b.due));
+			return { label, bad, items };
+		};
+		return [
+			part('Overdue', (due) => due < data.today, true),
+			part('Due in the next 7 days', (due) => due >= data.today && due <= data.due),
+			part('Later', (due) => due > data.due)
+		].filter((p) => p.items.length > 0);
+	});
 
 	const tabs = $derived.by(() => {
 		const list: { key: TeamTab; label: string; count?: number }[] = [
@@ -171,6 +194,30 @@
 		</nav>
 
 		{#if tab === 'docs'}
+			{#if data.onTeam && (data.upcoming.length > 0 || openTasks.length > 0)}
+				<div class="team-next">
+					{#if data.upcoming.length > 0}
+						<section>
+							<h2 class="section-title">Coming up</h2>
+							<MeetingList meetings={data.upcoming.slice(0, 1)} today={data.today} />
+						</section>
+					{/if}
+					{#each openTasks as part (part.label)}
+						<section>
+							<h2 class="section-title" class:bad={part.bad}>{part.label} <span class="count">{part.items.length}</span></h2>
+							<ul class="tasks">
+								{#each part.items as item}
+									{#if item.card}
+										<BoardTaskList bare team={false} tasks={[item.card]} viewer={v} today={data.today} back={data.back} />
+									{:else}
+										<TaskList bare tasks={item.copies} today={data.today} viewer={v} show={['assignee']} back={data.back} groups={data.groups} />
+									{/if}
+								{/each}
+							</ul>
+						</section>
+					{/each}
+				</div>
+			{/if}
 			<div class="stack">
 				<div class="team-meta-bar">
 					<p class="team-exec">
@@ -516,6 +563,14 @@
 		border-radius: 999px;
 		background: rgba(148, 163, 184, 0.16);
 		color: var(--muted);
+	}
+	.team-next {
+		display: grid;
+		gap: 28px;
+		margin-bottom: 14px;
+	}
+	.team-next .section-title {
+		margin: 0 0 10px;
 	}
 	.team-meta-bar {
 		display: flex;

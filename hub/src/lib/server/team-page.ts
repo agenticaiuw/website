@@ -1,7 +1,7 @@
 import { error, redirect } from '@sveltejs/kit';
 import { boardTasks } from './board';
 import { addDays, todayIn } from '../dates';
-import { all, BUSINESS_TEAM, first, MEETING_SELECT, MEETING_VISIBLE, TASK_ON_TEAM, TASK_SELECT, TASK_VISIBLE, visible as canSee } from './db';
+import { all, BUSINESS_TEAM, first, groupStats, MEETING_SELECT, MEETING_VISIBLE, TASK_ON_TEAM, TASK_SELECT, TASK_VISIBLE, visible as canSee } from './db';
 import { canRemoveFile, type ClubFile } from './files';
 import { id, isHttpUrl } from './form';
 import { commitLog } from './kb-commits';
@@ -99,7 +99,14 @@ export async function loadTeamPage(env: Env, v: Viewer, url: URL, teamParam: str
 	let tab: TeamTab = requestedTab && TEAM_TABS.includes(requestedTab) ? requestedTab : hasContactFilter && contacts ? 'contacts' : hasLibraryFilter ? 'files' : 'docs';
 	if (tab === 'contacts' && !contacts) tab = 'docs';
 	const back = selected ? `${root}/subteams/${selected.id}` : `${root}?tab=${tab}`;
-	const about = selected ? null : await teamAbout(env, v, team);
+	// People on the team open the page on what is next: the next meeting and the open tasks, above the document.
+	// Everyone who can open an exec team's page is an exec, so they all count as on it.
+	const onTeam = !selected && !team.archived && (team.kind === 'exec' || v.teamIds.has(team.id));
+	const [about, groups] = await Promise.all([
+		selected ? null : teamAbout(env, v, team),
+		// A shared task shows once in that list, with everyone's progress.
+		onTeam ? groupStats(db, legacy) : new Map<number, { total: number; done: number }>()
+	]);
 	if (!selected && !team.archived && url.searchParams.get('edit') === '1' && about?.pageEditable) {
 		redirect(303, about.page ? `/handbook/${about.page.slug}?edit` : `${root}/context`);
 	}
@@ -142,8 +149,10 @@ export async function loadTeamPage(env: Env, v: Viewer, url: URL, teamParam: str
 		manager,
 		canCreate,
 		canUploadFile,
+		onTeam,
 		tasks,
 		legacy,
+		groups,
 		teamFiles,
 		library,
 		libraryFilters: { type: q('library_type'), person: q('library_person'), creator: q('library_creator'), meeting: q('library_meeting'), group: q('library_group') },
