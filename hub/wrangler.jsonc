@@ -23,6 +23,11 @@
 		{ "binding": "FILES", "bucket_name": "agenticaiuw-hub-files" },
 		{ "binding": "MAIL", "bucket_name": "agenticaiuw-hub-mail" }
 	],
+	// Real-time WebRTC signaling and presence for built-in meeting video calls.
+	"durable_objects": {
+		"bindings": [{ "name": "MEETING_ROOMS", "class_name": "MeetingRoom" }]
+	},
+	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["MeetingRoom"] }],
 	// Every hour. The code checks the hour in club time: daily reminders at 9 AM, meeting reminders
 	// at 9 AM and 6 PM, urgent tasks every run.
 	"triggers": { "crons": ["*/5 * * * *"] },

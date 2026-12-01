@@ -36,6 +36,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 	}
 
 	const response = await resolve(event);
+	if (response.status === 101) return response;
 	// A save may have changed the website's text (a section, a team's people): rebuild it if so.
 	if (request.method === 'POST' && response.status < 400 && !CROSS_ORIGIN_OK.test(url.pathname)) event.platform?.ctx.waitUntil(rebuildWebsiteQuietly(event.locals.env));
 	try {

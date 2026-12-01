@@ -104,7 +104,7 @@ export const load: PageServerLoad = async ({ params, url, locals: { env, viewer:
 	const zone = env.TIMEZONE;
 	const today = todayIn(zone);
 	const editable = canEditMeeting(v, m);
-	const [rosterRows, actions, people, toRemind, content, attendance, summary, series, updates, pastSeries, checklist, decisions, readableKb] = await Promise.all([
+	const [rosterRows, actions, people, toRemind, content, attendance, summary, series, updates, pastSeries, checklist, decisions, readableKb, callPresence] = await Promise.all([
 		rosterFor(db, m),
 		all<TaskRow>(db, `${TASK_SELECT} WHERE t.meeting_id = ? ORDER BY t.status = 'open' DESC, t.due_date, a.name`, m.id),
 		editable ? activeMembers(db) : Promise.resolve([] as Member[]),
@@ -130,7 +130,13 @@ export const load: PageServerLoad = async ({ params, url, locals: { env, viewer:
 			"SELECT id, question, summary, kb_slug, kb_title, created_at FROM meeting_decisions WHERE meeting_id = ? ORDER BY summary != '', id",
 			m.id
 		).catch(() => []),
-		kbPagesFor(db, v).catch(() => [])
+		kbPagesFor(db, v).catch(() => []),
+		env.MEETING_ROOMS
+			? env.MEETING_ROOMS.get(env.MEETING_ROOMS.idFromName(`meeting-${m.id}`))
+					.fetch(`https://meeting-room/meeting-${m.id}/presence`)
+					.then((r) => (r.ok ? (r.json() as Promise<{ count: number; peers: Array<{ peerId: string; memberId: number; name: string; mic: boolean; cam: boolean; screen: boolean; hand: boolean }> }>) : { count: 0, peers: [] }))
+					.catch(() => ({ count: 0, peers: [] }))
+			: Promise.resolve({ count: 0, peers: [] })
 	]);
 	const kbPages = await Promise.all(
 		readableKb.map(async (p) => ({
@@ -171,6 +177,8 @@ export const load: PageServerLoad = async ({ params, url, locals: { env, viewer:
 		checklist,
 		decisions,
 		kbPages,
+		callPeers: callPresence.peers,
+		autoJoin: url.searchParams.get('join') === '1',
 		attendance: {
 			history: attendance.history.map(({ id, title, date }) => ({ id, title, date })),
 			rows: attendance.rows,

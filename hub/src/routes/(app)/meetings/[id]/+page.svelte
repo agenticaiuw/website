@@ -8,6 +8,7 @@
 	import Empty from '$lib/components/Empty.svelte';
 	import Field from '$lib/components/Field.svelte';
 	import MeetingAgenda from '$lib/components/MeetingAgenda.svelte';
+	import MeetingCall, { type CallPeerSummary } from '$lib/components/MeetingCall.svelte';
 	import MeetingChecklist from '$lib/components/MeetingChecklist.svelte';
 	import MeetingDecisionsList from '$lib/components/MeetingDecisionsList.svelte';
 	import MeetingFiles from '$lib/components/MeetingFiles.svelte';
@@ -50,6 +51,14 @@
 	] as const;
 	type View = (typeof TABS)[number][0];
 	let view = $derived<View>(data.selectedView);
+	let callOpen = $state(false);
+	let callPeers = $state<CallPeerSummary[]>([]);
+	let callCount = $state(0);
+	$effect(() => {
+		callPeers = data.callPeers ?? [];
+		callCount = callPeers.length;
+		if (data.autoJoin) callOpen = true;
+	});
 	let tabList: HTMLElement;
 	function select(next: View, e?: MouseEvent) {
 		if (e && (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) return;
@@ -80,7 +89,23 @@
 		};
 		reveal();
 		window.addEventListener('hashchange', reveal);
-		return () => window.removeEventListener('hashchange', reveal);
+		const poll = setInterval(async () => {
+			if (callOpen || document.hidden) return;
+			try {
+				const res = await fetch(`/meetings/${m.id}/call`, { headers: { accept: 'application/json' } });
+				if (res.ok) {
+					const body = (await res.json()) as { count: number; peers: CallPeerSummary[] };
+					callPeers = body.peers ?? [];
+					callCount = body.count ?? callPeers.length;
+				}
+			} catch {
+				// Ignore transient network errors.
+			}
+		}, 15000);
+		return () => {
+			window.removeEventListener('hashchange', reveal);
+			clearInterval(poll);
+		};
 	});
 </script>
 
@@ -92,6 +117,11 @@
 		{formatDate(m.date, today)}{#if m.time}{`, ${formatTimeRange(m.time, m.end_time)}`}{/if}{#if m.location}{` · ${m.location}`}{/if}{` · ${m.host_name ? `Hosted by ${m.host_name}` : 'No host yet'}`}
 	{/snippet}
 	{#snippet actions()}
+		{#if !callOpen}
+			<button type="button" class="btn primary call-join-btn" onclick={() => (callOpen = true)}>
+				{#if callCount > 0}<span class="call-join-dot" aria-hidden="true"></span>Join call ({callCount}){:else}Join call{/if}
+			</button>
+		{/if}
 		{#if data.editable}
 			{#if m.date >= today}<PostButton
 					action="/meetings/{m.id}/announce"
@@ -102,6 +132,15 @@
 		{/if}
 	{/snippet}
 </PageHead>
+
+<MeetingCall
+	meetingId={m.id}
+	meetingTitle={m.title}
+	viewerName={v.name}
+	initialPeers={callPeers}
+	bind:open={callOpen}
+	onCountChange={(n) => (callCount = n)}
+/>
 
 {#if data.canCheckIn}
 	<CheckIn id={m.id} status={data.myStatus} back={view === 'meeting' ? `/meetings/${m.id}` : `/meetings/${m.id}?view=${view}`} />
@@ -446,5 +485,17 @@
 		padding-top: 10px;
 		border-top: 1px solid var(--line);
 		margin: 0;
+	}
+	.call-join-btn {
+		display: inline-flex;
+		align-items: center;
+		gap: 7px;
+	}
+	.call-join-dot {
+		width: 8px;
+		height: 8px;
+		border-radius: 999px;
+		background: #4ade80;
+		box-shadow: 0 0 0 3px rgba(74, 222, 128, 0.25);
 	}
 </style>

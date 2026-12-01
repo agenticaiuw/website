@@ -577,8 +577,19 @@ const TOOLS: ToolEntry[] = [
 					mid
 				).catch(() => [])
 			]);
+			const callPresence = env.MEETING_ROOMS
+				? await env.MEETING_ROOMS.get(env.MEETING_ROOMS.idFromName(`meeting-${mid}`))
+						.fetch(`https://meeting-room/meeting-${mid}/presence`)
+						.then((r) => (r.ok ? (r.json() as Promise<{ count: number; peers: Array<{ memberId: number; name: string }> }>) : { count: 0, peers: [] }))
+						.catch(() => ({ count: 0, peers: [] }))
+				: { count: 0, peers: [] };
 			return {
 				meeting: meetingJson(m, env.APP_URL),
+				call: {
+					join_url: `${env.APP_URL}/meetings/${mid}?join=1`,
+					active_count: callPresence.count,
+					participants: callPresence.peers.map((p) => ({ member_id: p.memberId, name: p.name }))
+				},
 				// The agenda, checklist and decisions as the one text the Hub's Edit box opens: change it and pass it to save_meeting_agenda.
 				agenda_document: agendaDocument(
 					m.agenda,

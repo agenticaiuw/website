@@ -9,6 +9,8 @@ import { syncGroupQuietly } from './lib/server/google-group';
 import { receiveEmail } from './lib/server/inbox';
 import type { Env } from './lib/types';
 
+export { MeetingRoom } from './lib/server/meeting-room';
+
 export default {
 	fetch: app.fetch,
 	async scheduled(controller: ScheduledController, env: Env) {

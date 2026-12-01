@@ -29,6 +29,8 @@ export type Env = {
 	HIVE_DISPATCH_TOKEN?: string;
 	/** Shared with the Discord bot, Badger: it signs Badger's reads of the hub (/api/bot/...). */
 	BADGER_TOKEN?: string;
+	/** Durable Object namespace for built-in meeting video calls (one room per meeting ID). */
+	MEETING_ROOMS?: DurableObjectNamespace;
 };
 
 /** Cloudflare's send_email binding, the structured form. Errors are thrown with a `code`. */
