@@ -17,29 +17,11 @@
 	};
 	const extension = 'Hive-Browser.zip';
 	const ipa = 'Hive.ipa';
-	// Once GitHub signs Hive.ipa with the club's Apple team, Hive's GitHub Pages site has the signed build, its
-	// manifest.plist and phone.json, and this link installs Hive straight onto an iPhone the club has registered (iPhones
-	// can't install from release links, which redirect). Until then the link would fail, so it isn't shown.
-	const pages = 'https://agenticaiuw.github.io/hive/';
-	let install = $state(`itms-services://?action=download-manifest&url=${pages}manifest.plist`);
+	// Club members register their iPhone UDID in two taps on the Member Hub, which triggers a signed build
+	// and unlocks the over-the-air Install Hive link once their device is included.
+	const iphoneHub = 'https://hub.agenticaiuw.com/hive-iphone';
 	// Developer Mode shows up in Settings only once the iPhone has been paired with a Mac: plugging it into the Hive Mac app does that.
 	const DEV_MODE = 'Plug your iPhone into your Mac with Hive open, and tap Trust on the iPhone. Then on the iPhone open Settings > Privacy & Security > Developer Mode, turn it on, and tap Restart. After it restarts, tap Turn On and enter your passcode.';
-	let signed = $state(false);
-	let checked = false;
-	// phone.json is there only once a build is signed, and it carries the install link.
-	function checkSigned() {
-		if (checked) return;
-		checked = true;
-		fetch(pages + 'phone.json')
-			.then((r) => (r.ok ? r.json() : null))
-			.then((p) => {
-				if (typeof p?.install === 'string' && p.install.startsWith('itms-services://')) {
-					install = p.install;
-					signed = true;
-				}
-			})
-			.catch(() => {});
-	}
 	// A cloud server has no browser: this one command fetches the Linux build for its processor.
 	const linux = `curl -fLo hive-server ${builds}hive-server-linux-$(uname -m) && chmod +x hive-server && sudo ./hive-server`;
 	const SERVER_NOTE = 'For a computer that stays on and online 24/7: an old laptop at home, a desktop, or a cloud server. Hive runs here.';
@@ -64,7 +46,6 @@
 	let view = $state<'pick' | 'all'>('pick');
 	function open(v: 'pick' | 'all', section = '') {
 		view = v;
-		checkSigned();
 		dialog.showModal();
 		if (section) requestAnimationFrame(() => dialog.querySelector(`#${section}`)?.scrollIntoView({ block: 'start' }));
 	}
@@ -163,20 +144,14 @@
 			{/if}
 			<button type="button" class="show-all" onclick={() => (view = 'all')}>Show all downloads</button>
 		{:else if view === 'pick' && phone === 'iPhone'}
-			<!-- Only what fits an iPhone. -->
+			<!-- Only what fits an iPhone: register first on the Hub so Apple's provisioning profile includes this device. -->
 			<h2 id="chooser-title" class="chooser-title">Hive for iPhone</h2>
-			<p class="chooser-lede">Hive isn't in the App Store yet{signed ? '.' : ", so it's installed by sideloading."}</p>
-			<div class="options" class:one={!signed}>
-				{#if signed}
-					<a class="card option" href={install}>
-						<span class="option-name">Install Hive</span>
-						<span class="option-note">Installs straight onto this iPhone. Only for iPhones the club has registered.</span>
-						<span class="option-go">Install <span aria-hidden="true">↓</span></span>
-					</a>
-				{/if}
-				<a class="card option" href={builds + ipa} download onclick={() => dialog.close()}>
-					<span class="option-name">Hive</span>
-					<span class="option-go">{ipa} <span aria-hidden="true">↓</span></span>
+			<p class="chooser-lede">Hive isn't in the App Store yet, so Apple requires registering your iPhone with the club before installing.</p>
+			<div class="options one">
+				<a class="card option" href={iphoneHub}>
+					<span class="option-name">Register &amp; install Hive</span>
+					<span class="option-note">Sign in with your club email on the Member Hub to register this iPhone in two taps, then install Hive straight onto it.</span>
+					<span class="option-go">Continue to Member Hub <span aria-hidden="true">→</span></span>
 				</a>
 			</div>
 			<p class="hint">{DEV_MODE}</p>
@@ -222,16 +197,14 @@
 				</a></li>
 			</ul>
 
-			<h3 class="group" id="dl-iphone">iPhone <span>Not in the App Store yet{signed && os === 'ios' ? '.' : ": it's installed by sideloading."}</span></h3>
+			<h3 class="group" id="dl-iphone">iPhone <span>Not in the App Store yet: club members register their iPhone in two taps on the Member Hub before installing.</span></h3>
 			<ul class="files" role="list">
-				{#if signed && os === 'ios'}
-					<li><a class="card file mine" href={install}>
-						<span class="file-name">Install Hive<span class="mine-tag">This iPhone</span></span>
-						<span class="file-get">Install <span aria-hidden="true">↓</span></span>
-					</a></li>
-				{/if}
-				<li><a class="card file" class:mine={os === 'ios' && !signed} href={builds + ipa} download>
-					<span class="file-name">Hive</span>
+				<li><a class="card file" class:mine={os === 'ios'} href={iphoneHub}>
+					<span class="file-name">Register &amp; install{#if os === 'ios'}<span class="mine-tag">This iPhone</span>{/if}</span>
+					<span class="file-get">Member Hub <span aria-hidden="true">→</span></span>
+				</a></li>
+				<li><a class="card file" href={builds + ipa} download>
+					<span class="file-name">Manual sideload (Mac)</span>
 					<span class="file-get">{ipa} <span aria-hidden="true">↓</span></span>
 				</a></li>
 			</ul>

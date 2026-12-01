@@ -41,7 +41,9 @@ export const FLASH: Record<string, string> = {
 	'file-removed': 'Removed. Execs can put it back from Removed files.',
 	'file-restored': 'Put back.',
 	'page-removed': 'Page removed. Execs can put it back from Removed pages at the bottom of the Handbook.',
-	'page-restored': 'Page put back.'
+	'page-restored': 'Page put back.',
+	'iphone-ready': 'Your iPhone is already registered! Tap Install Hive below.',
+	'iphone-building': 'iPhone registered! A signed Hive build is running (~20 minutes). Leave this page open or come back shortly to install.'
 };
 
 export const ERRORS: Record<string, string> = {
@@ -78,5 +80,11 @@ export const ERRORS: Record<string, string> = {
 	self: "You can't remove your own exec access.",
 	owner: 'Only the site owner can change that.',
 	last: "They're the only one on it. Reassign the task to someone else, or drop it.",
-	partial: 'Some of the tasks were created, but not all. Check the list below.'
+	partial: 'Some of the tasks were created, but not all. Check the list below.',
+	'iphone-udid': 'That does not look like a valid iPhone UDID.',
+	'iphone-expired': 'That registration profile expired. Tap Register this iPhone to try again.',
+	'iphone-limit': 'You already reached the per-member limit of 5 registered iPhones. Ask an exec if you need another.',
+	'iphone-cap': 'The club reached Apple’s 100-iPhone annual limit. Ask an exec.',
+	'iphone-token': 'iPhone registration is not configured on the Hub yet (missing GitHub dispatch token). Tell an exec.',
+	'iphone-dispatch': 'Could not start the signed iPhone build on GitHub. Tell an exec.'
 };
