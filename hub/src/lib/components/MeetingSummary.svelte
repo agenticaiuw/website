@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { growToFit } from '$lib/actions.js';
 	import { dropDraft, keepDraft, readDraft } from '$lib/drafts';
 	import type { Revision } from '$lib/meetings';
 	import type { MeetingRow } from '$lib/types';
@@ -53,7 +54,7 @@
 	{#if editing}
 		<form method="post" action="/meetings/{m.id}/summary" class="stack doc-editor" onsubmit={() => dropDraft(draftKey)}>
 			<Field label="Meeting notes (Markdown)" hint="# Heading, - bullet, **bold**, [link](https://…)">
-				<textarea name="notes" maxlength={50000} {rows} bind:value={draft}></textarea>
+				<textarea name="notes" maxlength={50000} {rows} bind:value={draft} use:growToFit={draft}></textarea>
 			</Field>
 			<div class="row">
 				<button class="btn primary">Save notes</button>

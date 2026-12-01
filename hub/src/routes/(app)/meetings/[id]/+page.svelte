@@ -141,7 +141,7 @@
 			<div class:grid-2={hasBeforeAside} class:wide-left={hasBeforeAside}>
 				<div class="stack">
 					<!-- The checklist and the decisions are parts of the agenda, each item still its own record. -->
-					<MeetingAgenda {m} content={data.content} hasItems={data.checklist.length + data.decisions.length > 0}>
+					<MeetingAgenda {m} content={data.content} checklist={data.checklist} decisions={data.decisions}>
 						<MeetingChecklist {m} checklist={data.checklist} started={data.started} />
 						<MeetingDecisionsList {m} decisions={data.decisions} kbPages={data.kbPages} started={data.started} />
 					</MeetingAgenda>

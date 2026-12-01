@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { onMount, type Snippet } from 'svelte';
+	import { growToFit } from '$lib/actions.js';
+	import { agendaDocument } from '$lib/agenda-doc';
 	import { dropDraft, keepDraft, readDraft } from '$lib/drafts';
 	import type { Content } from '$lib/meetings';
 	import type { MeetingRow } from '$lib/types';
@@ -9,16 +11,20 @@
 	let {
 		m,
 		content,
-		hasItems = false,
+		checklist = [],
+		decisions = [],
 		children
 	}: {
 		m: MeetingRow;
 		content: Content;
-		/** Whether the agenda has checklist items or decisions, so it isn't called empty when it has those. */
-		hasItems?: boolean;
-		/** The agenda's checklist and decisions, shown under its text as sections of the same document. */
+		/** The agenda's checklist items and decisions: Edit opens them in the same text as the agenda. */
+		checklist?: { id: number; title: string; done: number }[];
+		decisions?: { id: number; question: string; summary: string }[];
+		/** The checklist and decisions as they show under the agenda's text when it isn't being edited. */
 		children?: Snippet;
 	} = $props();
+	/** So the agenda isn't called empty when it has a checklist or decisions. */
+	const hasItems = $derived(checklist.length + decisions.length > 0);
 
 	/** Combine m.agenda with any legacy structured agenda items so nothing is ever lost. */
 	const fullAgenda = $derived.by(() => {
@@ -36,14 +42,30 @@
 		return parts.join('\n\n');
 	});
 
-	// The text is edited right here in the card. Nothing else on the page goes away while it is.
-	const draftKey = $derived(`meeting:${m.id}:agenda`);
+	/** The agenda, its checklist and its decisions as the one text Edit opens. */
+	const wholeText = $derived(
+		agendaDocument(
+			fullAgenda,
+			checklist.map((c) => ({ title: c.title, done: !!c.done })),
+			decisions
+		)
+	);
+
+	// The whole document is edited right here in the card, as one text saved in one go. With it goes what it
+	// opened with (the text, and the record behind each checklist and decision line), so the save only writes
+	// what was changed. All of it is kept across a reload, since other forms on the page reload it.
+	type Kept = { text: string; base: string; checklistIds: string; decisionIds: string };
+	const draftKey = $derived(`meeting:${m.id}:agenda-doc`);
+	const oldDraftKey = $derived(`meeting:${m.id}:agenda`);
 	let editing = $state(false);
 	let draft = $state('');
+	let opened = $state({ base: '', checklistIds: '', decisionIds: '' });
 	const rows = $derived(Math.min(40, Math.max(6, draft.split('\n').length + 1)));
 
+	const openedNow = () => ({ base: wholeText, checklistIds: checklist.map((c) => c.id).join(','), decisionIds: decisions.map((d) => d.id).join(',') });
 	function startEdit() {
-		draft = fullAgenda;
+		draft = wholeText;
+		opened = openedNow();
 		editing = true;
 	}
 	function stopEdit() {
@@ -51,13 +73,32 @@
 		dropDraft(draftKey);
 	}
 	onMount(() => {
+		// A draft from before the checklist and decisions joined the text held the agenda's own text only.
+		const old = readDraft(oldDraftKey);
+		if (old !== null) {
+			dropDraft(oldDraftKey);
+			draft = agendaDocument(
+				old,
+				checklist.map((c) => ({ title: c.title, done: !!c.done })),
+				decisions
+			);
+			opened = openedNow();
+			editing = true;
+			return;
+		}
 		const kept = readDraft(draftKey);
 		if (kept === null) return;
-		draft = kept;
-		editing = true;
+		try {
+			const k = JSON.parse(kept) as Kept;
+			draft = k.text;
+			opened = { base: k.base, checklistIds: k.checklistIds, decisionIds: k.decisionIds };
+			editing = true;
+		} catch {
+			dropDraft(draftKey);
+		}
 	});
 	$effect(() => {
-		if (editing) keepDraft(draftKey, draft);
+		if (editing) keepDraft(draftKey, JSON.stringify({ text: draft, ...opened } satisfies Kept));
 	});
 </script>
 
@@ -68,8 +109,11 @@
 	</div>
 	{#if editing}
 		<form method="post" action="/meetings/{m.id}/agenda" class="stack doc-editor" onsubmit={() => dropDraft(draftKey)}>
+			<input type="hidden" name="base" value={opened.base} />
+			<input type="hidden" name="checklist_ids" value={opened.checklistIds} />
+			<input type="hidden" name="decision_ids" value={opened.decisionIds} />
 			<Field label="Agenda (Markdown)" hint="# Heading, - bullet, **bold**, [link](https://…)">
-				<textarea name="agenda" maxlength={50000} {rows} bind:value={draft}></textarea>
+				<textarea name="agenda" maxlength={80000} {rows} bind:value={draft} use:growToFit={draft}></textarea>
 			</Field>
 			<div class="row">
 				<button class="btn primary">Save agenda</button>
@@ -81,5 +125,5 @@
 	{:else if !hasItems}
 		<p class="hint" style="margin: 0;">No agenda yet.</p>
 	{/if}
-	{@render children?.()}
+	{#if !editing}{@render children?.()}{/if}
 </section>

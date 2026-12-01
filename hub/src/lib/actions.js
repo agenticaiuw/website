@@ -1028,3 +1028,25 @@ export function mailFrame(frame, opts = {}) {
 		}
 	};
 }
+
+/**
+ * A text box as tall as its text, so no line is cut off at its bottom edge.
+ * @param {HTMLTextAreaElement} node
+ * @param {string} [_text] the box's text, passed so the box follows changes made in code
+ */
+export function growToFit(node, _text) {
+	const fit = () => {
+		node.style.height = 'auto';
+		node.style.height = `${node.scrollHeight + 2}px`;
+	};
+	fit();
+	node.addEventListener('input', fit);
+	window.addEventListener('resize', fit);
+	return {
+		update: fit,
+		destroy: () => {
+			node.removeEventListener('input', fit);
+			window.removeEventListener('resize', fit);
+		}
+	};
+}

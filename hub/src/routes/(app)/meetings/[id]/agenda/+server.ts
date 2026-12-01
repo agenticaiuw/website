@@ -1,10 +1,21 @@
 import { error, redirect } from '@sveltejs/kit';
-import { run } from '$lib/server/db';
+import { all, nowIso, run } from '$lib/server/db';
 import { id, readForm, str } from '$lib/server/form';
 import { loadMeeting } from '$lib/server/meeting-access';
+import { agendaWrites, type ChecklistRow, type DecisionRow } from '$lib/server/meeting-agenda';
 import type { RequestHandler } from './$types';
 
-/** Saves the meeting's Markdown agenda document, or adds one line to it. */
+const ids = (v: unknown) =>
+	str(v, 20_000)
+		.split(',')
+		.map(Number)
+		.filter((n) => Number.isInteger(n) && n > 0);
+
+/**
+ * Saves the meeting's agenda, or adds one line to it. The text is the whole document: the agenda's own
+ * Markdown, plus its checklist and decisions as lines under Checklist and Decisions headings, which are
+ * saved to their own records (see agendaWrites).
+ */
 export const POST: RequestHandler = async ({ params, request, locals: { env, viewer: v } }) => {
 	const m = await loadMeeting(env, v, params.id);
 	if (!m) error(404, 'Not found');
@@ -21,10 +32,20 @@ export const POST: RequestHandler = async ({ params, request, locals: { env, vie
 		await run(db, 'UPDATE meetings SET agenda = ? WHERE id = ?', [m.agenda.trim(), line].filter(Boolean).join('\n').slice(0, 50_000), m.id);
 		redirect(303, `${path}?ok=saved#agenda`);
 	}
-	const agenda = str(raw, 50_000);
-	await db.batch([
-		db.prepare('UPDATE meetings SET agenda = ? WHERE id = ?').bind(agenda, m.id),
-		db.prepare('UPDATE meeting_agenda SET removed = 1 WHERE meeting_id = ? AND removed = 0').bind(m.id)
+	const [checklist, decisions] = await Promise.all([
+		all<ChecklistRow>(db, 'SELECT id, title, done FROM meeting_checklist WHERE meeting_id = ? ORDER BY sort, id', m.id),
+		all<DecisionRow>(db, "SELECT id, question, summary, decided_by FROM meeting_decisions WHERE meeting_id = ? ORDER BY summary != '', id", m.id)
 	]);
+	const { writes } = agendaWrites({
+		meetingId: m.id,
+		viewerId: v.id,
+		text: raw.slice(0, 80_000),
+		// The editor says what it opened with, so only what the person changed is written.
+		opened: typeof form.base === 'string' ? { base: form.base, checklistIds: ids(form.checklist_ids), decisionIds: ids(form.decision_ids) } : undefined,
+		checklist,
+		decisions,
+		now: nowIso()
+	});
+	await db.batch(writes.map((w) => db.prepare(w.sql).bind(...w.params)));
 	redirect(303, `${path}?ok=saved#agenda`);
 };

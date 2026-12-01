@@ -2,6 +2,7 @@
 // Every call runs as an authenticated roster member (via Bearer session token) and enforces the
 // exact same role and team permissions as the web app. Write tools either run directly or dispatch
 // through the Hub's own SvelteKit route actions so every web UI action is 100% available via MCP & CLI.
+import { agendaDocument } from '../agenda-doc.ts';
 import { boardTaskHref, type BoardTask } from '../board.ts';
 import { addDays, isDate, isTime, todayIn } from '../dates.ts';
 import { canAssign, canCompleteTask, canRunBusiness, canSeeTask, isExec } from '../perm.ts';
@@ -543,7 +544,7 @@ const TOOLS: ToolEntry[] = [
 	},
 	{
 		name: 'get_meeting',
-		description: 'Get details for a meeting: metadata, agenda items, checklist, decisions (open questions and what was decided), attendance, summaries, updates, and action items.',
+		description: 'Get details for a meeting: metadata, agenda items, checklist, decisions (open questions and what was decided), the agenda with its checklist and decisions as one text (agenda_document), attendance, summaries, updates, and action items.',
 		inputSchema: {
 			type: 'object',
 			properties: { id: { type: 'integer', description: 'Meeting ID' } },
@@ -577,6 +578,12 @@ const TOOLS: ToolEntry[] = [
 			]);
 			return {
 				meeting: meetingJson(m, env.APP_URL),
+				// The agenda, checklist and decisions as the one text the Hub's Edit box opens: change it and pass it to save_meeting_agenda.
+				agenda_document: agendaDocument(
+					m.agenda,
+					checklist.map((c) => ({ title: c.title, done: !!c.done })),
+					decisions
+				),
 				notes: m.notes,
 				agenda_items: agendaItems,
 				checklist: checklist.map((c) => ({ id: c.id, title: c.title, done: !!c.done })),
@@ -740,12 +747,13 @@ const TOOLS: ToolEntry[] = [
 	},
 	{
 		name: 'save_meeting_agenda',
-		description: "Replace a meeting's agenda with this Markdown text. Its checklist and decisions are separate: see manage_meeting_checklist and add_meeting_decision.",
+		description:
+			"Save a meeting's agenda as Markdown text. The text can also carry the meeting's checklist and decisions, the same way the Hub's Edit box does: lines under a \"## Checklist\" heading (\"- [ ] item\", \"- [x] done item\") and under a \"## Decisions\" heading (\"- question\", or \"- question → what was decided\"). A list whose heading is in the text is made to match those lines; a list whose heading is left out is not touched. get_meeting returns this text as agenda_document.",
 		inputSchema: {
 			type: 'object',
 			properties: {
 				id: { type: 'integer', description: 'Meeting ID' },
-				body: { type: 'string', description: 'Markdown agenda text' }
+				body: { type: 'string', description: 'Markdown agenda text, optionally with ## Checklist and ## Decisions sections' }
 			},
 			required: ['id', 'body']
 		},
@@ -753,7 +761,7 @@ const TOOLS: ToolEntry[] = [
 			const mid = n(args.id);
 			if (!mid) throw new Error('id is required.');
 			if (typeof args.body !== 'string') throw new Error('body is required.');
-			return dispatch(`/meetings/${mid}/agenda`, { agenda: s(args.body, 50_000) });
+			return dispatch(`/meetings/${mid}/agenda`, { agenda: s(args.body, 80_000) });
 		}
 	},
 	{
