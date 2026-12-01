@@ -1,5 +1,5 @@
 import { sentList, threadById, threadList } from '$lib/server/inbox';
-import { execOnly } from '$lib/server/perm';
+import { businessOnly } from '$lib/server/perm';
 import type { LayoutServerLoad } from './$types';
 
 /**
@@ -7,7 +7,7 @@ import type { LayoutServerLoad } from './$types';
  * folder (everything the hub has sent), newest first. An open conversation shows the list it's in.
  */
 export const load: LayoutServerLoad = async ({ url, params, route, locals: { env, viewer } }) => {
-	execOnly(viewer);
+	businessOnly(viewer);
 	const base = { zone: env.TIMEZONE, address: env.MAIL_FROM };
 	if (route.id?.startsWith('/(app)/email/sent') || (!params.id && url.searchParams.get('show') === 'sent'))
 		return { ...base, show: 'sent' as const, threads: [], sent: await sentList(env.DB) };

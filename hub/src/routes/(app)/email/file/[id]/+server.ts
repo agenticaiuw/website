@@ -1,12 +1,12 @@
 import { error } from '@sveltejs/kit';
 import { attachmentById } from '$lib/server/inbox';
 import { dispositionName } from '$lib/server/files';
-import { isExec } from '$lib/perm';
+import { canRunBusiness } from '$lib/perm';
 import type { RequestHandler } from './$types';
 
 /** A file from an inbox email. Pictures the email shows in its text open in place; everything else downloads. */
 export const GET: RequestHandler = async ({ params, locals: { env, viewer } }) => {
-	if (!isExec(viewer)) error(404, 'Not found');
+	if (!canRunBusiness(viewer)) error(404, 'Not found');
 	const file = /^[0-9]+$/.test(params.id) ? await attachmentById(env.DB, Number(params.id)) : null;
 	if (!file) error(404, 'Not found');
 	const object = await env.MAIL.get(file.key);

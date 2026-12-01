@@ -4,7 +4,7 @@
 	import { page } from '$app/state';
 	import Notice from '$lib/components/Notice.svelte';
 	import { ERRORS, FLASH } from '$lib/flash';
-	import { isExec } from '$lib/perm';
+	import { canRunBusiness, isExec } from '$lib/perm';
 	import { initials } from '$lib/ui';
 
 	type SideTeam = { id: number; name: string; kind: 'exec' | 'project' };
@@ -38,7 +38,7 @@
 			['meetings', '/meetings', 'Meetings'],
 			['handbook', '/handbook', data.kbLabel || 'Knowledge base']
 		];
-		if (isExec(viewer)) list.push(['inbox', '/email', 'Email']);
+		if (canRunBusiness(viewer)) list.push(['inbox', '/email', 'Email']);
 		return list;
 	});
 	const moreLinks = $derived.by(() => {

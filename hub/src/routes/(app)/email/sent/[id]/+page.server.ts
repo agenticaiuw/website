@@ -1,7 +1,7 @@
 import { error } from '@sveltejs/kit';
 import { first } from '$lib/server/db';
 import { id } from '$lib/server/form';
-import { execOnly } from '$lib/server/perm';
+import { businessOnly } from '$lib/server/perm';
 import type { PageServerLoad } from './$types';
 
 type LogRow = { id: number; to_email: string; subject: string; kind: string; status: string; error: string; created_at: string; html: string; bcc: string };
@@ -12,7 +12,7 @@ const withBase = (html: string) =>
 
 /** One email from the Sent folder, shown the way the person got it. */
 export const load: PageServerLoad = async ({ params, locals: { env, viewer } }) => {
-	execOnly(viewer);
+	businessOnly(viewer);
 	const emailId = /^[0-9]+$/.test(params.id) ? id(params.id) : null;
 	const r = emailId ? await first<LogRow>(env.DB, "SELECT * FROM email_log WHERE id = ? AND kind != 'login'", emailId) : null;
 	if (!r) error(404, 'Not found');

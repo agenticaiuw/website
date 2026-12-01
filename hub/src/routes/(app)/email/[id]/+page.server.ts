@@ -21,14 +21,14 @@ import {
 	type SendInput
 } from '$lib/server/inbox';
 import { tooBig } from '$lib/server/meetings';
-import { execOnly } from '$lib/server/perm';
+import { businessOnly } from '$lib/server/perm';
 import type { Actions, PageServerLoad } from './$types';
 
 const threadId = (param: string) => (/^[0-9]+$/.test(param) ? id(param) : null);
 
 /** One conversation, oldest email first, in the reading pane. Opening it marks it read for every exec. */
 export const load: PageServerLoad = async ({ params, locals: { env, viewer } }) => {
-	execOnly(viewer);
+	businessOnly(viewer);
 	const tid = threadId(params.id);
 	const thread = tid ? await threadById(env.DB, tid) : null;
 	if (!thread) error(404, 'Not found');
@@ -85,7 +85,7 @@ async function readCompose(request: Request, back: string) {
 
 export const actions: Actions = {
 	send: async ({ params, request, locals: { env, viewer } }) => {
-		execOnly(viewer);
+		businessOnly(viewer);
 		const tid = (await threadById(env.DB, threadId(params.id) ?? 0))?.id;
 		if (!tid) error(404, 'Not found');
 		const back = `/email/${tid}`;
@@ -101,7 +101,7 @@ export const actions: Actions = {
 
 	/** Outlook's Schedule send: kept until the time picked (club time), then the cron sends it. */
 	schedule: async ({ params, request, locals: { env, viewer } }) => {
-		execOnly(viewer);
+		businessOnly(viewer);
 		const tid = (await threadById(env.DB, threadId(params.id) ?? 0))?.id;
 		if (!tid) error(404, 'Not found');
 		const back = `/email/${tid}`;
@@ -118,7 +118,7 @@ export const actions: Actions = {
 	},
 
 	cancel: async ({ params, request, locals: { env, viewer } }) => {
-		execOnly(viewer);
+		businessOnly(viewer);
 		const tid = (await threadById(env.DB, threadId(params.id) ?? 0))?.id;
 		if (!tid) error(404, 'Not found');
 		const form = await readForm(request);
@@ -128,21 +128,21 @@ export const actions: Actions = {
 	},
 
 	done: async ({ params, locals: { env, viewer } }) => {
-		execOnly(viewer);
+		businessOnly(viewer);
 		const tid = (await threadById(env.DB, threadId(params.id) ?? 0))?.id;
 		if (tid) await run(env.DB, "UPDATE inbox_threads SET status = 'done' WHERE id = ?", tid);
 		redirect(303, '/email?ok=inbox-done');
 	},
 
 	reopen: async ({ params, locals: { env, viewer } }) => {
-		execOnly(viewer);
+		businessOnly(viewer);
 		const tid = (await threadById(env.DB, threadId(params.id) ?? 0))?.id;
 		if (tid) await run(env.DB, "UPDATE inbox_threads SET status = 'open' WHERE id = ?", tid);
 		redirect(303, `/email/${tid}?ok=reopened`);
 	},
 
 	unread: async ({ params, locals: { env, viewer } }) => {
-		execOnly(viewer);
+		businessOnly(viewer);
 		const tid = (await threadById(env.DB, threadId(params.id) ?? 0))?.id;
 		if (tid) await run(env.DB, 'UPDATE inbox_threads SET unread = 1 WHERE id = ?', tid);
 		redirect(303, '/email');

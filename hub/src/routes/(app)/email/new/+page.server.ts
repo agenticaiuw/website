@@ -3,7 +3,7 @@ import { clubTime, isDate, isTime } from '$lib/dates';
 import { readForm, str, withNotice } from '$lib/server/form';
 import { addressList, pickedFiles, recipientsOk, REPLY_FILES_LIMIT, scheduleNewMessage, sendNewMessage } from '$lib/server/inbox';
 import { tooBig } from '$lib/server/meetings';
-import { execOnly } from '$lib/server/perm';
+import { businessOnly } from '$lib/server/perm';
 import type { Actions, PageServerLoad } from './$types';
 
 const backUrl = (url: URL) => {
@@ -13,7 +13,7 @@ const backUrl = (url: URL) => {
 
 /** Compose a new email from the club's shared address in the Inbox reading pane. */
 export const load: PageServerLoad = async ({ url, locals: { env, viewer } }) => {
-	execOnly(viewer);
+	businessOnly(viewer);
 	return {
 		title: 'New email',
 		active: 'inbox' as const,
@@ -46,7 +46,7 @@ async function readNewCompose(request: Request, back: string) {
 
 export const actions: Actions = {
 	send: async ({ request, url, locals: { env, viewer } }) => {
-		execOnly(viewer);
+		businessOnly(viewer);
 		const back = backUrl(url);
 		const { subject, input } = await readNewCompose(request, back);
 		const sent = await sendNewMessage(env, viewer.id, subject, input, env.TIMEZONE);
@@ -56,7 +56,7 @@ export const actions: Actions = {
 
 	/** Outlook's Schedule send: kept until the time picked (club time), then the cron sends it. */
 	schedule: async ({ request, url, locals: { env, viewer } }) => {
-		execOnly(viewer);
+		businessOnly(viewer);
 		const back = backUrl(url);
 		const { form, subject, input } = await readNewCompose(request, back);
 		const [date, time] = str(form.send_at, 20).split('T');

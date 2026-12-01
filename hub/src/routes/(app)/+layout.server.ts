@@ -1,4 +1,4 @@
-import { isExec } from '$lib/perm';
+import { canRunBusiness, isExec } from '$lib/perm';
 import { all, first } from '$lib/server/db';
 import { unreadCount } from '$lib/server/inbox';
 import { loadKbConfig } from '$lib/server/kb-structure';
@@ -9,7 +9,7 @@ export const load: LayoutServerLoad = async ({ locals: { viewer, env } }) => {
 	const exec = isExec(viewer);
 	type TeamRow = { id: number; name: string; kind: 'exec' | 'project'; is_mine: number };
 	const [unread, openRow, teamRows, kbConfig, allLeads] = await Promise.all([
-		exec ? unreadCount(env.DB) : Promise.resolve(0),
+		canRunBusiness(viewer) ? unreadCount(env.DB) : Promise.resolve(0),
 		first<{ n: number }>(
 			env.DB,
 			`SELECT

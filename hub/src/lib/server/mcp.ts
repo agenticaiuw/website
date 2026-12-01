@@ -1549,11 +1549,11 @@ const TOOLS: ToolEntry[] = [
 		}
 	},
 
-	// ---------- Exec only: Shared Inbox & Email Admin ----------
+	// ---------- Exec & Business team: Shared Inbox; Exec only: Email Admin ----------
 	{
 		name: 'list_inbox',
-		description: 'List shared club inbox threads (execs only).',
-		allow: isExec,
+		description: 'List shared club inbox threads (execs and Business team).',
+		allow: canRunBusiness,
 		inputSchema: {
 			type: 'object',
 			properties: {
@@ -1574,8 +1574,8 @@ const TOOLS: ToolEntry[] = [
 	},
 	{
 		name: 'get_inbox_thread',
-		description: 'Read all messages in a shared club inbox thread (execs only).',
-		allow: isExec,
+		description: 'Read all messages in a shared club inbox thread (execs and Business team).',
+		allow: canRunBusiness,
 		inputSchema: {
 			type: 'object',
 			properties: { thread_id: { type: 'integer', description: 'Inbox thread ID' } },
@@ -1609,8 +1609,8 @@ const TOOLS: ToolEntry[] = [
 	},
 	{
 		name: 'send_email',
-		description: 'Send a new email from the club address (team@agenticaiuw.com) (execs only).',
-		allow: isExec,
+		description: 'Send a new email from the club address (team@agenticaiuw.com) (execs and Business team).',
+		allow: canRunBusiness,
 		inputSchema: {
 			type: 'object',
 			properties: {
@@ -1641,8 +1641,8 @@ const TOOLS: ToolEntry[] = [
 	},
 	{
 		name: 'reply_or_forward_email',
-		description: 'Reply to or forward an inbox thread (execs only).',
-		allow: isExec,
+		description: 'Reply to or forward an inbox thread (execs and Business team).',
+		allow: canRunBusiness,
 		inputSchema: {
 			type: 'object',
 			properties: {
@@ -1673,8 +1673,8 @@ const TOOLS: ToolEntry[] = [
 	},
 	{
 		name: 'schedule_email',
-		description: 'Schedule a new email or thread reply/forward to send later at a club-time YYYY-MM-DDTHH:MM timestamp (execs only).',
-		allow: isExec,
+		description: 'Schedule a new email or thread reply/forward to send later at a club-time YYYY-MM-DDTHH:MM timestamp (execs and Business team).',
+		allow: canRunBusiness,
 		inputSchema: {
 			type: 'object',
 			properties: {
@@ -1704,8 +1704,8 @@ const TOOLS: ToolEntry[] = [
 	},
 	{
 		name: 'update_inbox_thread',
-		description: 'Mark an inbox thread done, reopen it, mark it unread, or cancel a scheduled message (execs only).',
-		allow: isExec,
+		description: 'Mark an inbox thread done, reopen it, mark it unread, or cancel a scheduled message (execs and Business team).',
+		allow: canRunBusiness,
 		inputSchema: {
 			type: 'object',
 			properties: {
