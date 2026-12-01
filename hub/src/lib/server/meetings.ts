@@ -1,12 +1,12 @@
-import { addDays, daysBetween, isTime } from '../dates';
+import { addDays, daysBetween, isTime, todayIn } from '../dates';
 import { MAX_REPEATS, questionsOf, type AttendanceRow, type Content, type FormWithCount, type Revision } from '../meetings';
 export { canWrite } from '../meetings';
 import { isAllLeadTitle, meetingTeams } from '../meeting-teams';
 import { canEditMeeting, isExec } from '../perm';
-import type { AttendanceStatus, Env, FormResponse, Member, MeetingKind, MeetingRow, Viewer } from '../types';
+import type { AttendanceStatus, Env, FormResponse, Meeting, Member, MeetingKind, MeetingRow, Viewer } from '../types';
 import { all, first, HOST_NAMES, meetingById, MEETING_EXPECTED, MEETING_SELECT, MEETING_TEAMS_JSON, MEETING_VISIBLE, teamsByMember, visible } from './db';
 import { id, isHttpUrl, list, str } from './form';
-import { FILE_LIMIT, meetingFileType } from './meeting-content';
+import { FILE_LIMIT, mayCheckIn, meetingFileType } from './meeting-content';
 
 export const LIST_SELECT = `
 	SELECT m.*, tm.name AS team_name, tm.kind AS team_kind, ${HOST_NAMES}, ${MEETING_TEAMS_JSON},
@@ -157,6 +157,26 @@ export async function rosterFor(db: D1Database, m: MeetingRow) {
 		m.kind,
 		m.all_leads
 	);
+}
+
+/**
+ * Meetings on right now that the viewer can check in to, earliest first: the ones they're on, and
+ * club events. `status` is what they've already marked, if anything.
+ */
+export async function openCheckIns(db: D1Database, v: Viewer, zone: string, now = new Date()) {
+	const rows = await all<Pick<Meeting, 'id' | 'title' | 'kind' | 'date' | 'time' | 'end_time'> & { status: AttendanceStatus | null; self_report: number | null; listed: number }>(
+		db,
+		// `listed` is the same test rosterFor uses for one person: marked already, or expected at a meeting.
+		`SELECT m.id, m.title, m.kind, m.date, m.time, m.end_time, a.status, a.self_report,
+			(a.status IS NOT NULL OR (m.kind = 'meeting' AND ${MEETING_EXPECTED.replaceAll('?1', 'm.id')})) AS listed
+		 FROM meetings m JOIN members mb ON mb.id = ?1
+		 LEFT JOIN attendance a ON a.meeting_id = m.id AND a.member_id = mb.id
+		 WHERE m.date = ?2 AND ${visible(v, MEETING_VISIBLE)}
+		 ORDER BY m.time, m.id`,
+		v.id,
+		todayIn(zone, now)
+	);
+	return rows.filter((r) => mayCheckIn(r, zone, r.listed ? r : null, now)).map(({ id, title, status }) => ({ id, title, status }));
 }
 
 export async function attendanceHistory(db: D1Database, m: MeetingRow, v: Viewer) {

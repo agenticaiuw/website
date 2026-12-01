@@ -35,6 +35,7 @@
 	const links = $derived.by(() => {
 		const list: [NavKey, string, string][] = [
 			['home', '/', 'My work'],
+			['meetings', '/meetings', 'Meetings'],
 			['handbook', '/handbook', data.kbLabel || 'Knowledge base']
 		];
 		if (isExec(viewer)) list.push(['inbox', '/email', 'Email']);
@@ -43,7 +44,6 @@
 	const moreLinks = $derived.by(() => {
 		const list: MoreItem[] = [
 			{ key: 'people', href: '/people', label: 'People', desc: 'Member directory & roster' },
-			{ key: 'meetings', href: '/meetings', label: 'Meetings', desc: 'Team meetings & club events' },
 			{ key: 'tasks', href: '/tasks', label: 'Tasks', desc: 'Open, overdue & done tasks' },
 			{ key: 'hive-iphone', href: '/hive-iphone', label: 'Hive iPhone', desc: 'Register your iPhone for Hive' }
 		];
@@ -61,6 +61,7 @@
 	const myTeamIds = $derived(new Set(data.myTeams.map((t) => t.id)));
 	const otherTeams = $derived(data.allTeams.filter((t) => !myTeamIds.has(t.id)));
 	const isMoreItemActive = (key: NavKey) => active === key;
+	const onOtherTeam = $derived(otherTeams.some((t) => t.id === activeTeamId));
 	const inMore = $derived(moreLinks.some((item) => isMoreItemActive(item.key)));
 
 	// A conversation page sends its own count, after marking itself read.
@@ -71,7 +72,7 @@
 	let moreOpen = $state(false);
 	let moreBtn = $state<HTMLButtonElement | null>(null);
 	let morePop = $state<HTMLDivElement | null>(null);
-	let popPos = $state({ top: 0, left: 0 });
+	let popPos = $state({ top: 0, left: 0, maxHeight: 0 });
 
 	let whoOpen = $state(false);
 	let whoBtn = $state<HTMLButtonElement | null>(null);
@@ -85,14 +86,17 @@
 		const popW = morePop?.offsetWidth || 248;
 		const popH = morePop?.offsetHeight || 260;
 		if (mobile) {
+			const top = rect.bottom + 8;
 			popPos = {
-				top: Math.min(rect.bottom + 8, window.innerHeight - popH - 12),
-				left: Math.max(12, Math.min(rect.left, window.innerWidth - popW - 12))
+				top,
+				left: Math.max(12, Math.min(rect.left, window.innerWidth - popW - 12)),
+				maxHeight: window.innerHeight - top - 12
 			};
 		} else {
 			popPos = {
 				top: Math.max(12, Math.min(rect.top - 6, window.innerHeight - popH - 12)),
-				left: Math.min(rect.right + 10, window.innerWidth - popW - 12)
+				left: Math.min(rect.right + 10, window.innerWidth - popW - 12),
+				maxHeight: window.innerHeight - 24
 			};
 		}
 	}
@@ -216,6 +220,7 @@
 				type="button"
 				class="nav-more-btn"
 				class:is-open={moreOpen}
+				class:on-other-team={onOtherTeam}
 				bind:this={moreBtn}
 				aria-haspopup="menu"
 				aria-expanded={moreOpen}
@@ -247,7 +252,7 @@
 					<span class="nav-section-label">All teams</span>
 				</div>
 				{#each otherTeams as t (t.id)}
-					<a href="/teams/{t.id}" aria-current={activeTeamId === t.id ? 'page' : undefined}>
+					<a class="nav-other-team" href="/teams/{t.id}" aria-current={activeTeamId === t.id ? 'page' : undefined}>
 						<span class="nav-team-dot" class:exec={t.kind === 'exec'} aria-hidden="true"></span>
 						<span class="nav-team-name">{t.name}</span>
 					</a>
@@ -282,7 +287,7 @@
 			role="menu"
 			aria-label="More pages"
 			bind:this={morePop}
-			style="top:{popPos.top}px;left:{popPos.left}px"
+			style="top:{popPos.top}px;left:{popPos.left}px;max-height:{popPos.maxHeight}px"
 		>
 			{#each moreLinks as item (item.key)}
 				{#if item.divider}<div class="nav-more-sep" role="separator"></div>{/if}
@@ -301,6 +306,21 @@
 					</span>
 				</a>
 			{/each}
+			{#if otherTeams.length}
+				<!-- Phones only: the sidebar lists these itself. -->
+				<div class="nav-more-teams">
+					<div class="nav-more-sep" role="separator"></div>
+					<div class="nav-section">
+						<span class="nav-section-label">All teams</span>
+					</div>
+					{#each otherTeams as t (t.id)}
+						<a href="/teams/{t.id}" role="menuitem" aria-current={activeTeamId === t.id ? 'page' : undefined} onclick={() => (moreOpen = false)}>
+							<span class="nav-team-dot" class:exec={t.kind === 'exec'} aria-hidden="true"></span>
+							<span class="nav-more-label">{t.name}</span>
+						</a>
+					{/each}
+				</div>
+			{/if}
 		</div>
 	{/if}
 	{#if whoOpen}

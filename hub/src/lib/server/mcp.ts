@@ -695,13 +695,17 @@ const TOOLS: ToolEntry[] = [
 		description: 'Self check-in to a meeting you are on.',
 		inputSchema: {
 			type: 'object',
-			properties: { id: { type: 'integer', description: 'Meeting ID' } },
+			properties: {
+				id: { type: 'integer', description: 'Meeting ID' },
+				status: { type: 'string', enum: ['present', 'late'], description: 'present = Here (the default), late = Partial' }
+			},
 			required: ['id']
 		},
 		run: async (_env, _v, args, dispatch) => {
 			const mid = n(args.id);
 			if (!mid) throw new Error('id is required.');
-			return dispatch(`/meetings/${mid}/check-in`, {});
+			// The route takes the same two answers as the page's Here / Partial buttons.
+			return dispatch(`/meetings/${mid}/check-in`, { status: args.status === 'late' ? 'late' : 'present' });
 		}
 	},
 	{

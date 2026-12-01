@@ -1,4 +1,4 @@
-import type { Meeting } from '../types.ts';
+import type { AttendanceStatus, Meeting } from '../types.ts';
 import { todayIn } from '../dates.ts';
 
 export const FILE_LIMIT = 8 * 1024 * 1024;
@@ -12,6 +12,21 @@ export function meetingTiming(m: Pick<Meeting, 'date' | 'time' | 'end_time'>, ti
 	const started = date > m.date || (date === m.date && time >= m.time);
 	const ended = date > m.date || (date === m.date && !!m.end_time && time >= m.end_time);
 	return { started, ended };
+}
+
+/**
+ * Whether someone may mark themselves here: the meeting is on, it's theirs (or a club event), and
+ * no one else has marked them. `mine` is their row on the meeting's roster, if they're on it.
+ * My work and the meeting's page both show the check-in by this one rule.
+ */
+export function mayCheckIn(
+	m: Pick<Meeting, 'kind' | 'date' | 'time' | 'end_time'>,
+	timeZone: string,
+	mine: { status: AttendanceStatus | null; self_report: number | null } | null | undefined,
+	now = new Date()
+) {
+	const timing = meetingTiming(m, timeZone, now);
+	return timing.started && !timing.ended && (m.kind === 'event' || !!mine) && (!mine?.status || mine.self_report === 1);
 }
 
 // Adapted from the tracker. Validate the name and file signature independently of the browser MIME type.

@@ -159,4 +159,14 @@ test('MCP tools enforce team visibility and allow members to manage their own ta
 	);
 	assert.equal((custom?.result as { structuredContent: { ok: boolean } }).structuredContent.ok, true);
 	assert.deepEqual(dispatched[1], { path: '/forms/club-needs?/submit', fields: { q1: 'More workshops' } });
+
+	// Checking in sends one of the two answers the route accepts: Here unless Partial is asked for.
+	for (const [args, status] of [
+		[{ id: 12 }, 'present'],
+		[{ id: 12, status: 'late' }, 'late']
+	] as const) {
+		const checkIn = await handleMcpMessage(env, memberViewer, { jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name: 'check_in_meeting', arguments: args } }, fakeDispatch);
+		assert.equal((checkIn?.result as { structuredContent: { ok: boolean } }).structuredContent.ok, true);
+		assert.deepEqual(dispatched.at(-1), { path: '/meetings/12/check-in', fields: { status } });
+	}
 });

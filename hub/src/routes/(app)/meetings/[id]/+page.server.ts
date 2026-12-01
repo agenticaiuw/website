@@ -5,7 +5,7 @@ import { canEditMeeting, isExec } from '$lib/perm';
 import { activeMembers, all, meetingById, nowIso, roster, TASK_SELECT } from '$lib/server/db';
 import { readForm, str } from '$lib/server/form';
 import { canEdit as canEditKb, pagesFor as kbPagesFor } from '$lib/server/knowledge';
-import { meetingTiming } from '$lib/server/meeting-content';
+import { mayCheckIn, meetingTiming } from '$lib/server/meeting-content';
 import { loadMeeting } from '$lib/server/meeting-access';
 import {
 	attendanceHistory,
@@ -187,7 +187,7 @@ export const load: PageServerLoad = async ({ params, url, locals: { env, viewer:
 		ended: timing.ended,
 		selectedView: (view && VIEWS.includes(view) ? view : 'meeting') as MeetingView,
 		defaultDue: addDays(m.date > today ? m.date : today, 7),
-		canCheckIn: timing.started && !timing.ended && (m.kind === 'event' || !!myAttendance) && (!myAttendance?.status || myAttendance.self_report === 1),
+		canCheckIn: mayCheckIn(m, zone, myAttendance),
 		myStatus: myAttendance?.status ?? null
 	};
 };

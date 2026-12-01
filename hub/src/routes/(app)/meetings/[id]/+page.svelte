@@ -4,7 +4,7 @@
 	import { page } from '$app/state';
 	import { addRow, allPresent, attendanceAutosave, backdropClose, opensDialog } from '$lib/actions.js';
 	import AttendanceHistory from '$lib/components/AttendanceHistory.svelte';
-	import Choice from '$lib/components/Choice.svelte';
+	import CheckIn from '$lib/components/CheckIn.svelte';
 	import Empty from '$lib/components/Empty.svelte';
 	import Field from '$lib/components/Field.svelte';
 	import MeetingAgenda from '$lib/components/MeetingAgenda.svelte';
@@ -104,6 +104,10 @@
 		{/if}
 	{/snippet}
 </PageHead>
+
+{#if data.canCheckIn}
+	<CheckIn id={m.id} status={data.myStatus} back={view === 'meeting' ? `/meetings/${m.id}` : `/meetings/${m.id}?view=${view}`} />
+{/if}
 
 <div data-meeting-tabs>
 	<!-- svelte-ignore a11y_no_noninteractive_element_to_interactive_role -->
@@ -260,21 +264,6 @@
 	</div>
 
 	<div id="meeting-attendance-panel" class="meeting-tab-panel" role="tabpanel" aria-labelledby="attendance-tab" hidden={view !== 'attendance'}>
-		{#if data.canCheckIn}
-			<form method="post" action="/meetings/{m.id}/check-in" class="card stack" use:attendanceAutosave>
-				<strong>Your attendance</strong>
-				<Choice
-					name="status"
-					label="Check in"
-					selected={data.myStatus ?? 'present'}
-					options={[
-						['present', 'Here'],
-						['late', 'Partial']
-					]}
-				/>
-				<noscript><div><button class="btn small primary">Save check-in</button></div></noscript>
-			</form>
-		{/if}
 		<h2 class="section-title attendance-heading">
 			Attendance <span class="muted">{marked.length ? `${present}/${marked.length} present` : ''}</span>
 			{#if data.editable && roster.length > 0}<button type="button" class="link-btn" form="meeting-attendance" use:allPresent>Mark everyone present</button>{/if}

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { opensDialog } from '$lib/actions.js';
 	import BoardTaskList from '$lib/components/BoardTaskList.svelte';
+	import CheckIn from '$lib/components/CheckIn.svelte';
 	import Field from '$lib/components/Field.svelte';
 	import MeetingList from '$lib/components/MeetingList.svelte';
 	import PageHead from '$lib/components/PageHead.svelte';
@@ -27,6 +28,9 @@
 >
 	{#snippet actions()}<a class="btn primary" href="/tasks/new">New task</a>{/snippet}
 </PageHead>
+{#each data.checkIns as c (c.id)}
+	<CheckIn id={c.id} status={c.status} title={c.title} back="/" />
+{/each}
 {#if data.clubOverdue && data.clubOverdue.n > 0}
 	{@const c = data.clubOverdue}
 	<p class="callout">
