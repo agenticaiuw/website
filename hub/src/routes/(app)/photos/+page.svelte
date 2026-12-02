@@ -277,7 +277,7 @@
 					<span class="photo-name" title={f.name}>{f.name}</span>
 					{#if dateStr}<span class="photo-date">{dateStr}</span>{/if}
 					<span class="photo-meta">
-						{formatBytes(f.size)}{#if f.team_name} · {f.team_name}{/if}
+						{formatBytes(f.size)}{#if f.team_name}{' · '}{#if f.team_id}<a href="/teams/{f.team_id}">{f.team_name}</a>{:else}{f.team_name}{/if}{/if}
 					</span>
 				</div>
 				<div class="photo-actions">

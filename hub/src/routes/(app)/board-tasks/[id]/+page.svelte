@@ -39,7 +39,16 @@
 				</dd>
 			</div>
 			<div><dt>Due</dt><dd>{formatDate(task.due_date, data.today)}</dd></div>
-			<div><dt>Assigned to</dt><dd>{[task.people, task.subteams].filter(Boolean).join(' · ') || 'Unassigned'}</dd></div>
+			<div>
+				<dt>Assigned to</dt>
+				<dd>
+					{#if data.assignedPeopleList.length || data.assignedSubteamsList.length}
+						{#each data.assignedPeopleList as p, i}{#if i}{', '}{/if}<a href="/people/{p.id}">{p.name}</a>{/each}{#if data.assignedPeopleList.length && data.assignedSubteamsList.length}{' · '}{/if}{#each data.assignedSubteamsList as s, i}{#if i}{', '}{/if}<a href="/teams/{task.team_id}?subteam={s.id}">{s.name}</a>{/each}
+					{:else}
+						Unassigned
+					{/if}
+				</dd>
+			</div>
 		</dl>
 		{#if !task.is_assigned && v.teamIds.has(task.team_id) && ['open', 'in_progress'].includes(task.status)}
 			<PostButton action="{href}/claim" label="Take it" back={href} />
@@ -66,7 +75,7 @@
 			<ol class="timeline">
 				{#each data.activity as a, i (i)}
 					<li class="ev">
-						<div class="ev-head"><b>{a.name}</b> {a.kind}<time>{formatTimestamp(a.created_at, data.timeZone)}</time></div>
+						<div class="ev-head"><b><a href="/people/{a.member_id}">{a.name}</a></b> {a.kind}<time>{formatTimestamp(a.created_at, data.timeZone)}</time></div>
 						{#if a.kind === 'comment'}<Markdown text={a.body} />{:else if a.body}<p>{a.body}</p>{/if}
 					</li>
 				{/each}

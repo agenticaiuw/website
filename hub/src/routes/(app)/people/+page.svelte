@@ -15,15 +15,33 @@
 			? data.rows.reduce((s, r) => ({ open: s.open + r.open, overdue: s.overdue + r.overdue, people: s.people + (r.overdue ? 1 : 0) }), { open: 0, overdue: 0, people: 0 })
 			: { open: 0, overdue: 0, people: 0 }
 	);
+	const teamIdByName = $derived(new Map(data.teams.map((t) => [t.name, t.id])));
+	const splitTeams = (names: string | null) =>
+		(names ?? '')
+			.split(',')
+			.map((s) => s.trim())
+			.filter(Boolean);
 </script>
+
+{#snippet teamLinks(names: string | null)}
+	{@const list = splitTeams(names)}
+	{#if list.length}
+		{#each list as name, i}{#if i}{', '}{/if}{#if teamIdByName.has(name)}<a href="/teams/{teamIdByName.get(name)}">{name}</a>{:else}{name}{/if}{/each}
+	{:else}
+		<span class="muted">—</span>
+	{/if}
+{/snippet}
 
 {#if !data.exec}
 	<PageHead title="People" sub="Everyone on the club roster." />
 	<ul class="roster">
 		{#each data.roster as r}
+			{@const meta = [r.title, r.role === 'exec' && 'Exec', r.major].filter(Boolean).join(' · ')}
 			<li>
 				<a href="/people/{r.id}">{r.name}</a>
-				<span class="muted">{[r.title, r.role === 'exec' && 'Exec', r.major, r.team_names].filter(Boolean).join(' · ')}</span>
+				<span class="muted">
+					{meta}{#if meta && r.team_names}{' · '}{/if}{#if r.team_names}{@render teamLinks(r.team_names)}{/if}
+				</span>
 			</li>
 		{/each}
 	</ul>
@@ -82,13 +100,13 @@
 							<div class="muted small">{r.email}</div>
 							{#if r.major}<div class="muted small">{r.major}</div>{/if}
 						</td>
-						<td class="small">{#if r.team_names}{r.team_names}{:else}<span class="muted">—</span>{/if}</td>
+						<td class="small">{@render teamLinks(r.team_names)}</td>
 						<td class="num"><a href="/tasks?assignee={r.id}">{r.open}</a></td>
 						<td class="num{r.overdue ? ' bad' : ''}"><a href="/tasks?status=overdue&assignee={r.id}">{r.overdue}</a></td>
-						<td class="num">{r.done}</td>
+						<td class="num"><a href="/tasks?status=done&assignee={r.id}">{r.done}</a></td>
 						<td class="num">{pct(r.on_time, r.done)}</td>
 						<td class="num">
-							{attendanceRate(r)}
+							<a href="/people/{r.id}">{attendanceRate(r)}</a>
 							{#if r.marked > 0}<div class="muted small">{r.attended}/{r.marked - r.excused}</div>{/if}
 						</td>
 					</tr>

@@ -29,7 +29,7 @@
 						<div class="commit-main">
 							<span class="commit-msg">{c.note || 'Updated document'}</span>
 							<span class="commit-meta">
-								<strong>{c.name ?? 'Someone'}</strong> · {formatTimestamp(c.edited_at, zone)}
+								{#if c.edited_by && c.name}<strong><a href="/people/{c.edited_by}">{c.name}</a></strong>{:else}<strong>{c.name ?? 'Someone'}</strong>{/if} · {formatTimestamp(c.edited_at, zone)}
 							</span>
 						</div>
 						<div class="commit-badges">

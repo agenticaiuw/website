@@ -84,8 +84,7 @@
 										>{item.name}</a
 									>
 									<span class="hint"
-										>{kind(item)} · Added by {item.author_name ?? 'Unknown'} · <a href="/meetings/{item.meeting_id}?view=library">{item.meeting_title}</a> · Meeting created by {item.creator_name ??
-											'Unknown'}</span
+										>{kind(item)} · Added by {#if item.author_id && item.author_name}<a href="/people/{item.author_id}">{item.author_name}</a>{:else}{item.author_name ?? 'Unknown'}{/if} · <a href="/meetings/{item.meeting_id}?view=library">{item.meeting_title}</a> · Meeting created by {#if item.creator_id && item.creator_name}<a href="/people/{item.creator_id}">{item.creator_name}</a>{:else}{item.creator_name ?? 'Unknown'}{/if}</span
 									>
 								</div>
 							</li>
