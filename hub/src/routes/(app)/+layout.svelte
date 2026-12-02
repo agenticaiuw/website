@@ -10,7 +10,7 @@
 	type SideTeam = { id: number; name: string; kind: 'exec' | 'project' };
 	let { data, children }: { data: { viewer: import('$lib/types').Viewer; collab: boolean; unread: number; openWork: number; myTeams: SideTeam[]; allLeads?: boolean; allTeams: SideTeam[]; kbLabel?: string }; children: Snippet } = $props();
 
-	type NavKey = 'home' | 'tasks' | 'meetings' | 'people' | 'handbook' | 'files' | 'hive-iphone' | 'site' | 'inbox' | 'collaboration' | 'connect' | 'settings' | 'more';
+	type NavKey = 'home' | 'tasks' | 'meetings' | 'people' | 'handbook' | 'photos' | 'files' | 'hive-iphone' | 'site' | 'inbox' | 'collaboration' | 'connect' | 'settings' | 'more';
 
 	/** Simple line icons for the sidebar, drawn on a 24px grid. */
 	const ICONS: Record<NavKey, string> = {
@@ -19,6 +19,7 @@
 		meetings: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
 		people: '<circle cx="9.5" cy="8.5" r="3.25"/><path d="M3.5 19a6 6 0 0 1 12 0"/><circle cx="17" cy="9.5" r="2.5"/><path d="M16.5 14.5a4.5 4.5 0 0 1 4 4.5"/>',
 		handbook: '<path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5v-15Z"/><path d="M5 19.5A1.5 1.5 0 0 0 6.5 21H19v-3M9 7.5h6"/>',
+		photos: '<rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="m20.5 15.5-4.5-4.5-6.5 6.5"/>',
 		files: '<path d="M3.5 7.5A2 2 0 0 1 5.5 5.5H10l2 2h6.5a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-10Z"/>',
 		'hive-iphone': '<rect x="7" y="2.5" width="10" height="19" rx="2.2"/><path d="M10.5 18h3"/>',
 		site: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v4.75l3 1.75"/>',
@@ -36,7 +37,8 @@
 		const list: [NavKey, string, string][] = [
 			['home', '/', 'Home'],
 			['meetings', '/meetings', 'Meetings'],
-			['handbook', '/handbook', data.kbLabel || 'Knowledge base']
+			['handbook', '/handbook', data.kbLabel || 'Knowledge base'],
+			['photos', '/photos', 'Photos']
 		];
 		if (canRunBusiness(viewer)) list.push(['inbox', '/email', 'Email']);
 		return list;

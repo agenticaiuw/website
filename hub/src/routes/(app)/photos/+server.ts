@@ -1,0 +1,90 @@
+import { error, json, redirect } from '@sveltejs/kit';
+import { isExec } from '$lib/perm';
+import { all, run } from '$lib/server/db';
+import { addFiles, canRemoveFile, UPLOAD_LIMIT, uploadPlaces, type ClubFile } from '$lib/server/files';
+import type { RequestHandler } from './$types';
+
+export const POST: RequestHandler = async ({ request, locals: { env, viewer: v } }) => {
+	const wantsJson = request.headers.get('accept')?.includes('application/json');
+	const done = (ok: string, extra: Record<string, unknown> = {}) =>
+		wantsJson ? json({ ok: true, notice: ok, ...extra }) : redirect(303, `/photos?ok=${ok}`);
+	const fail = (code: string, status = 400) =>
+		wantsJson ? json({ ok: false, error: code }, { status }) : redirect(303, `/photos?error=${code}`);
+
+	const contentLength = Number(request.headers.get('content-length') || '0');
+	if (contentLength > UPLOAD_LIMIT + 512 * 1024) return fail('too-large', 413);
+
+	let form: FormData;
+	try {
+		form = await request.formData();
+	} catch {
+		return fail('too-large', 413);
+	}
+
+	const op = String(form.get('op') ?? '').trim();
+
+	if (op === 'group-photos') {
+		const groupName = String(form.get('photo_group') ?? '').trim().slice(0, 120);
+		const keys = String(form.get('keys') ?? '')
+			.split(',')
+			.map((k) => k.trim())
+			.filter(Boolean);
+		if (!keys.length) return fail('missing');
+		const rows = await all<Pick<ClubFile, 'key' | 'team_id' | 'uploaded_by'>>(
+			env.DB,
+			`SELECT key, team_id, uploaded_by FROM club_files WHERE removed_at = '' AND key IN (SELECT value FROM json_each(?))`,
+			JSON.stringify(keys)
+		);
+		const allowed = rows.filter((r) => canRemoveFile(v, r)).map((r) => r.key);
+		if (!allowed.length) error(403, 'Forbidden');
+		await run(
+			env.DB,
+			`UPDATE club_files SET photo_group = ? WHERE removed_at = '' AND key IN (SELECT value FROM json_each(?))`,
+			groupName,
+			JSON.stringify(allowed)
+		);
+		return done('saved', { photo_group: groupName, count: allowed.length });
+	}
+
+	if (op === 'rename-group') {
+		const oldName = String(form.get('old_group') ?? '').trim();
+		const newName = String(form.get('new_group') ?? '').trim().slice(0, 120);
+		if (!oldName) return fail('missing');
+		const rows = await all<Pick<ClubFile, 'key' | 'team_id' | 'uploaded_by'>>(
+			env.DB,
+			`SELECT key, team_id, uploaded_by FROM club_files WHERE removed_at = '' AND photo_group = ?`,
+			oldName
+		);
+		const allowed = rows.filter((r) => canRemoveFile(v, r)).map((r) => r.key);
+		if (!allowed.length) error(403, 'Forbidden');
+		await run(
+			env.DB,
+			`UPDATE club_files SET photo_group = ? WHERE removed_at = '' AND key IN (SELECT value FROM json_each(?))`,
+			newName,
+			JSON.stringify(allowed)
+		);
+		return done('saved', { photo_group: newName });
+	}
+
+	const rawTeam = String(form.get('team_id') ?? '').trim();
+	const teamId = rawTeam ? Number(rawTeam) : null;
+	if (teamId !== null && (!Number.isInteger(teamId) || teamId <= 0)) return fail('selection');
+	const places = await uploadPlaces(env.DB, v);
+	if (!places.some((p) => p.id === teamId)) {
+		if (!isExec(v)) error(403, 'Forbidden');
+		return fail('selection');
+	}
+
+	const photoGroup = String(form.get('photo_group') ?? '').trim().slice(0, 120);
+	const files = form.getAll('file').filter((x): x is File => x instanceof File && x.size > 0);
+	if (!files.length) return fail('missing');
+	if (files.some((f) => f.size > UPLOAD_LIMIT)) return fail('too-large', 413);
+	if (files.some((f) => !f.type.startsWith('image/'))) return fail('invalid-type', 400);
+
+	const uploads: { name: string; type: string; bytes: ArrayBuffer }[] = [];
+	for (const f of files) {
+		uploads.push({ name: f.name, type: f.type, bytes: await f.arrayBuffer() });
+	}
+	if (!(await addFiles(env, v.id, teamId, uploads, 'Photos', photoGroup))) return fail('files-full', 413);
+	return done('uploaded', { count: uploads.length });
+};
