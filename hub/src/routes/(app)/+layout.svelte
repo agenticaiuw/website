@@ -37,8 +37,7 @@
 		const list: [NavKey, string, string][] = [
 			['home', '/', 'Home'],
 			['meetings', '/meetings', 'Meetings'],
-			['handbook', '/handbook', data.kbLabel || 'Knowledge base'],
-			['photos', '/photos', 'Photos']
+			['handbook', '/handbook', data.kbLabel || 'Knowledge base']
 		];
 		if (canRunBusiness(viewer)) list.push(['inbox', '/email', 'Email']);
 		return list;
@@ -47,6 +46,7 @@
 		const list: MoreItem[] = [
 			{ key: 'people', href: '/people', label: 'People', desc: 'Member directory & roster' },
 			{ key: 'tasks', href: '/tasks', label: 'Tasks', desc: 'Open, overdue & done tasks' },
+			{ key: 'photos', href: '/photos', label: 'Photos', desc: 'Club & team photo gallery' },
 			{ key: 'hive-iphone', href: '/hive-iphone', label: 'Hive iPhone', desc: 'Register your iPhone for Hive' }
 		];
 		if (isExec(viewer) && data.collab) {
