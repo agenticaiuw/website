@@ -67,3 +67,10 @@
 		<p class="hint" style="margin: 0;">No meeting notes yet.</p>
 	{/if}
 </section>
+
+<style>
+	.meeting-summary {
+		border-left: 3px solid var(--accent);
+		background: color-mix(in srgb, var(--surface) 78%, var(--bg));
+	}
+</style>

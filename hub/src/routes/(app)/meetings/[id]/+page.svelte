@@ -8,9 +8,8 @@
 	import Empty from '$lib/components/Empty.svelte';
 	import Field from '$lib/components/Field.svelte';
 	import MeetingAgenda from '$lib/components/MeetingAgenda.svelte';
+	import MeetingAgendaItems from '$lib/components/MeetingAgendaItems.svelte';
 	import MeetingCall, { type CallPeerSummary } from '$lib/components/MeetingCall.svelte';
-	import MeetingChecklist from '$lib/components/MeetingChecklist.svelte';
-	import MeetingDecisionsList from '$lib/components/MeetingDecisionsList.svelte';
 	import MeetingFiles from '$lib/components/MeetingFiles.svelte';
 	import MeetingSummary from '$lib/components/MeetingSummary.svelte';
 	import Markdown from '$lib/components/Markdown.svelte';
@@ -179,10 +178,9 @@
 		{#key m.id}
 			<div class:grid-2={hasBeforeAside} class:wide-left={hasBeforeAside}>
 				<div class="stack">
-					<!-- The checklist and the decisions are parts of the agenda, each item still its own record. -->
+					<!-- One unified agenda list: go through items one by one and check them off. -->
 					<MeetingAgenda {m} content={data.content} checklist={data.checklist} decisions={data.decisions}>
-						<MeetingChecklist {m} checklist={data.checklist} started={data.started} />
-						<MeetingDecisionsList {m} decisions={data.decisions} kbPages={data.kbPages} started={data.started} />
+						<MeetingAgendaItems {m} checklist={data.checklist} decisions={data.decisions} kbPages={data.kbPages} />
 					</MeetingAgenda>
 				</div>
 				{#if hasBeforeAside}

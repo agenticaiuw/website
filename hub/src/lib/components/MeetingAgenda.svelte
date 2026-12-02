@@ -24,7 +24,9 @@
 		children?: Snippet;
 	} = $props();
 	/** So the agenda isn't called empty when it has a checklist or decisions. */
-	const hasItems = $derived(checklist.length + decisions.length > 0);
+	const totalItems = $derived(checklist.length + decisions.length);
+	const doneItems = $derived(checklist.filter((c) => c.done).length + decisions.filter((d) => !!d.summary).length);
+	const hasItems = $derived(totalItems > 0);
 
 	/** Combine m.agenda with any legacy structured agenda items so nothing is ever lost. */
 	const fullAgenda = $derived.by(() => {
@@ -102,10 +104,12 @@
 	});
 </script>
 
-<section class="card stack meeting-doc" aria-label="Agenda" id="agenda">
+<section class="card stack meeting-doc meeting-before-card" aria-label="Agenda" id="agenda">
 	<div class="agenda-heading">
-		<h2 class="section-title" style="margin: 0;">Agenda</h2>
-		{#if !editing}<button type="button" class="btn small" onclick={startEdit}>{fullAgenda ? 'Edit agenda' : 'Write agenda'}</button>{/if}
+		<h2 class="section-title" style="margin: 0;">
+			Agenda {#if totalItems}<span class="muted" style="font-weight: 400; font-size: 0.9rem;">· {doneItems}/{totalItems}</span>{/if}
+		</h2>
+		{#if !editing}<button type="button" class="btn small" onclick={startEdit}>{fullAgenda || hasItems ? 'Edit' : 'Write agenda'}</button>{/if}
 	</div>
 	{#if editing}
 		<form method="post" action="/meetings/{m.id}/agenda" class="stack doc-editor" onsubmit={() => dropDraft(draftKey)}>
