@@ -112,7 +112,7 @@
 		{#if !editing}<button type="button" class="btn small" onclick={startEdit}>{fullAgenda || hasItems ? 'Edit' : 'Write agenda'}</button>{/if}
 	</div>
 	{#if editing}
-		<form method="post" action="/meetings/{m.id}/agenda" class="stack doc-editor" onsubmit={() => dropDraft(draftKey)}>
+		<form method="post" action="/meetings/{m.id}/agenda" class="stack doc-editor" onsubmit={() => dropDraft(draftKey)} onhubsubmitted={stopEdit}>
 			<input type="hidden" name="base" value={opened.base} />
 			<input type="hidden" name="checklist_ids" value={opened.checklistIds} />
 			<input type="hidden" name="decision_ids" value={opened.decisionIds} />

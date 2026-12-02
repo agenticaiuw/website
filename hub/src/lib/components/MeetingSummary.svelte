@@ -52,7 +52,7 @@
 		{#if !editing}<button type="button" class="btn small" onclick={startEdit}>{fullNotes ? 'Edit notes' : 'Write notes'}</button>{/if}
 	</div>
 	{#if editing}
-		<form method="post" action="/meetings/{m.id}/summary" class="stack doc-editor" onsubmit={() => dropDraft(draftKey)}>
+		<form method="post" action="/meetings/{m.id}/summary" class="stack doc-editor" onsubmit={() => dropDraft(draftKey)} onhubsubmitted={stopEdit}>
 			<Field label="Meeting notes (Markdown)" hint="# Heading, - bullet, **bold**, [link](https://…)">
 				<textarea name="notes" maxlength={50000} {rows} bind:value={draft} use:growToFit={draft}></textarea>
 			</Field>

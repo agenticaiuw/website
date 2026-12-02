@@ -1,6 +1,6 @@
 <script lang="ts">
-	import type { Snippet } from 'svelte';
-	import { afterNavigate, replaceState } from '$app/navigation';
+	import { onMount, type Snippet } from 'svelte';
+	import { afterNavigate, goto, invalidateAll, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import Notice from '$lib/components/Notice.svelte';
 	import { ERRORS, FLASH } from '$lib/flash';
@@ -194,6 +194,85 @@
 			url.searchParams.delete('error');
 			replaceState(url, page.state);
 		}
+	});
+
+	// Intercept standard POST forms across the Hub so checking off tasks, toggling states, and saving
+	// inline edits update in place without a full browser reload or jumping back to the top of the page.
+	onMount(() => {
+		const onSubmit = async (e: SubmitEvent) => {
+			if (e.defaultPrevented) return;
+			const form = e.target;
+			if (!(form instanceof HTMLFormElement)) return;
+			const method = (form.getAttribute('method') ?? form.method ?? 'get').toLowerCase();
+			if (method !== 'post') return;
+			if (form.hasAttribute('data-sveltekit-reload') || form.hasAttribute('data-native-submit') || form.target) return;
+			if (form.dataset.submitting === '1') {
+				e.preventDefault();
+				return;
+			}
+
+			e.preventDefault();
+			form.dataset.submitting = '1';
+			const scrollX = window.scrollX;
+			const scrollY = window.scrollY;
+
+			try {
+				const submitter = e.submitter;
+				let body: FormData;
+				try {
+					body = submitter instanceof HTMLElement ? new FormData(form, submitter) : new FormData(form);
+				} catch {
+					body = new FormData(form);
+				}
+				const action =
+					(submitter instanceof HTMLButtonElement || submitter instanceof HTMLInputElement) && submitter.getAttribute('formaction')
+						? submitter.formAction
+						: form.action || location.href;
+
+				const res = await fetch(action, {
+					method: 'POST',
+					body,
+					redirect: 'follow',
+					credentials: 'same-origin'
+				});
+
+				const dest = new URL(res.url || location.href, location.href);
+				if (dest.origin !== location.origin) {
+					location.href = dest.href;
+					return;
+				}
+
+				const nextNotice = read(dest);
+				if (nextNotice.ok || nextNotice.err) {
+					notices = { ...nextNotice, key: notices.key + 1 };
+				}
+				dest.searchParams.delete('ok');
+				dest.searchParams.delete('error');
+
+				const samePage = dest.pathname === location.pathname && dest.search === location.search;
+				form.dispatchEvent(new CustomEvent('hubsubmitted', { bubbles: true }));
+				form.closest('dialog')?.close();
+
+				if (samePage) {
+					await invalidateAll();
+					requestAnimationFrame(() => window.scrollTo(scrollX, scrollY));
+				} else {
+					const samePath = dest.pathname === location.pathname;
+					await goto(dest.pathname + dest.search + dest.hash, {
+						invalidateAll: true,
+						noScroll: samePath
+					});
+					if (samePath) requestAnimationFrame(() => window.scrollTo(scrollX, scrollY));
+				}
+			} catch {
+				notices = { ok: '', err: 'Could not save that change. Try again.', key: notices.key + 1 };
+			} finally {
+				delete form.dataset.submitting;
+			}
+		};
+
+		document.addEventListener('submit', onSubmit);
+		return () => document.removeEventListener('submit', onSubmit);
 	});
 </script>
 
