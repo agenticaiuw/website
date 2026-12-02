@@ -40,8 +40,7 @@
 		data.unassignedTasks.length > 0 ||
 			(data.toRemind > 0 && (data.reminded || data.remindAhead.length > 0)) ||
 			data.mayUpdate ||
-			data.noUpdate.length > 0 ||
-			data.updates.length > 0
+			data.noUpdate.length > 0
 	);
 
 	const TABS = [
@@ -179,8 +178,8 @@
 		{#key m.id}
 			<div class:grid-2={hasBeforeAside} class:wide-left={hasBeforeAside}>
 				<div class="stack">
-					<!-- One unified agenda & notes block with Before / During meeting mode toggle. -->
-					<MeetingAgenda {m} content={data.content} revisions={data.summary} started={data.started} zone={data.zone} />
+					<!-- One unified agenda & notes block with Before / During meeting mode toggle and submitted updates on top. -->
+					<MeetingAgenda {m} content={data.content} revisions={data.summary} updates={data.updates} started={data.started} zone={data.zone} />
 				</div>
 				{#if hasBeforeAside}
 					<aside class="stack">
@@ -200,9 +199,9 @@
 								<a href="/meetings/{m.id}/reminder" target="_blank">Preview</a>
 							</p>
 						{/if}
-						{#if data.mayUpdate || data.noUpdate.length || data.updates.length}
+						{#if data.mayUpdate || data.noUpdate.length}
 							<div class="stack" style="gap: 10px;">
-								<h2 class="section-title" id="updates" style="margin: 0;">Written updates</h2>
+								<h2 class="section-title" id="write-update" style="margin: 0;">Written updates</h2>
 								{#if data.mayUpdate}
 									{@const mine = data.updates.find((u) => u.member_id === v.id)}
 									<form method="post" action="/meetings/{m.id}/update" class="card stack">
@@ -212,14 +211,6 @@
 										<div><button class="btn primary">Save update</button></div>
 									</form>
 								{/if}
-								{#each data.updates as u (u.member_id)}
-									<div class="card update">
-										<p class="update-who"><a href="/people/{u.member_id}">{u.name}</a></p>
-										<Markdown text={u.body} />
-									</div>
-								{:else}
-									{#if !data.mayUpdate}<p class="hint" style="margin: 0;">No updates.</p>{/if}
-								{/each}
 								{#if data.noUpdate.length}<p class="hint" style="margin: 0;">No update yet: {data.noUpdate.join(', ')}</p>{/if}
 							</div>
 						{/if}

@@ -13,6 +13,7 @@
 		m,
 		content,
 		revisions = [],
+		updates = [],
 		started = false,
 		zone = 'America/Chicago',
 		children
@@ -21,6 +22,8 @@
 		content: Content;
 		/** Legacy separate meeting summary revisions, folded into the unified block as during-meeting notes. */
 		revisions?: Revision[];
+		/** Submitted written updates, displayed on top of the agenda (and in Presentation mode). */
+		updates?: { member_id: number; name: string; body: string }[];
 		started?: boolean;
 		zone?: string;
 		children?: Snippet;
@@ -305,7 +308,7 @@
 				<button type="button" class:active={mode === 'during'} class:during-btn={mode === 'during'} aria-pressed={mode === 'during'} onclick={() => switchMode('during')}>During</button>
 			</div>
 			{#if !editing}
-				{#if fullAgenda}
+				{#if fullAgenda || updates.length > 0}
 					<button type="button" class="btn small ghost" onclick={startPresent} title="Present agenda fullscreen">Present</button>
 				{/if}
 				<button type="button" class="btn small" class:during-edit-btn={mode === 'during'} onclick={() => startEdit(mode)}>
@@ -314,6 +317,17 @@
 			{/if}
 		</div>
 	</div>
+	{#if updates.length > 0 && !editing}
+		<div class="agenda-updates" id="updates">
+			<h3 class="agenda-updates-title">Written updates</h3>
+			{#each updates as u (u.member_id)}
+				<div class="agenda-update-item">
+					<p class="update-who"><a href="/people/{u.member_id}">{u.name}</a></p>
+					<Markdown text={u.body} />
+				</div>
+			{/each}
+		</div>
+	{/if}
 	{#if editing}
 		<form method="post" action="/meetings/{m.id}/agenda" class="stack doc-editor" onsubmit={() => dropDraft(draftKey)} onhubsubmitted={stopEdit}>
 			<input type="hidden" name="unified_notes" value="1" />
@@ -341,7 +355,7 @@
 		</form>
 	{:else if fullAgenda}
 		<Markdown text={fullAgenda} />
-	{:else}
+	{:else if updates.length === 0}
 		<p class="hint" style="margin: 0;">No agenda or notes yet.</p>
 	{/if}
 	{#if !editing}{@render children?.()}{/if}
@@ -400,6 +414,17 @@
 					></textarea>
 				</form>
 			{:else}
+				{#if updates.length > 0}
+					<div class="agenda-updates present-updates">
+						<h3 class="agenda-updates-title">Written updates</h3>
+						{#each updates as u (u.member_id)}
+							<div class="agenda-update-item">
+								<p class="update-who">{u.name}</p>
+								<Markdown text={u.body} />
+							</div>
+						{/each}
+					</div>
+				{/if}
 				<Markdown text={fullAgenda} />
 			{/if}
 		</div>
@@ -515,5 +540,34 @@
 		font-size: var(--present-size, 1.35rem);
 		line-height: 1.6;
 		border-radius: 12px;
+	}
+	.agenda-updates {
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		padding-bottom: 14px;
+		border-bottom: 1px solid var(--line);
+	}
+	.agenda-updates-title {
+		margin: 0;
+		font-size: 0.8rem;
+		font-weight: 700;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--muted);
+	}
+	.agenda-update-item {
+		padding: 10px 14px;
+		border-radius: 10px;
+		background: color-mix(in srgb, var(--surface-2) 75%, var(--bg));
+		border: 1px solid var(--line);
+	}
+	.agenda-update-item .update-who {
+		margin: 0 0 4px;
+		font-weight: 600;
+	}
+	.present-updates {
+		margin-bottom: 24px;
+		padding-bottom: 24px;
 	}
 </style>

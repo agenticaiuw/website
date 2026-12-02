@@ -33,7 +33,7 @@ export const load: PageServerLoad = async ({ locals: { env, viewer: v } }) => {
 	]);
 
 	// Meetings this week the viewer is expected at and hasn't written an update for.
-	const updateMeetings = upcoming.filter(requestsWrittenUpdates);
+	const updateMeetings = upcoming.filter((m) => requestsWrittenUpdates(m) && m.host_id !== v.id && m.cohost_id !== v.id);
 	const updateDue = updateMeetings.length ? await all<{ id: number }>(
 		db,
 		`SELECT m.id FROM meetings m JOIN members mb ON mb.id = ?1 WHERE m.id IN (SELECT value FROM json_each(?4)) AND m.date BETWEEN ?2 AND ?3

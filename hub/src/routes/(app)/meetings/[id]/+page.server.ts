@@ -199,9 +199,12 @@ export const load: PageServerLoad = async ({ params, url, locals: { env, viewer:
 		},
 		summary,
 		updates,
-		// Everyone expected who hasn't written one yet.
-		noUpdate: requestsUpdates && m.kind === 'meeting' ? roster_.filter((r) => !updates.some((u) => u.member_id === r.id)).map((r) => r.name) : [],
-		mayUpdate: requestsUpdates && !timing.ended && !!myAttendance,
+		// Everyone expected (except the host/co-host, who writes the agenda) who hasn't written an update yet.
+		noUpdate:
+			requestsUpdates && m.kind === 'meeting'
+				? roster_.filter((r) => r.id !== m.host_id && r.id !== m.cohost_id && !updates.some((u) => u.member_id === r.id)).map((r) => r.name)
+				: [],
+		mayUpdate: requestsUpdates && !timing.ended && !!myAttendance && v.id !== m.host_id && v.id !== m.cohost_id,
 		seriesLeft: series.length,
 		started: timing.started,
 		ended: timing.ended,
