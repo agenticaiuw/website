@@ -15,6 +15,7 @@
 		decisions = [],
 		revisions = [],
 		started = false,
+		zone = 'America/Chicago',
 		children
 	}: {
 		m: MeetingRow;
@@ -25,6 +26,7 @@
 		/** Legacy separate meeting summary revisions, folded into the unified block as during-meeting notes. */
 		revisions?: Revision[];
 		started?: boolean;
+		zone?: string;
 		/** The checklist and decisions as they show under the agenda's text when it isn't being edited. */
 		children?: Snippet;
 	} = $props();
@@ -90,6 +92,32 @@
 	let opened = $state({ base: '', checklistIds: '', decisionIds: '' });
 	let editorEl: HTMLTextAreaElement | null = $state(null);
 	const rows = $derived(Math.min(40, Math.max(6, draft.split('\n').length + 1)));
+
+	/** Exact current YYYY-MM-DD and HH:MM:SS in the club's time zone. */
+	function clubClock(now = new Date()) {
+		const parts = new Intl.DateTimeFormat('en-CA', {
+			timeZone: zone,
+			year: 'numeric',
+			month: '2-digit',
+			day: '2-digit',
+			hour: '2-digit',
+			minute: '2-digit',
+			second: '2-digit',
+			hourCycle: 'h23'
+		}).formatToParts(now);
+		const get = (t: string) => parts.find((p) => p.type === t)?.value ?? '00';
+		return {
+			date: `${get('year')}-${get('month')}-${get('day')}`,
+			time: `${get('hour')}:${get('minute')}`,
+			seconds: Number(get('second'))
+		};
+	}
+
+	function hasStartedNow(now = new Date()) {
+		if (started) return true;
+		const { date, time } = clubClock(now);
+		return date > m.date || (date === m.date && (!m.time || time >= m.time));
+	}
 
 	const openedNow = () => ({ base: wholeText, checklistIds: checklist.map((c) => c.id).join(','), decisionIds: decisions.map((d) => d.id).join(',') });
 
@@ -167,7 +195,23 @@
 	}
 
 	onMount(() => {
-		mode = started ? 'during' : 'before';
+		const nowStarted = hasStartedNow();
+		mode = nowStarted ? 'during' : 'before';
+
+		// If the meeting hasn't started yet, switch sharply to During-meeting notes the exact second it starts.
+		let timer: ReturnType<typeof setTimeout> | null = null;
+		const scheduleCheck = () => {
+			if (hasStartedNow()) {
+				mode = 'during';
+				return;
+			}
+			const { seconds } = clubClock();
+			// Re-check right on the next minute boundary (plus 50ms) so it flips sharp at HH:MM:00.
+			const msToNextMinute = (60 - seconds) * 1000 + 50;
+			timer = setTimeout(scheduleCheck, msToNextMinute);
+		};
+		if (!nowStarted) scheduleCheck();
+
 		const old = readDraft(oldDraftKey);
 		if (old !== null) {
 			dropDraft(oldDraftKey);
@@ -178,19 +222,24 @@
 			);
 			opened = openedNow();
 			editing = true;
-			return;
+		} else {
+			const kept = readDraft(draftKey);
+			if (kept !== null) {
+				try {
+					const k = JSON.parse(kept) as Kept;
+					draft = k.text;
+					opened = { base: k.base, checklistIds: k.checklistIds, decisionIds: k.decisionIds };
+					if (nowStarted) mode = 'during';
+					else if (k.mode === 'before' || k.mode === 'during') mode = k.mode;
+					editing = true;
+				} catch {
+					dropDraft(draftKey);
+				}
+			}
 		}
-		const kept = readDraft(draftKey);
-		if (kept === null) return;
-		try {
-			const k = JSON.parse(kept) as Kept;
-			draft = k.text;
-			opened = { base: k.base, checklistIds: k.checklistIds, decisionIds: k.decisionIds };
-			if (k.mode === 'before' || k.mode === 'during') mode = k.mode;
-			editing = true;
-		} catch {
-			dropDraft(draftKey);
-		}
+		return () => {
+			if (timer) clearTimeout(timer);
+		};
 	});
 	$effect(() => {
 		if (editing) keepDraft(draftKey, JSON.stringify({ text: draft, ...opened, mode } satisfies Kept));

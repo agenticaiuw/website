@@ -178,7 +178,7 @@
 			<div class:grid-2={hasBeforeAside} class:wide-left={hasBeforeAside}>
 				<div class="stack">
 					<!-- One unified agenda & notes block with Before / During meeting mode toggle. -->
-					<MeetingAgenda {m} content={data.content} checklist={data.checklist} decisions={data.decisions} revisions={data.summary} started={data.started}>
+					<MeetingAgenda {m} content={data.content} checklist={data.checklist} decisions={data.decisions} revisions={data.summary} started={data.started} zone={data.zone}>
 						<MeetingAgendaItems {m} checklist={data.checklist} decisions={data.decisions} kbPages={data.kbPages} />
 					</MeetingAgenda>
 				</div>
