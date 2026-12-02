@@ -41,7 +41,6 @@ final class Store: ObservableObject {
     func signOut() async {
         apple.removeAll()
         await API.shared.signOut()
-        WebSession.clear()
         feed = nil
         lastSync = ""
         signedIn = false

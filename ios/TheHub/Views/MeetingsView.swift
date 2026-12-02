@@ -102,7 +102,6 @@ struct MeetingDetail: View {
     @EnvironmentObject var store: Store
     @Environment(\.dismiss) private var dismiss
     let meeting: HubMeeting
-    @State private var web: URL?
 
     var body: some View {
         NavigationStack {
@@ -129,15 +128,16 @@ struct MeetingDetail: View {
                                 .foregroundStyle(.white)
                         }
                     }
-                    Button { web = URL(string: meeting.url) } label: {
-                        Label("Meeting page", systemImage: "arrow.up.right.square").frame(maxWidth: .infinity).padding(.vertical, 12)
+                    if let url = URL(string: meeting.url), !meeting.url.isEmpty {
+                        Link(destination: url) {
+                            Label("Open in Safari", systemImage: "safari").frame(maxWidth: .infinity).padding(.vertical, 12)
+                        }
                     }
                 }
                 .padding(20)
             }
             .background(Theme.bg.ignoresSafeArea())
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() } } }
-            .sheet(item: $web) { url in HubPage(url: url) }
         }
         .presentationDetents([.medium, .large])
     }

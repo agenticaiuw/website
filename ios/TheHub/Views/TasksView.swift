@@ -110,7 +110,6 @@ struct TaskDetail: View {
     @EnvironmentObject var store: Store
     @Environment(\.dismiss) private var dismiss
     let task: HubTask
-    @State private var web: URL?
 
     private var current: HubTask { store.feed?.tasks.first { $0.id == task.id } ?? task }
 
@@ -136,15 +135,16 @@ struct TaskDetail: View {
                             .background(current.isDone ? Theme.surface2 : Theme.primary, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                             .foregroundStyle(.white)
                     }
-                    Button { web = URL(string: current.url) } label: {
-                        Label("Open in the hub", systemImage: "arrow.up.right.square").frame(maxWidth: .infinity).padding(.vertical, 12)
+                    if let url = URL(string: current.url), !current.url.isEmpty {
+                        Link(destination: url) {
+                            Label("Open in Safari", systemImage: "safari").frame(maxWidth: .infinity).padding(.vertical, 12)
+                        }
                     }
                 }
                 .padding(20)
             }
             .background(Theme.bg.ignoresSafeArea())
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() } } }
-            .sheet(item: $web) { url in HubPage(url: url) }
         }
         .presentationDetents([.medium, .large])
     }

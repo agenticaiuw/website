@@ -45,6 +45,40 @@ struct HubMeeting: Codable, Identifiable, Equatable {
     let url: String
 }
 
+struct HubTeamMember: Codable, Identifiable, Equatable {
+    var id: String { "\(name)-\(role)" }
+    let name: String
+    let role: String
+}
+
+struct HubTeam: Codable, Identifiable, Equatable {
+    let id: Int
+    let name: String
+    let kind: String
+    let is_member: Bool
+    let meeting: String
+    let open_tasks: Int
+    let members: [HubTeamMember]
+}
+
+struct HubDoc: Codable, Identifiable, Equatable {
+    let id: Int
+    let slug: String
+    let title: String
+    let area: String
+    let body: String
+    let edited_at: String
+}
+
+struct HubPerson: Codable, Identifiable, Equatable {
+    let id: Int
+    let name: String
+    let role: String
+    let title: String
+    let major: String
+    let teams: String
+}
+
 struct Feed: Codable, Equatable {
     let member: HubMember
     let today: String
@@ -52,6 +86,44 @@ struct Feed: Codable, Equatable {
     let app_url: String
     var tasks: [HubTask]
     let meetings: [HubMeeting]
+    let teams: [HubTeam]
+    let handbook: [HubDoc]
+    let people: [HubPerson]
+
+    init(
+        member: HubMember,
+        today: String,
+        timezone: String,
+        app_url: String,
+        tasks: [HubTask],
+        meetings: [HubMeeting],
+        teams: [HubTeam] = [],
+        handbook: [HubDoc] = [],
+        people: [HubPerson] = []
+    ) {
+        self.member = member
+        self.today = today
+        self.timezone = timezone
+        self.app_url = app_url
+        self.tasks = tasks
+        self.meetings = meetings
+        self.teams = teams
+        self.handbook = handbook
+        self.people = people
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        member = try c.decode(HubMember.self, forKey: .member)
+        today = try c.decode(String.self, forKey: .today)
+        timezone = try c.decode(String.self, forKey: .timezone)
+        app_url = try c.decode(String.self, forKey: .app_url)
+        tasks = try c.decode([HubTask].self, forKey: .tasks)
+        meetings = try c.decode([HubMeeting].self, forKey: .meetings)
+        teams = try c.decodeIfPresent([HubTeam].self, forKey: .teams) ?? []
+        handbook = try c.decodeIfPresent([HubDoc].self, forKey: .handbook) ?? []
+        people = try c.decodeIfPresent([HubPerson].self, forKey: .people) ?? []
+    }
 }
 
 struct SessionReply: Codable {

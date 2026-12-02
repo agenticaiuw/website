@@ -87,9 +87,6 @@ final class API {
         return try JSONDecoder().decode(TaskReply.self, from: data).task
     }
 
-    /// The website the Hub tab shows: the hub, or the public club site for the demo account.
-    var web: String { Demo.on ? Demo.site : server }
-
     func signOut() async {
         if !Demo.on { _ = try? await request("POST", "/api/app/logout") }
         token = nil

@@ -28,7 +28,7 @@ The Hub is the member app for Agentic AI UW, a student AI club at the University
 Sign in with your club email and see:
 • Your tasks, grouped by when they're due, with urgent ones marked
 • Your team meetings and the club's events, with the time, place and agenda
-• The full hub website, already signed in
+• Your club directory: teams with weekly meeting times, the club handbook, and the member roster
 
 Your tasks go in a Reminders list called "The Hub" and your meetings go in a calendar called "The Hub". Check a task off in Reminders and it's marked done in the hub.
 
@@ -52,7 +52,7 @@ The Hub is for members of Agentic AI UW, a student organization at UW–Madison.
 
 To review, sign in with demo@agenticaiuw.com. The code 123456 fills in on its own; tap Sign in. This account shows sample tasks and meetings and never contacts the club's server.
 
-When asked, allow Reminders and Calendar. The app adds the sample tasks to a Reminders list and the meetings to a calendar, both called "The Hub". Check a task off in Reminders, come back to the app, and it shows as done. The Hub tab shows the club's website.
+When asked, allow Reminders and Calendar. The app adds the sample tasks to a Reminders list and the meetings to a calendar, both called "The Hub". Check a task off in Reminders, come back to the app, and it shows as done. The Club tab shows native views for club teams, the handbook, and the member roster.
 
 ## Export compliance
 

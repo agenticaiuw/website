@@ -49,7 +49,79 @@ enum Demo {
                        location: "Memorial Union", doc_url: "", agenda: "",
                        teams: ["Outreach"], host: "Jordan Lee", url: site)
         ]
-        return Feed(member: member, today: day(0), timezone: "America/Chicago", app_url: site, tasks: tasks, meetings: meetings)
+        let teams = [
+            HubTeam(
+                id: 1,
+                name: "Hardware",
+                kind: "project",
+                is_member: true,
+                meeting: "Tuesdays, 5:30–6:30 PM · Morgridge Hall Org Suite",
+                open_tasks: 2,
+                members: [
+                    HubTeamMember(name: "Alex Kim", role: "Head"),
+                    HubTeamMember(name: "Demo Member", role: "Member"),
+                    HubTeamMember(name: "Maya Chen", role: "Member")
+                ]
+            ),
+            HubTeam(
+                id: 2,
+                name: "Research",
+                kind: "project",
+                is_member: true,
+                meeting: "Wednesdays, 6:00–7:00 PM · Computer Sciences 1240",
+                open_tasks: 1,
+                members: [
+                    HubTeamMember(name: "Sam Patel", role: "Head"),
+                    HubTeamMember(name: "Demo Member", role: "Member")
+                ]
+            ),
+            HubTeam(
+                id: 3,
+                name: "Outreach",
+                kind: "project",
+                is_member: false,
+                meeting: "Fridays, 12:00–12:30 PM · Memorial Union",
+                open_tasks: 1,
+                members: [
+                    HubTeamMember(name: "Jordan Lee", role: "Lead"),
+                    HubTeamMember(name: "Priya Nair", role: "Member")
+                ]
+            )
+        ]
+        let handbook = [
+            HubDoc(
+                id: 1,
+                slug: "who-we-are",
+                title: "Who we are",
+                area: "The club",
+                body: "Agentic AI UW is a student AI club at the University of Wisconsin–Madison building real-world agentic systems.\n\n## How we work\n- Pick a project team and show up every week.\n- Track tasks and meetings in The Hub.\n- Ship working demos at general meetings.",
+                edited_at: day(0)
+            ),
+            HubDoc(
+                id: 2,
+                slug: "hardware",
+                title: "Hardware",
+                area: "Project & teams",
+                body: "The Hardware team designs and builds physical devices and sensor rigs for the club's main project.\n\n## Goals\n- Prototype low-power Bluetooth sensor modules.\n- Test battery life and enclosure durability.",
+                edited_at: day(0)
+            ),
+            HubDoc(
+                id: 3,
+                slug: "where-things-live",
+                title: "Where things live",
+                area: "The club",
+                body: "The Hub is the single source of truth for club tasks, team meetings, rosters, and handbook guides.",
+                edited_at: day(0)
+            )
+        ]
+        let people = [
+            HubPerson(id: 1, name: "Sam Patel", role: "exec", title: "President", major: "Computer Science", teams: "Exec Board, Research"),
+            HubPerson(id: 2, name: "Alex Kim", role: "exec", title: "Hardware Head", major: "Electrical Engineering", teams: "Exec Board, Hardware"),
+            HubPerson(id: 3, name: "Jordan Lee", role: "member", title: "", major: "Data Science", teams: "Outreach"),
+            HubPerson(id: 4, name: "Maya Chen", role: "member", title: "", major: "Computer Engineering", teams: "Hardware"),
+            HubPerson(id: 5, name: "Priya Nair", role: "member", title: "", major: "Marketing", teams: "Outreach")
+        ]
+        return Feed(member: member, today: day(0), timezone: "America/Chicago", app_url: site, tasks: tasks, meetings: meetings, teams: teams, handbook: handbook, people: people)
     }
 
     static func setStatus(task id: String, done: Bool) -> HubTask? {

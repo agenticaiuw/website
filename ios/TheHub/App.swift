@@ -58,7 +58,7 @@ struct MainTabView: View {
         TabView {
             TasksView().tabItem { Label("Tasks", systemImage: "checklist") }
             MeetingsView().tabItem { Label("Meetings", systemImage: "calendar") }
-            HubWebView().tabItem { Label("Hub", systemImage: "square.grid.2x2") }
+            HubView().tabItem { Label("Club", systemImage: "person.3") }
             SettingsView().tabItem { Label("Settings", systemImage: "gearshape") }
         }
         .task { if store.feed == nil { await store.sync() } }
