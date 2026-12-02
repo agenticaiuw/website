@@ -51,7 +51,13 @@
 	let uploading = $state(false);
 	let uploadProgress = $state('');
 	let uploadError = $state('');
+	let uploadGroup = $state('');
 	let fileInput = $state<HTMLInputElement | null>(null);
+
+	let selectedPhotos = $state<string[]>([]);
+	let groupDraft = $state('');
+	let renamingGroup = $state<string | null>(null);
+	let renameDraft = $state('');
 
 	$effect(() => {
 		selectedFolder = data.activeFolder ?? '';
@@ -63,6 +69,78 @@
 	const photoFiles = $derived(visibleTeamFiles.filter((f) => IMAGE_RE.test(f.media_type)));
 	const otherFiles = $derived(visibleTeamFiles.filter((f) => !IMAGE_RE.test(f.media_type)));
 	const folderCount = (name: string) => data.teamFiles.filter((f) => f.folder === name).length;
+
+	const existingPhotoGroups = $derived(
+		[...new Set(data.teamFiles.map((f) => f.photo_group).filter(Boolean))].sort((a, b) => a.localeCompare(b))
+	);
+
+	const groupedPhotos = $derived.by(() => {
+		const map = new Map<string, typeof photoFiles>();
+		for (const f of photoFiles) {
+			const g = f.photo_group || '';
+			if (!map.has(g)) map.set(g, []);
+			map.get(g)!.push(f);
+		}
+		const named = [...map.entries()]
+			.filter(([g]) => g !== '')
+			.sort((a, b) => {
+				const da = a[1][0]?.taken_at || a[1][0]?.updated_at || '';
+				const db = b[1][0]?.taken_at || b[1][0]?.updated_at || '';
+				return db.localeCompare(da);
+			});
+		const ungrouped = map.get('') ?? [];
+		return { named, ungrouped };
+	});
+
+	/** Formats an EXIF local timestamp (`YYYY-MM-DDTHH:MM:SS`) or UTC ISO string as `"Wed, Nov 18, 2026"`. */
+	function formatPhotoDayDate(takenAt: string, fallbackIso: string): string {
+		if (takenAt) {
+			const m = takenAt.match(/^(\d{4})-(\d{2})-(\d{2})/);
+			if (m) {
+				const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12));
+				return new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }).format(d);
+			}
+		}
+		const d = new Date(fallbackIso);
+		if (Number.isNaN(d.getTime())) return '';
+		return new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: data.zone }).format(d);
+	}
+
+	function togglePhotoSelect(key: string) {
+		if (selectedPhotos.includes(key)) selectedPhotos = selectedPhotos.filter((k) => k !== key);
+		else selectedPhotos = [...selectedPhotos, key];
+	}
+
+	async function savePhotoGroup(e: SubmitEvent, clear = false) {
+		e.preventDefault();
+		if (!selectedPhotos.length) return;
+		const fd = new FormData();
+		fd.set('op', 'group-photos');
+		if (selectedFolder) fd.set('folder', selectedFolder);
+		fd.set('group', clear ? '' : groupDraft.trim());
+		fd.set('keys', selectedPhotos.join(','));
+		const res = await fetch(`${data.root}/files`, { method: 'POST', body: fd, headers: { accept: 'application/json' } });
+		if (res.ok) {
+			selectedPhotos = [];
+			groupDraft = '';
+			await invalidateAll();
+		}
+	}
+
+	async function submitRenameGroup(e: SubmitEvent, oldGroup: string) {
+		e.preventDefault();
+		const fd = new FormData();
+		fd.set('op', 'rename-group');
+		if (selectedFolder) fd.set('folder', selectedFolder);
+		fd.set('old_group', oldGroup);
+		fd.set('new_group', renameDraft.trim());
+		const res = await fetch(`${data.root}/files`, { method: 'POST', body: fd, headers: { accept: 'application/json' } });
+		if (res.ok) {
+			renamingGroup = null;
+			renameDraft = '';
+			await invalidateAll();
+		}
+	}
 
 	async function createFolder(e: SubmitEvent) {
 		e.preventDefault();
@@ -98,6 +176,7 @@
 				}
 				const fd = new FormData();
 				if (selectedFolder) fd.set('folder', selectedFolder);
+				if (uploadGroup.trim()) fd.set('photo_group', uploadGroup.trim());
 				fd.append('files', f);
 				try {
 					const res = await fetch(`${data.root}/files`, {
@@ -496,10 +575,26 @@
 								disabled={uploading}
 								aria-label="Choose files to upload to {selectedFolder || team.name}"
 							/>
+							<input
+								type="text"
+								name="photo_group"
+								list="team-photo-groups"
+								maxlength={100}
+								placeholder="Group name (optional)…"
+								disabled={uploading}
+								bind:value={uploadGroup}
+								class="upload-group-input"
+								aria-label="Optional photo group name"
+							/>
 							<button class="btn primary small" disabled={uploading}>
 								{uploading ? 'Uploading…' : selectedFolder ? `Upload to ${selectedFolder}` : 'Upload files'}
 							</button>
 						</form>
+						<datalist id="team-photo-groups">
+							{#each existingPhotoGroups as g (g)}
+								<option value={g}></option>
+							{/each}
+						</datalist>
 						{#if uploadProgress}
 							<p class="hint" style="margin: 0;">{uploadProgress}</p>
 						{/if}
@@ -508,34 +603,108 @@
 						{/if}
 					{/if}
 
-					{#if photoFiles.length}
-						<div class="photo-grid">
-							{#each photoFiles as f (f.key)}
-								<figure class="photo-card">
-									<a class="photo-thumb-link" href="/files/{encodeURIComponent(f.key)}?inline=1" target="_blank" rel="noopener">
-										<img src="/files/{encodeURIComponent(f.key)}?inline=1" alt={f.name} loading="lazy" />
-									</a>
-									<figcaption class="photo-meta">
-										<div class="photo-name" title={f.name}>{f.name}</div>
-										<div class="hint" style="font-size: 0.76rem;">
-											{formatSize(f.size)}{#if !selectedFolder && f.folder} · {f.folder}{/if}
-										</div>
-										<div class="photo-actions">
-											<a class="btn small" href="/files/{encodeURIComponent(f.key)}" data-sveltekit-reload>Download</a>
-											{#if f.canRemove}
-												<form
-													method="post"
-													action="{data.root}/files/{encodeURIComponent(f.key)}/remove"
-													onsubmit={(e) => {
-														if (!confirm(`Remove ${f.name}?`)) e.preventDefault();
-													}}
+					{#if selectedPhotos.length > 0 && data.canUploadFile}
+						<form class="photo-group-bar" onsubmit={(e) => savePhotoGroup(e, false)}>
+							<span class="photo-sel-count">{selectedPhotos.length} selected</span>
+							<input
+								type="text"
+								list="team-photo-groups"
+								maxlength={100}
+								placeholder="Name this group…"
+								required
+								bind:value={groupDraft}
+							/>
+							<button class="btn primary small" type="submit">Name group</button>
+							<button class="btn small ghost" type="button" onclick={(e) => savePhotoGroup(e as unknown as SubmitEvent, true)}>Ungroup</button>
+							<button class="btn small ghost" type="button" onclick={() => (selectedPhotos = [])}>Clear</button>
+						</form>
+					{/if}
+
+					{#snippet photoCard(f: (typeof photoFiles)[number])}
+						{@const isSelected = selectedPhotos.includes(f.key)}
+						<figure class="photo-card" class:is-selected={isSelected}>
+							<div class="photo-thumb-wrap">
+								<a class="photo-thumb-link" href="/files/{encodeURIComponent(f.key)}?inline=1" target="_blank" rel="noopener">
+									<img src="/files/{encodeURIComponent(f.key)}?inline=1" alt={f.name} loading="lazy" />
+								</a>
+								{#if data.canUploadFile}
+									<label class="photo-check" title="Select photo to group">
+										<input type="checkbox" checked={isSelected} onchange={() => togglePhotoSelect(f.key)} />
+									</label>
+								{/if}
+							</div>
+							<figcaption class="photo-meta">
+								<div class="photo-date">{formatPhotoDayDate(f.taken_at, f.updated_at)}</div>
+								<div class="photo-name" title={f.name}>{f.name}</div>
+								<div class="hint" style="font-size: 0.76rem;">
+									{formatSize(f.size)}{#if !selectedFolder && f.folder} · {f.folder}{/if}
+								</div>
+								<div class="photo-actions">
+									<a class="btn small" href="/files/{encodeURIComponent(f.key)}" data-sveltekit-reload>Download</a>
+									{#if f.canRemove}
+										<form
+											method="post"
+											action="{data.root}/files/{encodeURIComponent(f.key)}/remove"
+											onsubmit={(e) => {
+												if (!confirm(`Remove ${f.name}?`)) e.preventDefault();
+											}}
+										>
+											<button class="btn small danger">Remove</button>
+										</form>
+									{/if}
+								</div>
+							</figcaption>
+						</figure>
+					{/snippet}
+
+					{#if groupedPhotos.named.length}
+						<div class="photo-groups-stack">
+							{#each groupedPhotos.named as [groupName, items] (groupName)}
+								<div class="photo-group-section">
+									<header class="photo-group-head">
+										{#if renamingGroup === groupName}
+											<form class="photo-rename-form" onsubmit={(e) => submitRenameGroup(e, groupName)}>
+												<!-- svelte-ignore a11y_autofocus -->
+												<input type="text" maxlength={100} autofocus bind:value={renameDraft} placeholder="Group name (leave blank to ungroup)" />
+												<button class="btn small primary" type="submit">Save</button>
+												<button class="btn small ghost" type="button" onclick={() => (renamingGroup = null)}>Cancel</button>
+											</form>
+										{:else}
+											<div class="photo-group-title-row">
+												<h3 class="photo-group-title">{groupName}</h3>
+												<span class="hint" style="margin: 0; font-size: 0.82rem;">
+													{items.length} {items.length === 1 ? 'photo' : 'photos'} · {formatPhotoDayDate(items[0].taken_at, items[0].updated_at)}
+												</span>
+											</div>
+											{#if data.canUploadFile}
+												<button
+													type="button"
+													class="btn small ghost"
+													onclick={() => {
+														renamingGroup = groupName;
+														renameDraft = groupName;
+													}}>Rename</button
 												>
-													<button class="btn small danger">Remove</button>
-												</form>
 											{/if}
-										</div>
-									</figcaption>
-								</figure>
+										{/if}
+									</header>
+									<div class="photo-grid">
+										{#each items as f (f.key)}
+											{@render photoCard(f)}
+										{/each}
+									</div>
+								</div>
+							{/each}
+						</div>
+					{/if}
+
+					{#if groupedPhotos.ungrouped.length}
+						{#if groupedPhotos.named.length}
+							<h3 class="photo-group-title" style="margin: 6px 0 0;">Ungrouped photos</h3>
+						{/if}
+						<div class="photo-grid">
+							{#each groupedPhotos.ungrouped as f (f.key)}
+								{@render photoCard(f)}
 							{/each}
 						</div>
 					{/if}
@@ -846,6 +1015,73 @@
 		font-size: 0.85rem;
 		color: #fca5a5;
 	}
+	.upload-group-input {
+		max-width: 220px;
+	}
+	.photo-group-bar {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px;
+		padding: 10px 12px;
+		border-radius: 12px;
+		border: 1px solid var(--accent);
+		background: color-mix(in srgb, var(--accent) 10%, var(--bg));
+	}
+	.photo-group-bar input {
+		flex: 1 1 180px;
+		min-width: 0;
+	}
+	.photo-sel-count {
+		font-size: 0.84rem;
+		font-weight: 600;
+		white-space: nowrap;
+	}
+	.photo-groups-stack {
+		display: flex;
+		flex-direction: column;
+		gap: 20px;
+	}
+	.photo-group-section {
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		padding-top: 6px;
+		border-top: 1px solid var(--line);
+	}
+	.photo-group-section:first-child {
+		border-top: 0;
+		padding-top: 0;
+	}
+	.photo-group-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		flex-wrap: wrap;
+	}
+	.photo-group-title-row {
+		display: flex;
+		align-items: baseline;
+		flex-wrap: wrap;
+		gap: 6px 10px;
+	}
+	.photo-group-title {
+		margin: 0;
+		font-size: 1rem;
+		font-weight: 600;
+	}
+	.photo-rename-form {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px;
+		width: 100%;
+	}
+	.photo-rename-form input {
+		flex: 1 1 200px;
+		min-width: 0;
+	}
 	.photo-grid {
 		display: grid;
 		grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
@@ -854,11 +1090,44 @@
 	.photo-card {
 		margin: 0;
 		background: var(--bg);
-		border: 1px solid var(--line);
+		border: 1.5px solid var(--line);
 		border-radius: 12px;
 		overflow: hidden;
 		display: flex;
 		flex-direction: column;
+		transition: border-color 0.14s ease;
+	}
+	.photo-card.is-selected {
+		border-color: var(--accent);
+	}
+	.photo-thumb-wrap {
+		position: relative;
+	}
+	.photo-check {
+		position: absolute;
+		top: 8px;
+		left: 8px;
+		width: 24px;
+		height: 24px;
+		border-radius: 7px;
+		background: rgba(12, 11, 10, 0.72);
+		border: 1px solid rgba(255, 255, 255, 0.25);
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		cursor: pointer;
+	}
+	.photo-check input {
+		margin: 0;
+		width: 15px;
+		height: 15px;
+		accent-color: var(--accent);
+		cursor: pointer;
+	}
+	.photo-date {
+		font-size: 0.82rem;
+		font-weight: 600;
+		color: var(--fg);
 	}
 	.photo-thumb-link {
 		display: block;

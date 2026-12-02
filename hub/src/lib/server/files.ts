@@ -3,6 +3,7 @@
 // them are in D1.
 // A team's files are seen by its members and execs; Exec Board files by execs only.
 import { all, first } from './db.ts';
+import { extractExifTakenAt } from './exif.ts';
 import type { Env, Viewer } from '../types.ts';
 
 const MiB = 1024 * 1024;
@@ -28,6 +29,8 @@ export type ClubFile = {
 	removed_at: string;
 	remover: string | null;
 	folder?: string;
+	taken_at?: string;
+	photo_group?: string;
 };
 
 export type Place = { id: number | null; name: string; kind: 'exec' | 'project' | null };
@@ -74,25 +77,29 @@ export async function addFiles(
 	env: Pick<Env, 'DB' | 'FILES'>,
 	uploader: number | null,
 	team: number | null,
-	files: { name: string; type: string; bytes: ArrayBuffer }[],
-	folder = ''
+	files: { name: string; type: string; bytes: ArrayBuffer; takenAt?: string }[],
+	folder = '',
+	photoGroup = ''
 ) {
 	const total = files.reduce((sum, f) => sum + f.bytes.byteLength, 0);
 	const used = (await first<{ n: number }>(env.DB, 'SELECT COALESCE(SUM(size), 0) AS n FROM club_files'))?.n ?? 0;
 	if (used + total > FILES_BUDGET) return false;
 	const keys = files.map(() => crypto.randomUUID());
+	const takenList = files.map((f) => f.takenAt || (/^image\/jpe?g$/i.test(f.type) ? extractExifTakenAt(f.bytes) : ''));
 	// Upload sequentially so large multi-photo uploads stay well within Worker memory limits.
 	for (let i = 0; i < files.length; i++) {
 		await env.FILES.put(keys[i], files[i].bytes, { httpMetadata: { contentType: files[i].type } });
 	}
 	const cleanFolder = folder.trim().slice(0, 80);
+	const cleanGroup = photoGroup.trim().slice(0, 100);
+	const hasMeta = !!(cleanFolder || cleanGroup || takenList.some(Boolean));
 	try {
-		if (cleanFolder) {
+		if (hasMeta) {
 			await env.DB.batch(
 				files.map((f, i) =>
 					env.DB
-						.prepare('INSERT INTO club_files (key, name, media_type, size, team_id, uploaded_by, folder) VALUES (?, ?, ?, ?, ?, ?, ?)')
-						.bind(keys[i], f.name, f.type, f.bytes.byteLength, team, uploader, cleanFolder)
+						.prepare('INSERT INTO club_files (key, name, media_type, size, team_id, uploaded_by, folder, taken_at, photo_group) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+						.bind(keys[i], f.name, f.type, f.bytes.byteLength, team, uploader, cleanFolder, takenList[i], cleanGroup)
 				)
 			);
 		} else {

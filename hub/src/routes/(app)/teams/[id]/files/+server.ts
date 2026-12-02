@@ -79,7 +79,34 @@ export const POST: RequestHandler = async ({ params, request, locals: { env, vie
 		return succeed('saved', name);
 	}
 
+	if (op === 'group-photos') {
+		const folder = cleanFolderName(form.get('folder'));
+		const groupName = String(form.get('group') ?? '').replace(/[\r\n]+/g, ' ').trim().slice(0, 100);
+		const keys = form
+			.getAll('keys')
+			.flatMap((x) => String(x).split(','))
+			.map((k) => k.trim())
+			.filter(Boolean);
+		if (!keys.length) return fail('missing', 400, folder);
+		await env.DB.batch(
+			keys.map((key) =>
+				env.DB.prepare('UPDATE club_files SET photo_group = ? WHERE key = ? AND team_id = ?').bind(groupName, key, team.id)
+			)
+		);
+		return succeed('saved', folder);
+	}
+
+	if (op === 'rename-group') {
+		const folder = cleanFolderName(form.get('folder'));
+		const oldGroup = String(form.get('old_group') ?? '').trim();
+		const newGroup = String(form.get('new_group') ?? '').replace(/[\r\n]+/g, ' ').trim().slice(0, 100);
+		if (!oldGroup) return fail('missing', 400, folder);
+		await run(env.DB, 'UPDATE club_files SET photo_group = ? WHERE team_id = ? AND photo_group = ?', newGroup, team.id, oldGroup);
+		return succeed('saved', folder);
+	}
+
 	const folder = cleanFolderName(form.get('folder'));
+	const photoGroup = String(form.get('photo_group') ?? '').replace(/[\r\n]+/g, ' ').trim().slice(0, 100);
 	const uploads = form.getAll('files').filter((f): f is File => f instanceof File && f.size > 0);
 	if (!uploads.length) return fail('missing', 400, folder);
 
@@ -103,7 +130,7 @@ export const POST: RequestHandler = async ({ params, request, locals: { env, vie
 			type: inferType(f),
 			bytes: await f.arrayBuffer()
 		};
-		const ok = await addFiles(env, v.id, team.id, [item], folder);
+		const ok = await addFiles(env, v.id, team.id, [item], folder, photoGroup);
 		if (!ok) return fail('file-space', 507, folder);
 	}
 

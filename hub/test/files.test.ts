@@ -10,7 +10,8 @@ function fakeD1() {
 	sql.exec(`CREATE TABLE teams (id INTEGER PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL, archived INTEGER NOT NULL DEFAULT 0);
 		CREATE TABLE members (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
 		CREATE TABLE club_files (key TEXT PRIMARY KEY, name TEXT NOT NULL, media_type TEXT NOT NULL, size INTEGER NOT NULL,
-			updated_at TEXT NOT NULL DEFAULT '2026-11-23T00:00:00Z', team_id INTEGER, uploaded_by INTEGER, removed_at TEXT NOT NULL DEFAULT '', removed_by INTEGER);
+			updated_at TEXT NOT NULL DEFAULT '2026-11-23T00:00:00Z', team_id INTEGER, uploaded_by INTEGER, removed_at TEXT NOT NULL DEFAULT '', removed_by INTEGER,
+			folder TEXT NOT NULL DEFAULT '', taken_at TEXT NOT NULL DEFAULT '', photo_group TEXT NOT NULL DEFAULT '');
 		INSERT INTO teams VALUES (1, 'Exec Board', 'exec', 0), (2, 'Hardware', 'project', 0), (3, 'Business', 'project', 0), (4, 'Browser', 'project', 1);
 		INSERT INTO members VALUES (10, 'Exec'), (20, 'Hardware member'), (30, 'Hardware lead');`);
 	// D1 takes ArrayBuffers for BLOBs; node:sqlite wants a typed array.

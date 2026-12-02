@@ -64,13 +64,14 @@ export async function loadTeamPage(env: Env, v: Viewer, url: URL, teamParam: str
 			: all<ClubFile>(
 					db,
 					`SELECT f.key, f.name, f.media_type, f.size, f.updated_at, f.team_id, t.name AS team_name, t.kind AS team_kind,
-						f.uploaded_by, up.name AS uploader, f.removed_at, rm.name AS remover, COALESCE(f.folder, '') AS folder
+						f.uploaded_by, up.name AS uploader, f.removed_at, rm.name AS remover,
+						COALESCE(f.folder, '') AS folder, COALESCE(f.taken_at, '') AS taken_at, COALESCE(f.photo_group, '') AS photo_group
 					 FROM club_files f
 					 LEFT JOIN teams t ON t.id = f.team_id
 					 LEFT JOIN members up ON up.id = f.uploaded_by
 					 LEFT JOIN members rm ON rm.id = f.removed_by
 					 WHERE f.team_id = ? AND f.removed_at = ''
-					 ORDER BY f.updated_at DESC, f.name COLLATE NOCASE`,
+					 ORDER BY COALESCE(NULLIF(f.taken_at, ''), f.updated_at) DESC, f.name COLLATE NOCASE`,
 					team.id
 				).catch(() =>
 					all<ClubFile>(
@@ -146,6 +147,8 @@ export async function loadTeamPage(env: Env, v: Viewer, url: URL, teamParam: str
 		updated_at: f.updated_at,
 		uploader: f.uploader,
 		folder: f.folder ?? '',
+		taken_at: f.taken_at ?? '',
+		photo_group: f.photo_group ?? '',
 		canRemove: canRemoveFile(v, f)
 	}));
 	const folderSet = new Set<string>(rawTeamFolders.map((r) => r.name));
