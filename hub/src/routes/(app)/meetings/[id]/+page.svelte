@@ -304,9 +304,9 @@
 	<div id="meeting-attendance-panel" class="meeting-tab-panel" role="tabpanel" aria-labelledby="attendance-tab" hidden={view !== 'attendance'}>
 		<h2 class="section-title attendance-heading">
 			Attendance <span class="muted">{marked.length ? `${present}/${marked.length} present` : ''}</span>
-			{#if data.editable && roster.length > 0}<button type="button" class="link-btn" form="meeting-attendance" use:allPresent>Mark everyone present</button>{/if}
+			{#if data.canTakeAttendance && roster.length > 0}<button type="button" class="link-btn" form="meeting-attendance" use:allPresent>Mark everyone present</button>{/if}
 		</h2>
-		{#if data.editable}
+		{#if data.canTakeAttendance}
 			<form id="meeting-attendance" method="post" action="/meetings/{m.id}/attendance" class="card attendance" use:attendanceAutosave>
 				{#if roster.length}
 					{#each roster as r (r.id)}
@@ -329,6 +329,7 @@
 				<noscript><button class="btn primary">Save attendance</button></noscript>
 			</form>
 		{:else if marked.length}
+			<p class="hint" style="margin: 0 0 10px;">Only the meeting host can take attendance.</p>
 			<ul class="att-list">
 				{#each marked as r (r.id)}
 					<li>
@@ -338,9 +339,9 @@
 				{/each}
 			</ul>
 		{:else}
-			<Empty>Attendance not taken.</Empty>
+			<Empty>Attendance not taken. Only the meeting host can take attendance.</Empty>
 		{/if}
-		{#if data.editable}
+		{#if data.canTakeAttendance}
 			<div class="attendance-add">
 				<button
 					type="button"

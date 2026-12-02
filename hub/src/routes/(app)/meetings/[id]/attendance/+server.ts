@@ -1,6 +1,6 @@
 import { error, redirect } from '@sveltejs/kit';
 import { STATUSES } from '$lib/meetings';
-import { canEditMeeting } from '$lib/perm';
+import { canTakeAttendance } from '$lib/perm';
 import { id, readForm, str } from '$lib/server/form';
 import { loadMeeting } from '$lib/server/meeting-access';
 import type { AttendanceStatus } from '$lib/types';
@@ -8,7 +8,8 @@ import type { RequestHandler } from './$types';
 
 export const POST: RequestHandler = async ({ params, request, locals: { env, viewer: v } }) => {
 	const m = await loadMeeting(env, v, params.id);
-	if (!m || !canEditMeeting(v, m)) error(404, 'Not found');
+	if (!m) error(404, 'Not found');
+	if (!canTakeAttendance(v, m)) error(403, 'Only the meeting host can take attendance.');
 	const form = await readForm(request);
 	const valid = new Set(STATUSES.map(([s]) => s));
 	const stmts: D1PreparedStatement[] = [];

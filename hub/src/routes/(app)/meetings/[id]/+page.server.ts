@@ -2,7 +2,7 @@ import { error, redirect } from '@sveltejs/kit';
 import { addDays, daysBetween, formatDate, isDate, todayIn } from '$lib/dates';
 import { boardTasks } from '$lib/server/board';
 import { meetingTeams, requestsWrittenUpdates } from '$lib/meeting-teams';
-import { canEditMeeting, isExec } from '$lib/perm';
+import { canEditMeeting, canTakeAttendance, isExec } from '$lib/perm';
 import { activeMembers, all, meetingById, nowIso, roster, TASK_SELECT } from '$lib/server/db';
 import { readForm, str } from '$lib/server/form';
 import { canEdit as canEditKb, pagesFor as kbPagesFor } from '$lib/server/knowledge';
@@ -173,6 +173,7 @@ export const load: PageServerLoad = async ({ params, url, locals: { env, viewer:
 		zone,
 		appUrl: env.APP_URL,
 		editable,
+		canTakeAttendance: canTakeAttendance(v, m),
 		roster: roster_,
 		actions,
 		unassignedTasks,

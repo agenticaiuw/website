@@ -34,6 +34,11 @@ export function canEditMeeting(v: Viewer, m: MeetingRow) {
 	return isExec(v) || m.created_by === v.id || meetingTeams(m).some((t) => v.leadOf.has(t.id));
 }
 
+/** Only the host (or co-host) of a meeting can take attendance. */
+export function canTakeAttendance(v: Viewer, m: Pick<MeetingRow, 'host_id' | 'cohost_id'>) {
+	return m.host_id === v.id || m.cohost_id === v.id;
+}
+
 /** `listed`: invited to it, or marked in its attendance. */
 export function canSeeMeeting(v: Viewer, m: MeetingRow, listed: boolean) {
 	if (m.all_leads) return canEditMeeting(v, m) || v.leadOf.size > 0;
