@@ -1,7 +1,7 @@
-import { isExec } from '../perm';
-import type { Viewer } from '../types';
-import type { BoardTask } from '../board';
-import { id, list, str, type FormData } from './form';
+import { isExec } from '../perm.ts';
+import type { Viewer } from '../types.ts';
+import type { BoardTask } from '../board.ts';
+import { id, list, str, type FormData } from './form.ts';
 
 /** Exec-team cards are for execs, like the rest of that team. */
 export const seen = (v: Viewer, task: BoardTask | null): task is BoardTask => !!task && (task.team_kind !== 'exec' || isExec(v));
@@ -10,8 +10,13 @@ export function canAssignOnBoard(v: Viewer, team: number) {
 	return isExec(v) || v.leadOf.has(team);
 }
 
+/** Execs, assigned members, and any member of the team for an unassigned team task can move/complete it. */
+export function canMoveBoardTask(v: Viewer, task: Pick<BoardTask, 'team_id' | 'is_mine' | 'is_assigned'>) {
+	return isExec(v) || !!task.is_mine || (!task.is_assigned && v.teamIds.has(task.team_id));
+}
+
 export function fields(form: FormData) {
-	return { title: str(form.title, 200), details: str(form.details, 10000), due: str(form.due) };
+	return { title: str(form.title, 200), details: str(form.details, 10000), due: str(form.due) || str(form.due_date) };
 }
 
 export function assignmentIds(form: FormData, key: string, eligible: number[]) {

@@ -9,7 +9,7 @@
 	let { task: t, viewer, today, back, board = false }: { task: BoardTask; viewer: Viewer; today: string; back: string; board?: boolean } = $props();
 	const href = $derived(boardTaskHref(t.id));
 	const claim = $derived(!t.is_assigned && viewer.teamIds.has(t.team_id) && t.status !== 'done' && t.status !== 'dropped');
-	const movable = $derived(isExec(viewer) || !!t.is_mine);
+	const movable = $derived(isExec(viewer) || !!t.is_mine || (!t.is_assigned && viewer.teamIds.has(t.team_id)));
 	const meta = $derived(
 		[!board && t.team_name, `Due ${formatDate(t.due_date, today)}`, t.responsible_people || (t.is_assigned ? 'No one active' : 'Unassigned'), t.subteams].filter(Boolean).join(' · ')
 	);

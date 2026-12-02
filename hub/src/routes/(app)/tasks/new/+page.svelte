@@ -15,6 +15,8 @@
 	const init = () => ({ due: data.due });
 	let dueDate = $state(init().due);
 	let dueTime = $state('');
+	let unassignedTeam = $state(false);
+	const teamOptions = $derived(canAssign(v) ? data.pickTeams : data.ownTeams);
 </script>
 
 <PageHead
@@ -49,25 +51,37 @@
 	<Field label="Details" hint="Optional. Links, context, what “done” looks like. With several tasks, each one gets these details." wide>
 		<textarea name="details" rows={4}></textarea>
 	</Field>
-	{#if canAssign(v)}
-		<PeoplePicker
-			label="Assign to"
-			hint={`Tick a team to add everyone on it, then untick anyone who isn’t needed. Each person’s task goes under their team.${isExec(v) ? '' : ' You can assign people on the teams you lead.'}`}
-			teams={data.pickTeams}
-			pickedTeams={new Set(data.preTeam ? [data.preTeam] : [])}
-			people={data.people}
-			picked={data.picked}
-			teamsOf={data.teamsOf}
-			personName="assignee"
-		/>
-	{:else}
-		<input type="hidden" name="assignee" value={String(v.id)} />
-		<Field label="Team">
-			<TeamSelect name="team" teams={data.ownTeams} selected={data.preTeam} blank="No team" />
-		</Field>
+	{#if !data.survey && teamOptions.length > 0}
+		<label class="check wide">
+			<input type="checkbox" name="unassigned_team" value="1" bind:checked={unassignedTeam} />
+			Leave unassigned (general task for a team)
+		</label>
 	{/if}
-	<RepeatFields days={0} until={null} />
-	<ReminderFields due={dueDate} {dueTime} today={data.today} nowMs={data.nowMs} timeZone={data.timeZone} mode="create" />
+	{#if unassignedTeam}
+		<Field label="Team" hint="Anyone on this team can take or complete it." wide>
+			<TeamSelect name="team" teams={teamOptions} selected={data.preTeam ?? teamOptions[0]?.id ?? null} />
+		</Field>
+	{:else}
+		{#if canAssign(v)}
+			<PeoplePicker
+				label="Assign to"
+				hint={`Tick a team to add everyone on it, then untick anyone who isn’t needed. Each person’s task goes under their team.${isExec(v) ? '' : ' You can assign people on the teams you lead.'}`}
+				teams={data.pickTeams}
+				pickedTeams={new Set(data.preTeam ? [data.preTeam] : [])}
+				people={data.people}
+				picked={data.picked}
+				teamsOf={data.teamsOf}
+				personName="assignee"
+			/>
+		{:else}
+			<input type="hidden" name="assignee" value={String(v.id)} />
+			<Field label="Team">
+				<TeamSelect name="team" teams={data.ownTeams} selected={data.preTeam} blank="No team" />
+			</Field>
+		{/if}
+		<RepeatFields days={0} until={null} />
+		<ReminderFields due={dueDate} {dueTime} today={data.today} nowMs={data.nowMs} timeZone={data.timeZone} mode="create" />
+	{/if}
 	<div class="form-actions wide">
 		<button class="btn primary">Create task</button>
 		<a class="btn ghost" href="/tasks">Cancel</a>

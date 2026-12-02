@@ -15,7 +15,7 @@
 	const v = $derived(data.viewer);
 	const task = $derived(data.task);
 	const href = $derived(boardTaskHref(task.id));
-	const canMove = $derived(isExec(v) || !!task.is_mine);
+	const canMove = $derived(isExec(v) || !!task.is_mine || (!task.is_assigned && v.teamIds.has(task.team_id)));
 </script>
 
 <PageHead title={task.title}>

@@ -22,10 +22,9 @@ export const POST: RequestHandler = async ({ params, request, locals: { env, vie
 	if (!title || !isDate(due)) redirect(303, `${path}?error=${title ? 'date' : 'missing'}`);
 	if (!BOARD_STATUSES.some(([value]) => value === status)) redirect(303, `${path}?error=selection`);
 	const manager = canAssignOnBoard(v, team);
-	const people = manager ? assignmentIds(form, 'person', (await teamRoster(db, team)).map((m) => m.id)) : [v.id];
+	const people = manager ? assignmentIds(form, 'person', (await teamRoster(db, team)).map((m) => m.id)) : str(form.unassigned) === '1' ? [] : [v.id];
 	const subteams = manager ? assignmentIds(form, 'subteam', (await teamSubteams(db, team)).filter((s) => !s.archived).map((s) => s.id)) : [];
 	if (!people || !subteams) redirect(303, `${path}?error=selection`);
-	if (!people.length && !subteams.length) redirect(303, `${path}?error=assignment`);
 	const task = crypto.randomUUID();
 	await db.batch([
 		db.prepare('INSERT INTO board_tasks (id, team_id, created_by, title, details, due_date, status) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(task, team, v.id, title, details, due, status),

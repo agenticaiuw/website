@@ -29,7 +29,6 @@ export const POST: RequestHandler = async ({ params, request, locals: { env, vie
 		const people = assignmentIds(form, 'person', members.map((m) => m.id));
 		const groups = assignmentIds(form, 'subteam', subteams.filter((s) => !s.archived).map((s) => s.id));
 		if (!people || !groups) redirect(303, `${href}?error=selection`);
-		if (!people.length && !groups.length) redirect(303, `${href}?error=assignment`);
 		writes.push(
 			db
 				.prepare(

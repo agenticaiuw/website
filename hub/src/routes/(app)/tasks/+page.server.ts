@@ -1,6 +1,6 @@
 import { readSurveyResponse } from '$lib/server/club-needs';
 import { error, redirect } from '@sveltejs/kit';
-import { boardTasks } from '$lib/server/board';
+import { boardLog, boardTaskHref, boardTasks } from '$lib/server/board';
 import { isDate, isTime, todayIn } from '$lib/dates';
 import { activeMembers, all, first, groupStats, roster, TASK_ON_TEAM, TASK_SELECT, teams, teamsByMember } from '$lib/server/db';
 import { id, list, readForm, str } from '$lib/server/form';
@@ -76,6 +76,25 @@ export const actions: Actions = {
 			.filter((r) => r.title);
 		if (!rows.length) redirect(303, '/tasks/new?error=missing');
 		if (rows.some((r) => !isDate(r.due))) redirect(303, '/tasks/new?error=date');
+		if (!survey && str(form.unassigned_team) === '1') {
+			const teamId = picked[0] ?? null;
+			if (!teamId || (!isExec(v) && !v.teamIds.has(teamId)) || !(await first(env.DB, 'SELECT 1 FROM teams WHERE id = ? AND archived = 0', teamId))) {
+				redirect(303, '/tasks/new?error=forbidden');
+			}
+			const details = str(form.details, 10_000);
+			const created: string[] = [];
+			for (const row of rows) {
+				const taskId = crypto.randomUUID();
+				await env.DB.batch([
+					env.DB
+						.prepare('INSERT INTO board_tasks (id, team_id, created_by, title, details, due_date, status) VALUES (?, ?, ?, ?, ?, ?, ?)')
+						.bind(taskId, teamId, v.id, row.title, details, row.due, 'open'),
+					boardLog(env.DB, taskId, v.id, 'created')
+				]);
+				created.push(taskId);
+			}
+			redirect(303, created.length === 1 ? `${boardTaskHref(created[0])}?ok=created` : `/teams/${teamId}?tab=tasks&ok=created`);
+		}
 		const reminders = readReminders(form);
 		const ids: number[] = [];
 		for (const row of rows) {

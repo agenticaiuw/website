@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { needsAssignee, peopleList } from '$lib/actions.js';
+	import { peopleList } from '$lib/actions.js';
 	import type { BoardTask } from '$lib/board';
 	import type { RosterMember, Subteam } from '$lib/types';
 	import { netIds } from '$lib/ui';
@@ -28,10 +28,9 @@
 		returnPath?: string;
 	} = $props();
 	const netId = $derived(netIds(members ?? []));
-	const required = (form: HTMLFormElement) => (members ? needsAssignee(form) : undefined);
 </script>
 
-<form class="card stack" method="post" {action} data-board-assignment={members ? 'required' : undefined} use:required>
+<form class="card stack" method="post" {action}>
 	{#if task}<input type="hidden" name="version" value={task.version} />{/if}
 	{#if !task}<input type="hidden" name="status" value="open" />{/if}
 	{#if returnToBoard}<input type="hidden" name="return_to_board" value="1" />{/if}
@@ -64,8 +63,12 @@
 				</div>
 			</fieldset>
 		{/if}
-		<p class="hint">Assign at least one person or subteam. You can choose both.</p>
-		<p class="hint" data-assignment-error hidden role="alert">Choose at least one person or subteam.</p>
+		<p class="hint">Optional. Leave everyone unticked for a general team task anyone on the team can take or complete.</p>
+	{:else if !task}
+		<label class="check">
+			<input type="checkbox" name="unassigned" value="1" />
+			Leave unassigned (general team task)
+		</label>
 	{/if}
 	<div><button class="btn primary">{task ? 'Save task' : 'Create task'}</button></div>
 </form>

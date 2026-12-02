@@ -31,7 +31,7 @@
 {#snippet items()}
 	{#each tasks as t}
 		{@const href = boardTaskHref(t.id)}
-		{@const movable = isExec(viewer) || !!t.is_mine}
+		{@const movable = isExec(viewer) || !!t.is_mine || (!t.is_assigned && viewer.teamIds.has(t.team_id))}
 		{@const claim = !t.is_assigned && viewer.teamIds.has(t.team_id) && (t.status === 'open' || t.status === 'in_progress')}
 		{@const active = t.status === 'open' || t.status === 'in_progress'}
 		<li class="task {active ? 'open' : t.status}">

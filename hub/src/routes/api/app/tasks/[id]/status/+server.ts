@@ -2,9 +2,10 @@ import { json } from '@sveltejs/kit';
 import { body, BOARD_PREFIX, boardJson, signInAgain, taskJson } from '$lib/server/app-api';
 import { bearerMember } from '$lib/server/auth';
 import { BOARD_STATUSES, boardLog, boardTask } from '$lib/server/board';
+import { canMoveBoardTask } from '$lib/server/board-tasks';
 import { loadViewer, setTaskStatus, taskById } from '$lib/server/db';
 import { str } from '$lib/server/form';
-import { canCompleteTask, isExec } from '$lib/server/perm';
+import { canCompleteTask } from '$lib/server/perm';
 import type { Env, Viewer } from '$lib/types';
 
 // Checked off (or back on) in the app or in Apple Reminders.
@@ -31,7 +32,7 @@ export async function POST(e) {
 async function setBoardStatus(env: Env, v: Viewer, id: string, status: 'done' | 'open') {
 	const db = env.DB;
 	const task = await boardTask(db, v.id, id);
-	if (!task || (!isExec(v) && !task.is_mine)) return json({ error: 'Not your task.' }, { status: 404 });
+	if (!task || !canMoveBoardTask(v, task)) return json({ error: 'Not your task.' }, { status: 404 });
 	if (task.status === 'dropped') return json({ error: 'This task was dropped.' }, { status: 409 });
 	// Reopening something in progress leaves it in progress.
 	const next = status === 'done' ? 'done' : task.status === 'done' ? 'open' : task.status;
