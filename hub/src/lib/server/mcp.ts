@@ -1403,6 +1403,8 @@ const TOOLS: ToolEntry[] = [
 				owner: { type: 'string' },
 				status: { type: 'string' },
 				priority: { type: 'string' },
+				amount: { type: 'string' },
+				outcome: { type: 'string' },
 				notes: { type: 'string' },
 				source: { type: 'string' }
 			}
@@ -1425,7 +1427,7 @@ const TOOLS: ToolEntry[] = [
 			type: 'object',
 			properties: {
 				id: { type: 'integer' },
-				fields: { type: 'object', description: 'Fields to update (organization, name, kind, region, email, phone, link, purpose, owner, status, priority, notes, source)' }
+				fields: { type: 'object', description: 'Fields to update (organization, name, kind, region, email, phone, link, purpose, owner, status, priority, amount, outcome, notes, source)' }
 			},
 			required: ['id', 'fields']
 		},
@@ -1447,6 +1449,8 @@ const TOOLS: ToolEntry[] = [
 				owner: existing.owner,
 				status: existing.status,
 				priority: existing.priority,
+				amount: existing.amount,
+				outcome: existing.outcome,
 				notes: existing.notes,
 				source: existing.source,
 				...patch
@@ -1552,24 +1556,65 @@ const TOOLS: ToolEntry[] = [
 	// ---------- Exec & Business team: Shared Inbox; Exec only: Email Admin ----------
 	{
 		name: 'list_inbox',
-		description: 'List shared club inbox threads (execs and Business team).',
+		description: 'List or search shared club inbox threads (execs and Business team).',
 		allow: canRunBusiness,
 		inputSchema: {
 			type: 'object',
 			properties: {
 				folder: { type: 'string', enum: ['open', 'done'], description: 'open (default) or done' },
+				q: { type: 'string', description: 'Optional search query across subject, sender/recipient, and body' },
 				limit: { type: 'integer', description: 'Max threads (1-100, default 25)' }
 			}
 		},
 		run: async (env, _v, args) => {
 			const folder = args.folder === 'done' ? 'done' : 'open';
+			const q = s(args.q, 200);
 			const limit = Math.min(100, Math.max(1, n(args.limit) ?? 25));
-			const threads = (await threadList(env.DB, folder)).slice(0, limit);
+			const threads = (await threadList(env.DB, folder, q)).slice(0, limit);
 			return {
 				folder,
+				q,
 				count: threads.length,
 				threads: threads.map((t) => ({ ...t, url: `${env.APP_URL}/email/${t.id}` }))
 			};
+		}
+	},
+	{
+		name: 'bulk_update_inbox',
+		description: 'Bulk update shared inbox threads (done, open, read, unread).',
+		allow: canRunBusiness,
+		inputSchema: {
+			type: 'object',
+			properties: {
+				ids: { type: 'array', items: { type: 'integer' }, description: 'Thread IDs' },
+				op: { type: 'string', enum: ['done', 'open', 'read', 'unread'] }
+			},
+			required: ['ids', 'op']
+		},
+		run: async (_env, _v, args, dispatch) => {
+			const ids = intList(args.ids).map(String);
+			if (!ids.length) throw new Error('ids must be a non-empty array of integers.');
+			const op = s(args.op, 20);
+			return dispatch('/email/bulk', { id: ids, op });
+		}
+	},
+	{
+		name: 'bulk_update_tasks',
+		description: 'Bulk update tasks (done, open, in_progress, drop, or move due_date).',
+		inputSchema: {
+			type: 'object',
+			properties: {
+				ids: { type: 'array', items: { type: 'integer' }, description: 'Task IDs' },
+				op: { type: 'string', enum: ['done', 'open', 'in_progress', 'drop', 'due'] },
+				due_date: { type: 'string', description: 'YYYY-MM-DD (required when op is due)' }
+			},
+			required: ['ids', 'op']
+		},
+		run: async (_env, _v, args, dispatch) => {
+			const ids = intList(args.ids).map(String);
+			if (!ids.length) throw new Error('ids must be a non-empty array of integers.');
+			const op = s(args.op, 20);
+			return dispatch('/tasks/bulk', { id: ids, op, due_date: s(args.due_date, 20) });
 		}
 	},
 	{

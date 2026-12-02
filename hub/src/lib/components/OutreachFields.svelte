@@ -30,9 +30,13 @@
 <Field label="Why we're reaching out"><input name="purpose" maxlength={500} value={v('purpose')} /></Field>
 <div class="field-pair">
 	<Field label="Status"><input name="status" list="outreach-statuses" maxlength={80} value={v('status')} /></Field>
-	<Field label="Priority"><input name="priority" list="outreach-priorities" maxlength={40} value={v('priority')} /></Field>
+	<Field label="Amount / value"><input name="amount" maxlength={120} placeholder="e.g. $1,000 or Mac Ultra (~$6,000)" value={v('amount')} /></Field>
 </div>
-<Field label="Handled by"><input name="owner" list="outreach-owners" maxlength={100} value={v('owner')} /></Field>
+<Field label="Outcome"><input name="outcome" maxlength={1000} placeholder="What happened after applying or meeting" value={v('outcome')} /></Field>
+<div class="field-pair">
+	<Field label="Priority"><input name="priority" list="outreach-priorities" maxlength={40} value={v('priority')} /></Field>
+	<Field label="Handled by"><input name="owner" list="outreach-owners" maxlength={100} value={v('owner')} /></Field>
+</div>
 <Field label="Notes"><textarea name="notes" rows={4} maxlength={5000}>{v('notes')}</textarea></Field>
 <Field label="Source"><input name="source" maxlength={500} value={v('source')} /></Field>
 {#each lists as [id, values] (id)}

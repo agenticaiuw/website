@@ -19,6 +19,8 @@ function fakeDb() {
 			owner TEXT NOT NULL DEFAULT '',
 			status TEXT NOT NULL DEFAULT '',
 			priority TEXT NOT NULL DEFAULT '',
+			amount TEXT NOT NULL DEFAULT '',
+			outcome TEXT NOT NULL DEFAULT '',
 			notes TEXT NOT NULL DEFAULT '',
 			source TEXT NOT NULL DEFAULT '',
 			created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),

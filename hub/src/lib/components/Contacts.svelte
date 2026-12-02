@@ -1,20 +1,48 @@
 <script lang="ts">
 	import { submitOnSelect } from '$lib/actions.js';
-	import type { BulkField, ContactsSection } from '$lib/server/outreach';
+	import type { BulkField, ContactsSection, Outreach } from '$lib/server/outreach';
 	import Empty from './Empty.svelte';
 	import OutreachFields from './OutreachFields.svelte';
 
-	/** Companies, faculty, campus offices and others outside the club, on the Business team's page. */
+	/** Grants, funding applications, meetings, and external contacts on the Business team's page. */
 	let { data, root }: { data: ContactsSection; root: string } = $props();
 	const f = $derived(data.filter);
 	const filtered = $derived(!!(f.q || f.status || f.kind));
+
+	type ViewMode = 'outcomes' | 'grants' | 'all';
+	let viewMode = $state<ViewMode>('outcomes');
+
+	const isGrant = (r: Outreach) => r.kind.toLowerCase() === 'grant' || !!r.amount.trim();
+	const hasOutcome = (r: Outreach) =>
+		isGrant(r) ||
+		!!r.outcome.trim() ||
+		['confirmed', 'approved', 'applied', 'in progress', 'waiting', 'denied', 'redirected', 'no response', 'met'].includes(r.status.toLowerCase());
+
+	const grantRows = $derived(data.rows.filter(isGrant));
+	const outcomeRows = $derived(data.rows.filter(hasOutcome));
+
+	const displayedRows = $derived.by(() => {
+		if (filtered) return data.rows;
+		if (viewMode === 'grants') return grantRows;
+		if (viewMode === 'outcomes' && outcomeRows.length > 0) return outcomeRows;
+		return data.rows;
+	});
+
+	function statusTone(status: string): string {
+		const s = status.toLowerCase();
+		if (s.includes('confirm') || s.includes('approv') || s.includes('won') || s.includes('funded')) return 'good';
+		if (s.includes('denied') || s.includes('said no') || s.includes('reject')) return 'bad';
+		if (s.includes('applied') || s.includes('progress') || s.includes('met')) return 'blue';
+		if (s.includes('wait') || s.includes('redirect') || s.includes('no response')) return 'warn';
+		return '';
+	}
 
 	let selected = $state<number[]>([]);
 	let lastIndex = $state<number | null>(null);
 	let bulkField = $state<BulkField>('status');
 	let bulkValue = $state('');
 
-	const visibleIds = $derived(data.rows.map((r) => r.id));
+	const visibleIds = $derived(displayedRows.map((r) => r.id));
 	const selectedSet = $derived(new Set(selected));
 	const activeSelected = $derived(visibleIds.filter((id) => selectedSet.has(id)));
 	const allSelected = $derived(visibleIds.length > 0 && activeSelected.length === visibleIds.length);
@@ -57,8 +85,23 @@
 </script>
 
 <section class="stack" id="contacts">
-	<h2 class="section-title">Contacts <span class="count">{data.total}</span></h2>
-	<p class="muted small">Only execs and the Business team see these, and none of them are on the newsletter list.</p>
+	<div class="contacts-head">
+		<h2 class="section-title" style="margin: 0;">Grants &amp; Contacts <span class="count">{displayedRows.length}</span></h2>
+		{#if !filtered}
+			<div class="seg view-switch" role="group" aria-label="Filter view">
+				<button type="button" class:active={viewMode === 'outcomes'} onclick={() => (viewMode = 'outcomes')}>
+					Grants &amp; outcomes ({outcomeRows.length})
+				</button>
+				<button type="button" class:active={viewMode === 'grants'} onclick={() => (viewMode = 'grants')}>
+					Grants ({grantRows.length})
+				</button>
+				<button type="button" class:active={viewMode === 'all'} onclick={() => (viewMode = 'all')}>
+					All contacts ({data.total})
+				</button>
+			</div>
+		{/if}
+	</div>
+	<p class="muted small" style="margin: 0;">Track grants, funding applications, people we've met, and outcomes. Only execs and the Business team see this.</p>
 	<form class="toolbar" method="get" action={root} use:submitOnSelect>
 		<input type="hidden" name="tab" value="contacts" />
 		<select name="contact_status" aria-label="Status">
@@ -69,7 +112,7 @@
 			<option value="" selected={!f.kind}>Any kind</option>
 			{#each data.options.kinds as k (k)}<option value={k} selected={f.kind === k}>{k}</option>{/each}
 		</select>
-		<input type="search" name="contact_q" value={f.q} placeholder="Search contacts" aria-label="Search contacts" />
+		<input type="search" name="contact_q" value={f.q} placeholder="Search grants, people, or outcomes" aria-label="Search contacts" />
 		<button class="btn js-hide">Filter</button>
 	</form>
 	{#if filtered}<p class="muted small">{data.rows.length} of {data.total}</p>{/if}
@@ -118,7 +161,7 @@
 			</form>
 		</div>
 	{/if}
-	{#if data.rows.length}
+	{#if displayedRows.length}
 		<div class="table-wrap">
 			<table class="table">
 				<thead>
@@ -132,16 +175,16 @@
 								onchange={(e) => toggleAll(e.currentTarget.checked)}
 							/>
 						</th>
-						<th>Organization</th>
-						<th class="wide-only">Kind</th>
+						<th>Grant / Organization</th>
 						<th>Status</th>
-						<th class="wide-only">Priority</th>
-						<th class="wide-only">Handled by</th>
+						<th class="wide-only">Outcome</th>
+						<th class="wide-only">Kind</th>
 						<th class="contact-actions-col"><span class="sr-only">Actions</span></th>
 					</tr>
 				</thead>
 				<tbody>
-					{#each data.rows as r, i (r.id)}
+					{#each displayedRows as r, i (r.id)}
+						{@const tone = statusTone(r.status)}
 						<tr class:selected={selectedSet.has(r.id)}>
 							<td class="select-col">
 								<input
@@ -151,15 +194,25 @@
 									onclick={(e) => toggleRow(r.id, i, e.currentTarget.checked, e.shiftKey)}
 								/>
 							</td>
-							<td class="clip">
+							<td>
 								<a href="/outreach/{r.id}">{r.organization || r.name}</a>
+								{#if r.amount}<span class="tag amount-tag">{r.amount}</span>{/if}
 								{#if r.organization && r.name}<div class="muted small">{r.name}</div>{/if}
-								{#if r.email}<div class="muted small">{r.email}</div>{/if}
+								{#if r.outcome}<div class="mobile-outcome small">{r.outcome}</div>{/if}
 							</td>
-							<td class="wide-only">{r.kind}</td>
-							<td>{r.status}</td>
-							<td class="wide-only">{r.priority}</td>
-							<td class="wide-only">{r.owner}</td>
+							<td class="nowrap">
+								{#if r.status}<span class="pill status-pill {tone}">{r.status}</span>{:else}<span class="muted">—</span>{/if}
+							</td>
+							<td class="wide-only outcome-col">
+								{#if r.outcome}
+									{r.outcome}
+								{:else if r.notes}
+									<span class="muted">{r.notes.slice(0, 140)}{r.notes.length > 140 ? '…' : ''}</span>
+								{:else}
+									<span class="muted">—</span>
+								{/if}
+							</td>
+							<td class="wide-only nowrap">{r.kind || '—'}</td>
 							<td class="contact-actions-col">
 								<form
 									method="post"
@@ -177,10 +230,10 @@
 			</table>
 		</div>
 	{:else}
-		<Empty>{filtered ? 'No contacts match.' : 'No contacts yet.'}</Empty>
+		<Empty>{filtered ? 'No contacts match.' : 'Nothing here yet.'}</Empty>
 	{/if}
 	<details class="card disclose">
-		<summary>Add a contact</summary>
+		<summary>Add a grant or contact</summary>
 		<form method="post" action="/outreach?/add" class="stack">
 			<OutreachFields options={data.options} />
 			<div><button class="btn primary">Add</button></div>
@@ -189,6 +242,69 @@
 </section>
 
 <style>
+	.contacts-head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px 14px;
+	}
+	.view-switch {
+		display: inline-flex;
+		padding: 2px;
+		gap: 2px;
+	}
+	.view-switch button {
+		border: 0;
+		background: transparent;
+		color: var(--muted);
+		font: 600 0.8rem/1.2 var(--sans);
+		padding: 6px 10px;
+		border-radius: 7px;
+		cursor: pointer;
+	}
+	.view-switch button.active {
+		background: var(--raised);
+		color: var(--fg);
+	}
+	.amount-tag {
+		margin-left: 6px;
+		color: var(--good);
+		border-color: color-mix(in srgb, var(--good) 40%, var(--line));
+		background: color-mix(in srgb, var(--good-surface) 75%, transparent);
+	}
+	.status-pill.good {
+		color: var(--good);
+		border-color: color-mix(in srgb, var(--good) 45%, var(--line));
+		background: var(--good-surface);
+	}
+	.status-pill.bad {
+		color: var(--danger);
+		border-color: var(--danger-border);
+		background: var(--danger-surface);
+	}
+	.status-pill.blue {
+		color: var(--blue);
+		border-color: color-mix(in srgb, var(--blue) 45%, var(--line));
+		background: var(--blue-surface);
+	}
+	.status-pill.warn {
+		color: var(--warn);
+		border-color: color-mix(in srgb, var(--warn) 45%, var(--line));
+		background: var(--warn-surface);
+	}
+	.outcome-col {
+		max-width: 420px;
+		white-space: normal;
+		line-height: 1.4;
+		font-size: 13.5px;
+	}
+	.mobile-outcome {
+		display: none;
+		margin-top: 4px;
+		color: var(--muted);
+		line-height: 1.35;
+	}
 	.select-col {
 		width: 1%;
 		padding-right: 0;
@@ -241,10 +357,12 @@
 		white-space: nowrap;
 		text-align: right;
 	}
-	/* On a phone, the name and status fit; the rest is on each contact's page. */
-	@media (max-width: 640px) {
+	@media (max-width: 760px) {
 		.wide-only {
 			display: none;
+		}
+		.mobile-outcome {
+			display: block;
 		}
 		.bulk-form {
 			justify-content: flex-start;

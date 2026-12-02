@@ -8,11 +8,12 @@ import type { LayoutServerLoad } from './$types';
  */
 export const load: LayoutServerLoad = async ({ url, params, route, locals: { env, viewer } }) => {
 	businessOnly(viewer);
-	const base = { zone: env.TIMEZONE, address: env.MAIL_FROM };
+	const q = (url.searchParams.get('q') ?? '').trim().slice(0, 200);
+	const base = { zone: env.TIMEZONE, address: env.MAIL_FROM, q };
 	if (route.id?.startsWith('/(app)/email/sent') || (!params.id && url.searchParams.get('show') === 'sent'))
-		return { ...base, show: 'sent' as const, threads: [], sent: await sentList(env.DB) };
+		return { ...base, show: 'sent' as const, threads: [], sent: await sentList(env.DB, q) };
 	const id = params.id && /^[0-9]+$/.test(params.id) ? Number(params.id) : null;
 	const thread = id ? await threadById(env.DB, id) : null;
 	const show: 'open' | 'done' = thread ? thread.status : url.searchParams.get('show') === 'done' ? 'done' : 'open';
-	return { ...base, show, threads: await threadList(env.DB, show), sent: [] };
+	return { ...base, show, threads: await threadList(env.DB, show, q), sent: [] };
 };

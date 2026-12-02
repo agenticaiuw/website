@@ -17,6 +17,8 @@ export type Outreach = {
 	owner: string;
 	status: string;
 	priority: string;
+	amount: string;
+	outcome: string;
 	notes: string;
 	source: string;
 	created_at: string;
@@ -36,6 +38,8 @@ const FIELDS = {
 	owner: 100,
 	status: 80,
 	priority: 40,
+	amount: 120,
+	outcome: 1000,
 	notes: 5000,
 	source: 500
 } as const;
@@ -66,7 +70,7 @@ export function listOutreach(db: D1Database, f: OutreachFilter) {
 		args.push(f[c]);
 	}
 	if (f.q) {
-		where.push("(name || ' ' || organization || ' ' || email || ' ' || purpose || ' ' || owner || ' ' || notes) LIKE ? ESCAPE '\\'");
+		where.push("(name || ' ' || organization || ' ' || email || ' ' || purpose || ' ' || owner || ' ' || amount || ' ' || outcome || ' ' || notes) LIKE ? ESCAPE '\\'");
 		args.push(`%${f.q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
 	}
 	return all<Outreach>(
@@ -98,12 +102,12 @@ export const outreachById = (db: D1Database, id: number) => first<Outreach>(db, 
 const COLUMNS = Object.keys(FIELDS) as Field[];
 
 export async function addOutreach(db: D1Database, v: OutreachInput) {
-	const row = await first<{ id: number }>(db, `INSERT INTO outreach (${COLUMNS.join(', ')}) VALUES (${COLUMNS.map(() => '?').join(', ')}) RETURNING id`, ...COLUMNS.map((c) => v[c]));
+	const row = await first<{ id: number }>(db, `INSERT INTO outreach (${COLUMNS.join(', ')}) VALUES (${COLUMNS.map(() => '?').join(', ')}) RETURNING id`, ...COLUMNS.map((c) => v[c] ?? ''));
 	return row!.id;
 }
 
 export function saveOutreach(db: D1Database, id: number, v: OutreachInput) {
-	return run(db, `UPDATE outreach SET ${COLUMNS.map((c) => `${c} = ?`).join(', ')}, updated_at = ? WHERE id = ?`, ...COLUMNS.map((c) => v[c]), nowIso(), id);
+	return run(db, `UPDATE outreach SET ${COLUMNS.map((c) => `${c} = ?`).join(', ')}, updated_at = ? WHERE id = ?`, ...COLUMNS.map((c) => v[c] ?? ''), nowIso(), id);
 }
 
 export const deleteOutreach = (db: D1Database, id: number) => run(db, 'DELETE FROM outreach WHERE id = ?', id);

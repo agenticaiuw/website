@@ -48,7 +48,6 @@ export const POST: RequestHandler = async ({ params, request, locals: { env, vie
 	});
 	if (form.unified_notes === '1') {
 		writes.push({ sql: "UPDATE meetings SET notes = '' WHERE id = ?", params: [m.id] });
-		writes.push({ sql: 'DELETE FROM meeting_summary WHERE meeting_id = ?', params: [m.id] });
 	}
 	await db.batch(writes.map((w) => db.prepare(w.sql).bind(...w.params)));
 	redirect(303, `${path}?ok=saved#agenda`);

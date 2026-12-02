@@ -8,7 +8,6 @@
 	import Empty from '$lib/components/Empty.svelte';
 	import Field from '$lib/components/Field.svelte';
 	import MeetingAgenda from '$lib/components/MeetingAgenda.svelte';
-	import MeetingAgendaItems from '$lib/components/MeetingAgendaItems.svelte';
 	import MeetingCall, { type CallPeerSummary } from '$lib/components/MeetingCall.svelte';
 	import MeetingFiles from '$lib/components/MeetingFiles.svelte';
 	import Markdown from '$lib/components/Markdown.svelte';
@@ -179,9 +178,7 @@
 			<div class:grid-2={hasBeforeAside} class:wide-left={hasBeforeAside}>
 				<div class="stack">
 					<!-- One unified agenda & notes block with Before / During meeting mode toggle. -->
-					<MeetingAgenda {m} content={data.content} checklist={data.checklist} decisions={data.decisions} revisions={data.summary} started={data.started} zone={data.zone}>
-						<MeetingAgendaItems {m} checklist={data.checklist} decisions={data.decisions} kbPages={data.kbPages} />
-					</MeetingAgenda>
+					<MeetingAgenda {m} content={data.content} revisions={data.summary} started={data.started} zone={data.zone} />
 				</div>
 				{#if hasBeforeAside}
 					<aside class="stack">

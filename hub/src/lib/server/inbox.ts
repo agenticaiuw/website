@@ -200,7 +200,19 @@ export async function receiveEmail(env: Pick<Env, 'DB' | 'MAIL'>, raw: ArrayBuff
 
 // ---------- the Inbox page ----------
 
-export async function threadList(db: D1Database, status: 'open' | 'done') {
+export async function threadList(db: D1Database, status: 'open' | 'done', query = '') {
+	const q = query.trim();
+	const like = q ? `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%` : '';
+	const where = q
+		? `t.merged_into IS NULL AND (
+			t.subject LIKE ?1 ESCAPE '\\'
+			OR EXISTS (
+				SELECT 1 FROM inbox_messages m
+				WHERE m.thread_id = t.id
+				  AND (m.subject LIKE ?1 ESCAPE '\\' OR m.from_name LIKE ?1 ESCAPE '\\' OR m.from_email LIKE ?1 ESCAPE '\\' OR m.to_emails LIKE ?1 ESCAPE '\\' OR m.cc_emails LIKE ?1 ESCAPE '\\' OR m.text LIKE ?1 ESCAPE '\\')
+			)
+		)`
+		: 't.status = ?1 AND t.merged_into IS NULL';
 	const rows = await all<InboxThread>(
 		db,
 		`SELECT t.id, t.subject, t.status, t.unread, t.last_at,
@@ -226,8 +238,8 @@ export async function threadList(db: D1Database, status: 'open' | 'done') {
 			) AS preview,
 			(SELECT COUNT(*) FROM inbox_messages m WHERE m.thread_id = t.id) AS count,
 			(SELECT COUNT(*) FROM inbox_attachments a JOIN inbox_messages m ON m.id = a.message_id WHERE m.thread_id = t.id AND a.inline = 0) AS files
-		 FROM inbox_threads t WHERE t.status = ? AND t.merged_into IS NULL ORDER BY t.last_at DESC, t.id DESC LIMIT 1000`,
-		status
+		 FROM inbox_threads t WHERE ${where} ORDER BY t.last_at DESC, t.id DESC LIMIT 1000`,
+		q ? like : status
 	);
 	// The preview shows what they wrote, not the earlier emails quoted under it.
 	return rows.map((t) => ({ ...t, preview: splitQuote(t.preview ?? '').text.replace(/\s+/g, ' ').trim().slice(0, 300) }));
@@ -235,8 +247,16 @@ export async function threadList(db: D1Database, status: 'open' | 'done') {
 
 /** The Sent folder: every email the hub has sent from the club's address, newest first. Sign-in codes stay out. */
 export type SentEmail = { id: number; to_email: string; subject: string; kind: string; status: string; error: string; created_at: string };
-export const sentList = (db: D1Database) =>
-	all<SentEmail>(db, "SELECT id, to_email, subject, kind, status, error, created_at FROM email_log WHERE kind != 'login' ORDER BY id DESC LIMIT 150");
+export const sentList = (db: D1Database, query = '') => {
+	const q = query.trim();
+	if (!q) return all<SentEmail>(db, "SELECT id, to_email, subject, kind, status, error, created_at FROM email_log WHERE kind != 'login' ORDER BY id DESC LIMIT 150");
+	const like = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+	return all<SentEmail>(
+		db,
+		"SELECT id, to_email, subject, kind, status, error, created_at FROM email_log WHERE kind != 'login' AND (to_email LIKE ?1 ESCAPE '\\' OR subject LIKE ?1 ESCAPE '\\' OR kind LIKE ?1 ESCAPE '\\') ORDER BY id DESC LIMIT 150",
+		like
+	);
+};
 
 /** True for a forward, whose quoted email is the point of it and stays unfolded. */
 export const isForward = (subject: string) => /^\s*(fwd?|fw)\s*:/i.test(subject);

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { page } from '$app/state';
-	import { disableScrollHandling, onNavigate } from '$app/navigation';
+	import { disableScrollHandling, goto, invalidateAll, onNavigate } from '$app/navigation';
 	import Empty from '$lib/components/Empty.svelte';
 	import PageHead from '$lib/components/PageHead.svelte';
 	import Tabs from '$lib/components/Tabs.svelte';
@@ -16,6 +16,82 @@
 	const composing = $derived(page.route.id === '/(app)/email/new');
 	let listPane: HTMLElement;
 	let mobileList: { folder: string; y: number } | undefined;
+
+	// Search & bulk select state
+	let searchText = $state('');
+	let selectMode = $state(false);
+	let selected = $state<number[]>([]);
+	let lastIdx = $state<number | null>(null);
+	let bulkBusy = $state(false);
+
+	$effect(() => {
+		searchText = data.q ?? '';
+	});
+
+	const visibleThreadIds = $derived(data.threads.map((t) => t.id));
+	const selectedSet = $derived(new Set(selected));
+	const activeSelected = $derived(visibleThreadIds.filter((id) => selectedSet.has(id)));
+	const allSelected = $derived(visibleThreadIds.length > 0 && activeSelected.length === visibleThreadIds.length);
+
+	function submitSearch(e: SubmitEvent) {
+		e.preventDefault();
+		const params = new URLSearchParams();
+		if (data.show !== 'open') params.set('show', data.show);
+		if (searchText.trim()) params.set('q', searchText.trim());
+		goto(`/email${params.size ? `?${params}` : ''}`, { keepFocus: true });
+	}
+
+	function clearSearch() {
+		searchText = '';
+		const params = new URLSearchParams();
+		if (data.show !== 'open') params.set('show', data.show);
+		goto(`/email${params.size ? `?${params}` : ''}`, { keepFocus: true });
+	}
+
+	function toggleThread(id: number, checked: boolean, shiftKey: boolean) {
+		const idx = visibleThreadIds.indexOf(id);
+		const next = new Set(activeSelected);
+		if (shiftKey && lastIdx !== null && idx >= 0) {
+			const [from, to] = [Math.min(lastIdx, idx), Math.max(lastIdx, idx)];
+			for (let i = from; i <= to; i++) {
+				if (checked) next.add(visibleThreadIds[i]);
+				else next.delete(visibleThreadIds[i]);
+			}
+		} else if (checked) {
+			next.add(id);
+		} else {
+			next.delete(id);
+		}
+		selected = [...next];
+		lastIdx = idx;
+	}
+
+	function clearSelection() {
+		selected = [];
+		lastIdx = null;
+		selectMode = false;
+	}
+
+	async function runEmailBulk(op: 'done' | 'open' | 'read' | 'unread') {
+		if (!activeSelected.length || bulkBusy) return;
+		bulkBusy = true;
+		try {
+			const fd = new FormData();
+			fd.set('op', op);
+			for (const id of activeSelected) fd.append('id', String(id));
+			const res = await fetch('/email/bulk', { method: 'POST', body: fd, headers: { accept: 'application/json' } });
+			if (res.ok) {
+				selected = [];
+				lastIdx = null;
+				selectMode = false;
+				await invalidateAll();
+			}
+		} finally {
+			bulkBusy = false;
+		}
+	}
+
+	const threadHref = (id: number) => (data.q ? `/email/${id}?q=${encodeURIComponent(data.q)}` : `/email/${id}`);
 	onNavigate(({ to, type }) => {
 		if (type !== 'link' || !to?.route.id?.startsWith('/(app)/email') || to.url.hash) return;
 		const toPane = Boolean(to.params?.id || to.route.id === '/(app)/email/new');
@@ -57,7 +133,59 @@
 		{#key data.show}
 			<section bind:this={listPane} class="list-pane card" aria-label="Email">
 				<div class="list-tabs">
-					<Tabs label="Folder" options={folders} current={data.show} href={(v) => (v === 'open' ? '/email' : `/email?show=${v}`)} />
+					<div class="list-tabs-row">
+						<Tabs label="Folder" options={folders} current={data.show} href={(v) => (v === 'open' ? '/email' : `/email?show=${v}`)} />
+						{#if data.show !== 'sent' && data.threads.length > 0}
+							<button
+								type="button"
+								class="btn small ghost select-toggle"
+								class:active={selectMode || activeSelected.length > 0}
+								onclick={() => (selectMode || activeSelected.length ? clearSelection() : (selectMode = true))}
+							>
+								{selectMode || activeSelected.length ? 'Done' : 'Select'}
+							</button>
+						{/if}
+					</div>
+					<form class="mail-search" method="get" action="/email" onsubmit={submitSearch}>
+						{#if data.show !== 'open'}<input type="hidden" name="show" value={data.show} />{/if}
+						<input
+							type="search"
+							name="q"
+							bind:value={searchText}
+							placeholder="Search emails…"
+							aria-label="Search emails"
+						/>
+						{#if data.q}
+							<button type="button" class="icon-btn small" onclick={clearSearch} aria-label="Clear search" title="Clear">×</button>
+						{/if}
+					</form>
+					{#if data.q}
+						<p class="muted small" style="margin: 6px 2px 0;">
+							{data.show === 'sent' ? data.sent.length : data.threads.length} matching “{data.q}”
+						</p>
+					{/if}
+					{#if selectMode || activeSelected.length > 0}
+						<div class="mail-bulk-bar">
+							<label class="check small" style="margin: 0;">
+								<input
+									type="checkbox"
+									checked={allSelected}
+									onchange={(e) => (selected = e.currentTarget.checked ? [...visibleThreadIds] : [])}
+								/>
+								<span>{activeSelected.length ? `${activeSelected.length} selected` : 'All'}</span>
+							</label>
+							{#if activeSelected.length > 0}
+								<div class="mail-bulk-actions">
+									{#if data.show !== 'done'}
+										<button type="button" class="btn small primary" disabled={bulkBusy} onclick={() => runEmailBulk('done')}>Mark done</button>
+									{:else}
+										<button type="button" class="btn small primary" disabled={bulkBusy} onclick={() => runEmailBulk('open')}>Reopen</button>
+									{/if}
+									<button type="button" class="btn small" disabled={bulkBusy} onclick={() => runEmailBulk('read')}>Read</button>
+								</div>
+							{/if}
+						</div>
+					{/if}
 				</div>
 				{#if data.show === 'sent'}
 					{#each sentGroups as g (g.label)}
@@ -83,9 +211,19 @@
 						<h2 class="group">{g.label}</h2>
 						<ul class="rows">
 							{#each g.rows as t (t.id)}
-								<li>
+								<li class="row-wrap" class:is-selected={selectedSet.has(t.id)}>
+									{#if selectMode || activeSelected.length > 0}
+										<label class="mail-check">
+											<input
+												type="checkbox"
+												aria-label="Select {t.subject}"
+												checked={selectedSet.has(t.id)}
+												onclick={(e) => toggleThread(t.id, e.currentTarget.checked, e.shiftKey)}
+											/>
+										</label>
+									{/if}
 									<a
-										href="/email/{t.id}"
+										href={threadHref(t.id)}
 										class="row"
 										class:unread={t.unread && t.status === 'open' && t.id !== current}
 										aria-current={t.id === current ? 'page' : undefined}
@@ -273,5 +411,60 @@
 	}
 	.list-empty {
 		padding: 16px;
+	}
+	.list-tabs-row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+	}
+	.select-toggle.active {
+		color: var(--accent);
+	}
+	.mail-search {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		margin-top: 8px;
+	}
+	.mail-search input {
+		flex: 1;
+		min-width: 0;
+		min-height: 34px;
+		padding: 5px 10px;
+		font-size: 13.5px;
+	}
+	.mail-bulk-bar {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		margin-top: 8px;
+		padding-top: 8px;
+		border-top: 1px solid var(--line);
+	}
+	.mail-bulk-actions {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+	}
+	.row-wrap {
+		display: flex;
+		align-items: stretch;
+	}
+	.row-wrap > .row {
+		flex: 1;
+		min-width: 0;
+	}
+	.row-wrap.is-selected {
+		background: color-mix(in srgb, var(--accent) 10%, transparent);
+	}
+	.mail-check {
+		display: flex;
+		align-items: center;
+		padding: 0 4px 0 10px;
+		border-bottom: 1px solid var(--line);
+		cursor: pointer;
 	}
 </style>

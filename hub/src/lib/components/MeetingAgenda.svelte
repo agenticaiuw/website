@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { onMount, tick, type Snippet } from 'svelte';
 	import { growToFit } from '$lib/actions.js';
-	import { agendaDocument } from '$lib/agenda-doc';
 	import { dropDraft, keepDraft, readDraft } from '$lib/drafts';
 	import type { Content, Revision } from '$lib/meetings';
 	import type { MeetingRow } from '$lib/types';
@@ -11,8 +10,6 @@
 	let {
 		m,
 		content,
-		checklist = [],
-		decisions = [],
 		revisions = [],
 		started = false,
 		zone = 'America/Chicago',
@@ -20,21 +17,12 @@
 	}: {
 		m: MeetingRow;
 		content: Content;
-		/** The agenda's checklist items and decisions: Edit opens them in the same text as the agenda. */
-		checklist?: { id: number; title: string; done: number }[];
-		decisions?: { id: number; question: string; summary: string }[];
 		/** Legacy separate meeting summary revisions, folded into the unified block as during-meeting notes. */
 		revisions?: Revision[];
 		started?: boolean;
 		zone?: string;
-		/** The checklist and decisions as they show under the agenda's text when it isn't being edited. */
 		children?: Snippet;
 	} = $props();
-
-	/** So the agenda isn't called empty when it has a checklist or decisions. */
-	const totalItems = $derived(checklist.length + decisions.length);
-	const doneItems = $derived(checklist.filter((c) => c.done).length + decisions.filter((d) => !!d.summary).length);
-	const hasItems = $derived(totalItems > 0);
 
 	/** Prefix plain lines with `> ` so legacy separate meeting notes render in during-meeting style. */
 	function asNoteLines(text: string) {
@@ -73,23 +61,13 @@
 		return parts.join('\n\n');
 	});
 
-	/** The agenda, notes, checklist and decisions as the one text Edit opens. */
-	const wholeText = $derived(
-		agendaDocument(
-			fullAgenda,
-			checklist.map((c) => ({ title: c.title, done: !!c.done })),
-			decisions
-		)
-	);
-
 	// The whole document is edited right here in the card, as one text saved in one go.
-	type Kept = { text: string; base: string; checklistIds: string; decisionIds: string; mode?: 'before' | 'during' };
+	type Kept = { text: string; mode?: 'before' | 'during' };
 	const draftKey = $derived(`meeting:${m.id}:agenda-doc`);
 	const oldDraftKey = $derived(`meeting:${m.id}:agenda`);
 	let editing = $state(false);
 	let mode = $state<'before' | 'during'>('before');
 	let draft = $state('');
-	let opened = $state({ base: '', checklistIds: '', decisionIds: '' });
 	let editorEl: HTMLTextAreaElement | null = $state(null);
 	const rows = $derived(Math.min(40, Math.max(6, draft.split('\n').length + 1)));
 
@@ -119,12 +97,9 @@
 		return date > m.date || (date === m.date && (!m.time || time >= m.time));
 	}
 
-	const openedNow = () => ({ base: wholeText, checklistIds: checklist.map((c) => c.id).join(','), decisionIds: decisions.map((d) => d.id).join(',') });
-
 	function startEdit(targetMode?: 'before' | 'during') {
 		if (targetMode) mode = targetMode;
-		draft = wholeText;
-		opened = openedNow();
+		draft = fullAgenda;
 		editing = true;
 	}
 
@@ -215,12 +190,7 @@
 		const old = readDraft(oldDraftKey);
 		if (old !== null) {
 			dropDraft(oldDraftKey);
-			draft = agendaDocument(
-				old,
-				checklist.map((c) => ({ title: c.title, done: !!c.done })),
-				decisions
-			);
-			opened = openedNow();
+			draft = old;
 			editing = true;
 		} else {
 			const kept = readDraft(draftKey);
@@ -228,7 +198,6 @@
 				try {
 					const k = JSON.parse(kept) as Kept;
 					draft = k.text;
-					opened = { base: k.base, checklistIds: k.checklistIds, decisionIds: k.decisionIds };
 					if (nowStarted) mode = 'during';
 					else if (k.mode === 'before' || k.mode === 'during') mode = k.mode;
 					editing = true;
@@ -242,15 +211,13 @@
 		};
 	});
 	$effect(() => {
-		if (editing) keepDraft(draftKey, JSON.stringify({ text: draft, ...opened, mode } satisfies Kept));
+		if (editing) keepDraft(draftKey, JSON.stringify({ text: draft, mode } satisfies Kept));
 	});
 </script>
 
 <section class="card stack meeting-doc meeting-before-card" class:is-during-mode={editing && mode === 'during'} aria-label="Agenda and meeting notes" id="agenda">
 	<div class="agenda-heading">
-		<h2 class="section-title" style="margin: 0;">
-			Agenda &amp; notes {#if totalItems}<span class="muted" style="font-weight: 400; font-size: 0.9rem;">· {doneItems}/{totalItems}</span>{/if}
-		</h2>
+		<h2 class="section-title" style="margin: 0;">Agenda &amp; notes</h2>
 		<div class="agenda-controls">
 			<div class="seg mode-toggle" role="group" aria-label="Editing mode">
 				<button type="button" class:active={mode === 'before'} aria-pressed={mode === 'before'} onclick={() => switchMode('before')}>Before</button>
@@ -258,16 +225,13 @@
 			</div>
 			{#if !editing}
 				<button type="button" class="btn small" class:during-edit-btn={mode === 'during'} onclick={() => startEdit(mode)}>
-					{mode === 'during' ? 'Take notes' : fullAgenda || hasItems ? 'Edit' : 'Write agenda'}
+					{mode === 'during' ? 'Take notes' : fullAgenda ? 'Edit' : 'Write agenda'}
 				</button>
 			{/if}
 		</div>
 	</div>
 	{#if editing}
 		<form method="post" action="/meetings/{m.id}/agenda" class="stack doc-editor" onsubmit={() => dropDraft(draftKey)} onhubsubmitted={stopEdit}>
-			<input type="hidden" name="base" value={opened.base} />
-			<input type="hidden" name="checklist_ids" value={opened.checklistIds} />
-			<input type="hidden" name="decision_ids" value={opened.decisionIds} />
 			<input type="hidden" name="unified_notes" value="1" />
 			<Field
 				label={mode === 'during' ? 'During meeting (new lines style as blue notes)' : 'Before meeting (agenda)'}
@@ -293,7 +257,7 @@
 		</form>
 	{:else if fullAgenda}
 		<Markdown text={fullAgenda} />
-	{:else if !hasItems}
+	{:else}
 		<p class="hint" style="margin: 0;">No agenda or notes yet.</p>
 	{/if}
 	{#if !editing}{@render children?.()}{/if}
