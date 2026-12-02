@@ -247,7 +247,9 @@
 					credentials: 'same-origin'
 				});
 				if (!res.ok) {
-					notices = { ok: '', err: 'Could not save that change. Try again.', key: notices.key + 1 };
+					const detail = (await res.text().catch(() => '')).trim();
+					const msg = detail && detail.length < 160 && !detail.startsWith('<') ? detail : `Could not save that change (${res.status}). Try again.`;
+					notices = { ok: '', err: msg, key: notices.key + 1 };
 					return;
 				}
 
@@ -268,19 +270,25 @@
 				form.dispatchEvent(new CustomEvent('hubsubmitted', { bubbles: true }));
 				form.closest('dialog')?.close();
 
-				if (samePage) {
-					await invalidateAll();
-					requestAnimationFrame(() => window.scrollTo(scrollX, scrollY));
-				} else {
-					const samePath = dest.pathname === location.pathname;
-					await goto(dest.pathname + dest.search + dest.hash, {
-						invalidateAll: true,
-						noScroll: samePath
-					});
-					if (samePath) requestAnimationFrame(() => window.scrollTo(scrollX, scrollY));
+				// The POST already succeeded on the server. If SvelteKit's in-place refresh throws (e.g., right
+				// after a new deploy), fall back to a clean navigation instead of falsely reporting a save error.
+				try {
+					if (samePage) {
+						await invalidateAll();
+						requestAnimationFrame(() => window.scrollTo(scrollX, scrollY));
+					} else {
+						const samePath = dest.pathname === location.pathname;
+						await goto(dest.pathname + dest.search + dest.hash, {
+							invalidateAll: true,
+							noScroll: samePath
+						});
+						if (samePath) requestAnimationFrame(() => window.scrollTo(scrollX, scrollY));
+					}
+				} catch {
+					location.href = dest.pathname + dest.search + dest.hash;
 				}
 			} catch {
-				notices = { ok: '', err: 'Could not save that change. Try again.', key: notices.key + 1 };
+				notices = { ok: '', err: 'Network error while saving. Try again.', key: notices.key + 1 };
 			} finally {
 				delete form.dataset.submitting;
 			}

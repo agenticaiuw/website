@@ -36,12 +36,7 @@
 	// Everyone who came should leave with a task from the meeting.
 	const here = $derived(roster.filter((r) => (r.status === 'present' || r.status === 'late') && !data.actions.some((t) => t.assignee_id === r.id)));
 	const actionPeople = $derived(roster.length ? roster : data.people);
-	const hasBeforeAside = $derived(
-		data.unassignedTasks.length > 0 ||
-			(data.toRemind > 0 && (data.reminded || data.remindAhead.length > 0)) ||
-			data.mayUpdate ||
-			data.noUpdate.length > 0
-	);
+	const hasBeforeAside = $derived(data.editable || data.actions.length > 0 || data.unassignedTasks.length > 0);
 
 	const TABS = [
 		['meeting', 'meeting-tab', 'meeting-main-panel', 'Meeting'],
@@ -179,10 +174,60 @@
 			<div class:grid-2={hasBeforeAside} class:wide-left={hasBeforeAside}>
 				<div class="stack">
 					<!-- One unified agenda & notes block with Before / During meeting mode toggle and submitted updates on top. -->
-					<MeetingAgenda {m} content={data.content} revisions={data.summary} updates={data.updates} started={data.started} zone={data.zone} />
+					<MeetingAgenda
+						{m}
+						content={data.content}
+						revisions={data.summary}
+						updates={data.updates}
+						started={data.started}
+						ended={data.ended}
+						zone={data.zone}
+						viewerId={v.id}
+						canEditUpdates={data.editable}
+						mayWriteUpdate={data.mayUpdate}
+					/>
 				</div>
 				{#if hasBeforeAside}
 					<aside class="stack">
+						<!-- Action items sit right beside the agenda so you can assign tasks while going through items. -->
+						<details class="actions-panel" id="actions" open={data.started || data.actions.length > 0 || data.editable}>
+							<summary class="actions-head">
+								<div class="actions-title-row">
+									<span class="actions-icon" aria-hidden="true">→</span>
+									<h3 class="actions-title" id="actions-title">Action items</h3>
+								</div>
+								{#if data.actions.length}
+									<span class="actions-count">{data.actions.filter((t) => t.status === 'done').length}/{data.actions.length} done</span>
+								{/if}
+							</summary>
+							<div class="actions-body">
+								{#if data.actions.length > 0}
+									<TaskList tasks={data.actions} {today} viewer={v} show={['assignee']} back="/meetings/{m.id}#actions" />
+								{:else if !data.editable}
+									<p class="hint" style="margin: 0;">No action items yet.</p>
+								{/if}
+								{#if data.editable}
+									<form method="post" action="/meetings/{m.id}/actions" class="action-form" class:actions-add-box={data.actions.length > 0}>
+										<div class="action-rows" data-rows>
+											<div class="action-row action-row-compact" data-row>
+												<input name="title" placeholder="What needs to happen" maxlength={200} aria-label="Action item" />
+												<MemberSelect name="assignee" members={actionPeople} blank="Who" />
+												<input type="date" name="due" value={data.defaultDue} aria-label="Due date" />
+											</div>
+										</div>
+										<div class="form-actions">
+											<button type="button" class="btn ghost" use:addRow>+ Another</button>
+											<button class="btn primary">Add action items</button>
+										</div>
+									</form>
+									{#if here.length}
+										<p class="hint" style="margin: 0;">
+											Here without an action item: {#each here as r, i}{#if i}{', '}{/if}<a href="/people/{r.id}">{r.name}</a>{/each}
+										</p>
+									{/if}
+								{/if}
+							</div>
+						</details>
 						{#if data.unassignedTasks.length > 0}
 							<div class="stack" style="gap: 10px;">
 								<h2 class="section-title" style="margin: 0;">
@@ -191,73 +236,10 @@
 								<BoardTaskList tasks={data.unassignedTasks} viewer={v} {today} back="/meetings/{m.id}" team={meetingTeams(m).length > 1} />
 							</div>
 						{/if}
-						{#if data.toRemind > 0 && (data.reminded || data.remindAhead.length > 0)}
-							<p class="hint reminder-note" style="margin: 0;">
-								{data.remindAhead.length
-									? `Reminder email${data.remindAhead.length > 1 ? 's go' : ' goes'} to ${people(data.toRemind)} on ${data.remindAhead.map((t) => formatTimestamp(new Date(t).toISOString(), data.zone)).join(' and ')}.`
-									: `Reminder emailed to ${people(data.toRemind)}.`}
-								<a href="/meetings/{m.id}/reminder" target="_blank">Preview</a>
-							</p>
-						{/if}
-						{#if data.mayUpdate || data.noUpdate.length}
-							<div class="stack" style="gap: 10px;">
-								<h2 class="section-title" id="write-update" style="margin: 0;">Written updates</h2>
-								{#if data.mayUpdate}
-									{@const mine = data.updates.find((u) => u.member_id === v.id)}
-									<form method="post" action="/meetings/{m.id}/update" class="card stack">
-										<Field label="Your update" hint="What you've actually done since last time, and your blockers.">
-											<textarea name="body" rows={3} maxlength={2000} value={mine?.body ?? ''}></textarea>
-										</Field>
-										<div><button class="btn primary">Save update</button></div>
-									</form>
-								{/if}
-								{#if data.noUpdate.length}<p class="hint" style="margin: 0;">No update yet: {data.noUpdate.join(', ')}</p>{/if}
-							</div>
-						{/if}
 					</aside>
 				{/if}
 			</div>
 		{/key}
-
-		<!-- Action items come out of the meeting, so before it starts an empty list stays folded. -->
-		<details class="actions-panel" id="actions" open={data.started || data.actions.length > 0}>
-			<summary class="actions-head">
-				<div class="actions-title-row">
-					<span class="actions-icon" aria-hidden="true">→</span>
-					<h3 class="actions-title" id="actions-title">Action items</h3>
-				</div>
-				{#if data.actions.length}
-					<span class="actions-count">{data.actions.filter((t) => t.status === 'done').length}/{data.actions.length} done</span>
-				{/if}
-			</summary>
-			<div class="actions-body">
-				{#if data.actions.length > 0}
-					<TaskList tasks={data.actions} {today} viewer={v} show={['assignee']} back="/meetings/{m.id}#actions" />
-				{:else if !data.editable}
-					<p class="hint" style="margin: 0;">No action items yet.</p>
-				{/if}
-				{#if data.editable}
-					<form method="post" action="/meetings/{m.id}/actions" class="action-form" class:actions-add-box={data.actions.length > 0}>
-						<div class="action-rows" data-rows>
-							<div class="action-row" data-row>
-								<input name="title" placeholder="What needs to happen" maxlength={200} aria-label="Action item" />
-								<MemberSelect name="assignee" members={actionPeople} blank="Who" />
-								<input type="date" name="due" value={data.defaultDue} aria-label="Due date" />
-							</div>
-						</div>
-						<div class="form-actions">
-							<button type="button" class="btn ghost" use:addRow>+ Another</button>
-							<button class="btn primary">Add action items</button>
-						</div>
-					</form>
-					{#if here.length}
-						<p class="hint" style="margin: 0;">
-							Here without an action item: {#each here as r, i}{#if i}, {/if}<a href="/people/{r.id}">{r.name}</a>{/each}
-						</p>
-					{/if}
-				{/if}
-			</div>
-		</details>
 
 		<!-- PAST MEETINGS -->
 		{#if data.pastSeries.length > 0}
@@ -483,6 +465,10 @@
 		padding-top: 10px;
 		border-top: 1px solid var(--line);
 		margin: 0;
+	}
+	.action-row-compact {
+		grid-template-columns: minmax(0, 1fr) !important;
+		gap: 8px !important;
 	}
 	.call-join-btn {
 		display: inline-flex;

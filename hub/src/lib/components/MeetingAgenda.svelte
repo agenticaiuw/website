@@ -15,7 +15,11 @@
 		revisions = [],
 		updates = [],
 		started = false,
+		ended = false,
 		zone = 'America/Chicago',
+		viewerId = 0,
+		canEditUpdates = false,
+		mayWriteUpdate = false,
 		children
 	}: {
 		m: MeetingRow;
@@ -25,7 +29,11 @@
 		/** Submitted written updates, displayed on top of the agenda (and in Presentation mode). */
 		updates?: { member_id: number; name: string; body: string }[];
 		started?: boolean;
+		ended?: boolean;
 		zone?: string;
+		viewerId?: number;
+		canEditUpdates?: boolean;
+		mayWriteUpdate?: boolean;
 		children?: Snippet;
 	} = $props();
 
@@ -82,6 +90,141 @@
 	let editorEl: HTMLTextAreaElement | null = $state(null);
 	let presentEditorEl: HTMLTextAreaElement | null = $state(null);
 	const rows = $derived(Math.min(40, Math.max(6, draft.split('\n').length + 1)));
+
+	// Inline editing / during-meeting note-taking for written updates.
+	const myUpdate = $derived(updates.find((u) => u.member_id === viewerId));
+	let editingUpdateId = $state<number | null>(null);
+	let updateDraft = $state('');
+	let updateSaving = $state(false);
+	let updateError = $state('');
+	let updateEditorEl: HTMLTextAreaElement | null = $state(null);
+
+	function canEditUpdate(memberId: number) {
+		return canEditUpdates || (!ended && memberId === viewerId);
+	}
+
+	function startEditUpdate(memberId: number, currentBody: string, appendNote = false) {
+		editingUpdateId = memberId;
+		updateError = '';
+		if (appendNote) {
+			const trimmed = currentBody.trimEnd();
+			updateDraft = trimmed ? (trimmed.endsWith('>') ? trimmed + ' ' : trimmed + '\n> ') : '> ';
+		} else {
+			updateDraft = currentBody;
+		}
+		tick().then(() => {
+			if (!updateEditorEl) return;
+			updateEditorEl.focus();
+			if (appendNote) {
+				const end = updateDraft.length;
+				updateEditorEl.selectionStart = updateEditorEl.selectionEnd = end;
+			}
+		});
+	}
+
+	function cancelEditUpdate() {
+		editingUpdateId = null;
+		updateError = '';
+	}
+
+	async function saveUpdate(memberId: number, e?: SubmitEvent) {
+		e?.preventDefault();
+		if (updateSaving) return;
+		updateSaving = true;
+		updateError = '';
+		try {
+			const fd = new FormData();
+			fd.set('body', updateDraft);
+			if (memberId > 0 && memberId !== viewerId) fd.set('member_id', String(memberId));
+			const res = await fetch(`/meetings/${m.id}/update`, {
+				method: 'POST',
+				body: fd,
+				headers: { accept: 'application/json' }
+			});
+			if (!res.ok) {
+				updateError = 'Could not save update. Try again.';
+				return;
+			}
+			editingUpdateId = null;
+			try {
+				await invalidateAll();
+			} catch {
+				location.reload();
+			}
+		} catch {
+			updateError = 'Could not save update. Try again.';
+		} finally {
+			updateSaving = false;
+		}
+	}
+
+	function applyDuringKeydown(
+		e: KeyboardEvent,
+		el: HTMLTextAreaElement,
+		getText: () => string,
+		setText: (next: string) => void
+	) {
+		if (mode !== 'during') return;
+		const text = getText();
+		const start = el.selectionStart;
+		const end = el.selectionEnd;
+
+		if (e.key === 'Enter' && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey) {
+			e.preventDefault();
+			const before = text.slice(0, start);
+			const after = text.slice(end);
+			const lineStart = before.lastIndexOf('\n') + 1;
+			const currentLine = before.slice(lineStart);
+			if (currentLine.trim() === '>') {
+				setText(text.slice(0, lineStart) + '\n' + after);
+				tick().then(() => {
+					el.selectionStart = el.selectionEnd = lineStart + 1;
+				});
+				return;
+			}
+			const insert = '\n> ';
+			setText(before + insert + after);
+			tick().then(() => {
+				el.selectionStart = el.selectionEnd = start + insert.length;
+			});
+			return;
+		}
+
+		if (start === end && e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey && e.key !== '>') {
+			const lineStart = text.lastIndexOf('\n', start - 1) + 1;
+			const lineEndIdx = text.indexOf('\n', start);
+			const lineEnd = lineEndIdx === -1 ? text.length : lineEndIdx;
+			const currentLine = text.slice(lineStart, lineEnd);
+			if (currentLine.trim() === '') {
+				e.preventDefault();
+				const insert = `> ${e.key}`;
+				setText(text.slice(0, start) + insert + text.slice(end));
+				tick().then(() => {
+					el.selectionStart = el.selectionEnd = start + insert.length;
+				});
+			}
+		}
+	}
+
+	function handleUpdateKeydown(e: KeyboardEvent, memberId: number) {
+		if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+			e.preventDefault();
+			saveUpdate(memberId);
+			return;
+		}
+		if (e.key === 'Escape') {
+			e.preventDefault();
+			e.stopPropagation();
+			cancelEditUpdate();
+			return;
+		}
+		applyDuringKeydown(
+			e,
+			e.currentTarget as HTMLTextAreaElement,
+			() => updateDraft,
+			(v) => (updateDraft = v)
+		);
+	}
 
 	function startPresent() {
 		presenting = true;
@@ -201,61 +344,22 @@
 
 	/** In During-meeting mode, new lines automatically start with `> ` so they render in meeting-note blue. */
 	function handleKeydown(e: KeyboardEvent) {
-		if (mode !== 'during') return;
-		const el = e.currentTarget as HTMLTextAreaElement;
-		const start = el.selectionStart;
-		const end = el.selectionEnd;
-
-		if (e.key === 'Enter' && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey) {
-			e.preventDefault();
-			const before = draft.slice(0, start);
-			const after = draft.slice(end);
-			const lineStart = before.lastIndexOf('\n') + 1;
-			const currentLine = before.slice(lineStart);
-			// If pressing Enter on an empty `> ` line, drop the empty prefix and start a fresh line.
-			if (currentLine.trim() === '>') {
-				const next = draft.slice(0, lineStart) + '\n' + after;
-				draft = next;
-				tick().then(() => {
-					el.selectionStart = el.selectionEnd = lineStart + 1;
-				});
-				return;
-			}
-			const insert = '\n> ';
-			draft = before + insert + after;
-			tick().then(() => {
-				el.selectionStart = el.selectionEnd = start + insert.length;
-			});
-			return;
-		}
-
-		// Typing the first printable character on an empty line in During-meeting mode auto-prefixes `> `.
-		if (
-			start === end &&
-			e.key.length === 1 &&
-			!e.metaKey &&
-			!e.ctrlKey &&
-			!e.altKey &&
-			e.key !== '>'
-		) {
-			const lineStart = draft.lastIndexOf('\n', start - 1) + 1;
-			const lineEndIdx = draft.indexOf('\n', start);
-			const lineEnd = lineEndIdx === -1 ? draft.length : lineEndIdx;
-			const currentLine = draft.slice(lineStart, lineEnd);
-			if (currentLine.trim() === '') {
-				e.preventDefault();
-				const insert = `> ${e.key}`;
-				draft = draft.slice(0, start) + insert + draft.slice(end);
-				tick().then(() => {
-					el.selectionStart = el.selectionEnd = start + insert.length;
-				});
-			}
-		}
+		applyDuringKeydown(
+			e,
+			e.currentTarget as HTMLTextAreaElement,
+			() => draft,
+			(v) => (draft = v)
+		);
 	}
 
 	onMount(() => {
 		const nowStarted = hasStartedNow();
 		mode = nowStarted ? 'during' : 'before';
+
+		if (location.hash === '#write-update' && mayWriteUpdate && !myUpdate) {
+			editingUpdateId = -1;
+			updateDraft = '';
+		}
 
 		// If the meeting hasn't started yet, switch sharply to During-meeting notes the exact second it starts.
 		let timer: ReturnType<typeof setTimeout> | null = null;
@@ -299,6 +403,98 @@
 	});
 </script>
 
+{#snippet writtenUpdatesBlock(inPresent: boolean)}
+	{#if updates.length > 0 || (mayWriteUpdate && !inPresent)}
+		<div class="agenda-updates" class:present-updates={inPresent} id={inPresent ? undefined : 'updates'}>
+			<div class="agenda-updates-head" id={inPresent ? undefined : 'write-update'}>
+				<h3 class="agenda-updates-title">Written updates</h3>
+				{#if !inPresent && mayWriteUpdate && !myUpdate && editingUpdateId !== -1}
+					<button
+						type="button"
+						class="link-btn small"
+						onclick={() => {
+							editingUpdateId = -1;
+							updateDraft = '';
+							updateError = '';
+							tick().then(() => updateEditorEl?.focus());
+						}}
+					>
+						+ Add your update
+					</button>
+				{/if}
+			</div>
+			{#if !inPresent && editingUpdateId === -1}
+				<form class="agenda-update-item stack" onsubmit={(e) => saveUpdate(viewerId, e)}>
+					<p class="update-who">Your update</p>
+					{#if updateError}<p class="bad" role="alert" style="margin: 0;">{updateError}</p>{/if}
+					<textarea
+						bind:this={updateEditorEl}
+						rows={3}
+						maxlength={2000}
+						placeholder="What you've actually done since last time, and your blockers."
+						bind:value={updateDraft}
+						onkeydown={(e) => handleUpdateKeydown(e, viewerId)}
+						use:growToFit={updateDraft}
+					></textarea>
+					<div class="row">
+						<button class="btn small primary" disabled={updateSaving}>{updateSaving ? 'Saving…' : 'Save update'}</button>
+						<button type="button" class="btn small ghost" disabled={updateSaving} onclick={cancelEditUpdate}>Cancel</button>
+					</div>
+				</form>
+			{/if}
+			{#each updates as u (u.member_id)}
+				<div class="agenda-update-item">
+					<div class="update-item-head">
+						<p class="update-who">
+							{#if inPresent}{u.name}{:else}<a href="/people/{u.member_id}">{u.name}</a>{/if}
+						</p>
+						{#if canEditUpdate(u.member_id) && editingUpdateId !== u.member_id}
+							<div class="update-item-actions">
+								{#if mode === 'during'}
+									<button
+										type="button"
+										class="btn small ghost during-edit-btn"
+										onclick={() => startEditUpdate(u.member_id, u.body, true)}
+									>
+										+ Add note
+									</button>
+								{/if}
+								<button type="button" class="link-btn small" onclick={() => startEditUpdate(u.member_id, u.body, false)}>
+									Edit
+								</button>
+							</div>
+						{/if}
+					</div>
+					{#if editingUpdateId === u.member_id}
+						<form class="stack update-edit-form" onsubmit={(e) => saveUpdate(u.member_id, e)}>
+							{#if updateError}<p class="bad" role="alert" style="margin: 0;">{updateError}</p>{/if}
+							<textarea
+								bind:this={updateEditorEl}
+								class:during-textarea={mode === 'during'}
+								class:present-update-textarea={inPresent}
+								rows={Math.min(16, Math.max(3, updateDraft.split('\n').length + 1))}
+								maxlength={2000}
+								bind:value={updateDraft}
+								onkeydown={(e) => handleUpdateKeydown(e, u.member_id)}
+								use:growToFit={updateDraft}
+							></textarea>
+							<div class="row update-edit-actions">
+								<button class="btn small primary" disabled={updateSaving}>{updateSaving ? 'Saving…' : 'Save'}</button>
+								<button type="button" class="btn small ghost" disabled={updateSaving} onclick={cancelEditUpdate}>Cancel</button>
+								<span class="hint" style="margin: 0; font-size: 0.78rem;">
+									{mode === 'during' ? 'Lines starting with > style as blue notes. Cmd/Ctrl+S to save.' : 'Clear and save to remove.'}
+								</span>
+							</div>
+						</form>
+					{:else}
+						<Markdown text={u.body} />
+					{/if}
+				</div>
+			{/each}
+		</div>
+	{/if}
+{/snippet}
+
 <section class="card stack meeting-doc meeting-before-card" class:is-during-mode={editing && mode === 'during'} aria-label="Agenda and meeting notes" id="agenda">
 	<div class="agenda-heading">
 		<h2 class="section-title" style="margin: 0;">Agenda &amp; notes</h2>
@@ -317,17 +513,7 @@
 			{/if}
 		</div>
 	</div>
-	{#if updates.length > 0 && !editing}
-		<div class="agenda-updates" id="updates">
-			<h3 class="agenda-updates-title">Written updates</h3>
-			{#each updates as u (u.member_id)}
-				<div class="agenda-update-item">
-					<p class="update-who"><a href="/people/{u.member_id}">{u.name}</a></p>
-					<Markdown text={u.body} />
-				</div>
-			{/each}
-		</div>
-	{/if}
+	{@render writtenUpdatesBlock(false)}
 	{#if editing}
 		<form method="post" action="/meetings/{m.id}/agenda" class="stack doc-editor" onsubmit={() => dropDraft(draftKey)} onhubsubmitted={stopEdit}>
 			<input type="hidden" name="unified_notes" value="1" />
@@ -395,6 +581,7 @@
 		</header>
 		<div class="present-body" style="--present-size: {presentSize}rem;">
 			{#if presentError}<p class="bad" role="alert" style="font-size: 0.95rem; margin-bottom: 12px;">{presentError}</p>{/if}
+			{@render writtenUpdatesBlock(true)}
 			{#if presentEditing}
 				<form class="present-editor-form" onsubmit={savePresentNotes}>
 					<p class="muted" style="font-size: 0.9rem; margin: 0 0 10px;">
@@ -414,17 +601,6 @@
 					></textarea>
 				</form>
 			{:else}
-				{#if updates.length > 0}
-					<div class="agenda-updates present-updates">
-						<h3 class="agenda-updates-title">Written updates</h3>
-						{#each updates as u (u.member_id)}
-							<div class="agenda-update-item">
-								<p class="update-who">{u.name}</p>
-								<Markdown text={u.body} />
-							</div>
-						{/each}
-					</div>
-				{/if}
 				<Markdown text={fullAgenda} />
 			{/if}
 		</div>
@@ -548,6 +724,12 @@
 		padding-bottom: 14px;
 		border-bottom: 1px solid var(--line);
 	}
+	.agenda-updates-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+	}
 	.agenda-updates-title {
 		margin: 0;
 		font-size: 0.8rem;
@@ -562,9 +744,36 @@
 		background: color-mix(in srgb, var(--surface-2) 75%, var(--bg));
 		border: 1px solid var(--line);
 	}
+	.update-item-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		margin-bottom: 4px;
+	}
+	.update-item-actions {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		flex-shrink: 0;
+	}
 	.agenda-update-item .update-who {
-		margin: 0 0 4px;
+		margin: 0;
 		font-weight: 600;
+	}
+	.update-edit-form {
+		margin-top: 6px;
+		gap: 8px;
+	}
+	.update-edit-actions {
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 8px;
+	}
+	.present-update-textarea {
+		font-size: var(--present-size, 1.35rem);
+		line-height: 1.55;
+		padding: 12px 14px;
 	}
 	.present-updates {
 		margin-bottom: 24px;
