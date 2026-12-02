@@ -178,9 +178,10 @@
 		{#key m.id}
 			<div class:grid-2={hasBeforeAside} class:wide-left={hasBeforeAside}>
 				<div class="stack">
-					<!-- One unified agenda list: go through items one by one and check them off. -->
+					<!-- One unified agenda & notes block: agenda items at top, meeting notes styled distinctly below. -->
 					<MeetingAgenda {m} content={data.content} checklist={data.checklist} decisions={data.decisions}>
 						<MeetingAgendaItems {m} checklist={data.checklist} decisions={data.decisions} kbPages={data.kbPages} />
+						<MeetingSummary {m} revisions={data.summary} embedded />
 					</MeetingAgenda>
 				</div>
 				{#if hasBeforeAside}
@@ -255,10 +256,6 @@
 				{/if}
 			</div>
 		</details>
-
-		{#key m.id}
-			<MeetingSummary {m} revisions={data.summary} />
-		{/key}
 
 		<!-- PAST MEETINGS -->
 		{#if data.pastSeries.length > 0}

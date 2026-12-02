@@ -7,7 +7,7 @@
 	import Field from './Field.svelte';
 	import Markdown from './Markdown.svelte';
 
-	let { m, revisions }: { m: MeetingRow; revisions: Revision[] } = $props();
+	let { m, revisions, embedded = false }: { m: MeetingRow; revisions: Revision[]; embedded?: boolean } = $props();
 
 	/** Combine m.notes with latest revision of any legacy summary blocks into one Markdown doc. */
 	const fullNotes = $derived.by(() => {
@@ -46,15 +46,15 @@
 	});
 </script>
 
-<section class="card stack meeting-summary" aria-labelledby="summary">
+<section class={embedded ? 'stack meeting-notes-inline' : 'card stack meeting-summary'} aria-labelledby="summary">
 	<div class="agenda-heading">
-		<h2 class="section-title" id="summary" style="margin: 0;">Meeting notes</h2>
+		<h3 class={embedded ? 'notes-inline-title' : 'section-title'} id="summary" style="margin: 0;">Meeting notes</h3>
 		{#if !editing}<button type="button" class="btn small" onclick={startEdit}>{fullNotes ? 'Edit notes' : 'Write notes'}</button>{/if}
 	</div>
 	{#if editing}
 		<form method="post" action="/meetings/{m.id}/summary" class="stack doc-editor" onsubmit={() => dropDraft(draftKey)} onhubsubmitted={stopEdit}>
 			<Field label="Meeting notes (Markdown)" hint="# Heading, - bullet, **bold**, [link](https://…)">
-				<textarea name="notes" maxlength={50000} {rows} bind:value={draft} use:growToFit={draft}></textarea>
+				<textarea name="notes" class="notes-textarea" maxlength={50000} {rows} bind:value={draft} use:growToFit={draft}></textarea>
 			</Field>
 			<div class="row">
 				<button class="btn primary">Save notes</button>
@@ -62,7 +62,9 @@
 			</div>
 		</form>
 	{:else if fullNotes}
-		<Markdown text={fullNotes} />
+		<div class="notes-body">
+			<Markdown text={fullNotes} />
+		</div>
 	{:else}
 		<p class="hint" style="margin: 0;">No meeting notes yet.</p>
 	{/if}
@@ -70,7 +72,34 @@
 
 <style>
 	.meeting-summary {
-		border-left: 3px solid var(--accent);
-		background: color-mix(in srgb, var(--surface) 78%, var(--bg));
+		border-left: 3px solid var(--blue);
+		background: color-mix(in srgb, var(--blue-surface) 55%, var(--surface));
+	}
+	.meeting-notes-inline {
+		margin-top: 6px;
+		padding: 14px 16px;
+		border-radius: 12px;
+		border: 1px solid color-mix(in srgb, var(--blue) 22%, var(--line));
+		border-left: 3px solid var(--blue);
+		background: color-mix(in srgb, var(--blue-surface) 55%, var(--bg));
+	}
+	.notes-inline-title {
+		font-size: 0.92rem;
+		font-weight: 700;
+		letter-spacing: 0.02em;
+		color: var(--blue);
+	}
+	.notes-body {
+		color: color-mix(in srgb, var(--fg) 84%, var(--blue));
+	}
+	.notes-body :global(h1),
+	.notes-body :global(h2),
+	.notes-body :global(h3) {
+		color: var(--blue);
+	}
+	.notes-textarea {
+		border-color: color-mix(in srgb, var(--blue) 35%, var(--line));
+		background: color-mix(in srgb, var(--blue-surface) 35%, var(--bg));
+		color: color-mix(in srgb, var(--fg) 88%, var(--blue));
 	}
 </style>
