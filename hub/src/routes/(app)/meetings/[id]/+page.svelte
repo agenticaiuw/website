@@ -11,7 +11,6 @@
 	import MeetingAgendaItems from '$lib/components/MeetingAgendaItems.svelte';
 	import MeetingCall, { type CallPeerSummary } from '$lib/components/MeetingCall.svelte';
 	import MeetingFiles from '$lib/components/MeetingFiles.svelte';
-	import MeetingSummary from '$lib/components/MeetingSummary.svelte';
 	import Markdown from '$lib/components/Markdown.svelte';
 	import MemberSelect from '$lib/components/MemberSelect.svelte';
 	import PageHead from '$lib/components/PageHead.svelte';
@@ -178,10 +177,9 @@
 		{#key m.id}
 			<div class:grid-2={hasBeforeAside} class:wide-left={hasBeforeAside}>
 				<div class="stack">
-					<!-- One unified agenda & notes block: agenda items at top, meeting notes styled distinctly below. -->
-					<MeetingAgenda {m} content={data.content} checklist={data.checklist} decisions={data.decisions}>
+					<!-- One unified agenda & notes block with Before / During meeting mode toggle. -->
+					<MeetingAgenda {m} content={data.content} checklist={data.checklist} decisions={data.decisions} revisions={data.summary} started={data.started}>
 						<MeetingAgendaItems {m} checklist={data.checklist} decisions={data.decisions} kbPages={data.kbPages} />
-						<MeetingSummary {m} revisions={data.summary} embedded />
 					</MeetingAgenda>
 				</div>
 				{#if hasBeforeAside}

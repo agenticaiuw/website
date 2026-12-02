@@ -56,6 +56,14 @@ export function renderMarkdown(src: string): string {
 			closeList();
 			const level = m[1].length + 2;
 			out.push(`<h${level}>${inline(m[2])}</h${level}>`);
+		} else if ((m = line.match(/^\s*&gt;\s?(.*)$/))) {
+			flush();
+			const noteHtml = inline(m[1]);
+			if (list) {
+				out.push(`<li class="meeting-note">${noteHtml}</li>`);
+			} else {
+				out.push(`<p class="meeting-note">${noteHtml}</p>`);
+			}
 		} else if ((m = line.match(/^\s*[-*•]\s+\[( |x|X)\]\s+(.*)$/))) {
 			openList('ul');
 			const done = m[1].toLowerCase() === 'x';

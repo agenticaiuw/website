@@ -501,6 +501,18 @@ aside > .card + .card, aside > .att-list + .card, aside > .empty + .card, aside 
 .prose li { margin: 3px 0; }
 .prose li.check { list-style: none; margin-left: -20px; }
 .prose li.check.done { color: var(--muted); }
+.prose .meeting-note {
+	margin: 4px 0 6px;
+	padding: 5px 11px;
+	border-left: 3px solid var(--blue);
+	border-radius: 0 8px 8px 0;
+	background: color-mix(in srgb, var(--blue-surface) 60%, transparent);
+	color: color-mix(in srgb, var(--fg) 82%, var(--blue));
+}
+.prose li.meeting-note {
+	list-style: none;
+	margin-left: -4px;
+}
 .prose a { color: var(--fg); text-decoration-color: var(--faint); }
 section:not(.card) > .prose { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; box-shadow: var(--shadow-sm); }
 
