@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount, tick, type Snippet } from 'svelte';
+	import { invalidateAll } from '$app/navigation';
 	import { growToFit } from '$lib/actions.js';
 	import { formatDate, formatTimeRange } from '$lib/dates';
 	import { dropDraft, keepDraft, readDraft } from '$lib/drafts';
@@ -68,28 +69,84 @@
 	const oldDraftKey = $derived(`meeting:${m.id}:agenda`);
 	let editing = $state(false);
 	let presenting = $state(false);
+	let presentEditing = $state(false);
+	let presentSaving = $state(false);
+	let presentSavedAt = $state('');
+	let presentError = $state('');
 	let presentSize = $state(1.35);
 	let mode = $state<'before' | 'during'>('before');
 	let draft = $state('');
 	let editorEl: HTMLTextAreaElement | null = $state(null);
+	let presentEditorEl: HTMLTextAreaElement | null = $state(null);
 	const rows = $derived(Math.min(40, Math.max(6, draft.split('\n').length + 1)));
 
 	function startPresent() {
 		presenting = true;
+		presentEditing = false;
+		presentError = '';
 		document.documentElement.requestFullscreen?.().catch(() => {});
 	}
 
 	function stopPresent() {
 		presenting = false;
+		presentEditing = false;
 		if (document.fullscreenElement) {
 			document.exitFullscreen?.().catch(() => {});
 		}
 	}
 
+	function startPresentEdit() {
+		if (!editing) draft = fullAgenda;
+		presentEditing = true;
+		presentError = '';
+		tick().then(() => presentEditorEl?.focus());
+	}
+
+	async function savePresentNotes(e?: SubmitEvent) {
+		e?.preventDefault();
+		if (presentSaving) return;
+		presentSaving = true;
+		presentError = '';
+		try {
+			const fd = new FormData();
+			fd.set('agenda', draft);
+			fd.set('unified_notes', '1');
+			const res = await fetch(`/meetings/${m.id}/agenda`, {
+				method: 'POST',
+				body: fd,
+				headers: { accept: 'application/json' }
+			});
+			if (!res.ok) {
+				presentError = 'Could not save. Try again.';
+				return;
+			}
+			dropDraft(draftKey);
+			presentSavedAt = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+			presentEditing = false;
+			await invalidateAll();
+		} catch {
+			presentError = 'Could not save. Try again.';
+		} finally {
+			presentSaving = false;
+		}
+	}
+
 	function onPresentKey(e: KeyboardEvent) {
 		if (!presenting) return;
-		if (e.key === 'Escape') stopPresent();
-		else if (e.key === '+' || e.key === '=') presentSize = Math.min(2.2, Number((presentSize + 0.15).toFixed(2)));
+		const tag = (e.target as HTMLElement | null)?.tagName;
+		const inInput = tag === 'TEXTAREA' || tag === 'INPUT';
+		if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's' && presentEditing) {
+			e.preventDefault();
+			savePresentNotes();
+			return;
+		}
+		if (e.key === 'Escape') {
+			if (presentEditing) presentEditing = false;
+			else stopPresent();
+			return;
+		}
+		if (inInput) return;
+		if (e.key === '+' || e.key === '=') presentSize = Math.min(2.2, Number((presentSize + 0.15).toFixed(2)));
 		else if (e.key === '-') presentSize = Math.max(1.0, Number((presentSize - 0.15).toFixed(2)));
 	}
 
@@ -132,7 +189,9 @@
 
 	function switchMode(next: 'before' | 'during') {
 		mode = next;
-		if (editing) {
+		if (presentEditing) {
+			tick().then(() => presentEditorEl?.focus());
+		} else if (editing) {
 			tick().then(() => editorEl?.focus());
 		}
 	}
@@ -233,7 +292,7 @@
 		};
 	});
 	$effect(() => {
-		if (editing) keepDraft(draftKey, JSON.stringify({ text: draft, mode } satisfies Kept));
+		if (editing || presentEditing) keepDraft(draftKey, JSON.stringify({ text: draft, mode } satisfies Kept));
 	});
 </script>
 
@@ -298,15 +357,51 @@
 				<span class="muted">
 					{formatDate(m.date)}{#if m.time}{`, ${formatTimeRange(m.time, m.end_time)}`}{/if}{#if m.location}{` · ${m.location}`}{/if}
 				</span>
+				{#if presentSavedAt && !presentEditing}<span class="muted small">Saved {presentSavedAt}</span>{/if}
 			</div>
 			<div class="present-controls">
+				<div class="seg mode-toggle" role="group" aria-label="Presentation editing mode">
+					<button type="button" class:active={mode === 'before'} aria-pressed={mode === 'before'} onclick={() => switchMode('before')}>Before</button>
+					<button type="button" class:active={mode === 'during'} class:during-btn={mode === 'during'} aria-pressed={mode === 'during'} onclick={() => switchMode('during')}>During</button>
+				</div>
+				{#if presentEditing}
+					<button type="button" class="btn small primary" disabled={presentSaving} onclick={() => savePresentNotes()}>
+						{presentSaving ? 'Saving…' : 'Save'}
+					</button>
+					<button type="button" class="btn small ghost" disabled={presentSaving} onclick={() => (presentEditing = false)}>Cancel</button>
+				{:else}
+					<button type="button" class="btn small" class:during-edit-btn={mode === 'during'} onclick={startPresentEdit}>
+						{mode === 'during' ? 'Take notes' : 'Edit'}
+					</button>
+				{/if}
 				<button type="button" class="btn small ghost" onclick={() => (presentSize = Math.max(1.0, Number((presentSize - 0.15).toFixed(2))))} aria-label="Smaller text">A−</button>
 				<button type="button" class="btn small ghost" onclick={() => (presentSize = Math.min(2.2, Number((presentSize + 0.15).toFixed(2))))} aria-label="Larger text">A+</button>
-				<button type="button" class="btn small" onclick={stopPresent}>Exit (Esc)</button>
+				<button type="button" class="btn small" onclick={stopPresent}>Exit</button>
 			</div>
 		</header>
 		<div class="present-body" style="--present-size: {presentSize}rem;">
-			<Markdown text={fullAgenda} />
+			{#if presentError}<p class="bad" role="alert" style="font-size: 0.95rem; margin-bottom: 12px;">{presentError}</p>{/if}
+			{#if presentEditing}
+				<form class="present-editor-form" onsubmit={savePresentNotes}>
+					<p class="muted" style="font-size: 0.9rem; margin: 0 0 10px;">
+						{mode === 'during'
+							? 'During-meeting mode: press Enter under any item to add blue meeting notes (> prefix). Press Cmd/Ctrl+S to save.'
+							: 'Before-meeting mode: edit agenda Markdown. Press Cmd/Ctrl+S to save.'}
+					</p>
+					<textarea
+						bind:this={presentEditorEl}
+						class="present-textarea"
+						class:during-textarea={mode === 'during'}
+						maxlength={80000}
+						{rows}
+						bind:value={draft}
+						onkeydown={handleKeydown}
+						use:growToFit={draft}
+					></textarea>
+				</form>
+			{:else}
+				<Markdown text={fullAgenda} />
+			{/if}
 		</div>
 	</div>
 {/if}
@@ -408,5 +503,17 @@
 	.present-body :global(.meeting-note) {
 		padding: 8px 16px;
 		margin: 0.4em 0 0.6em;
+	}
+	.present-editor-form {
+		display: flex;
+		flex-direction: column;
+	}
+	.present-textarea {
+		width: 100%;
+		min-height: 60vh;
+		padding: 18px 20px;
+		font-size: var(--present-size, 1.35rem);
+		line-height: 1.6;
+		border-radius: 12px;
 	}
 </style>
