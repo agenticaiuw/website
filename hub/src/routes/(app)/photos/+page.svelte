@@ -18,6 +18,26 @@
 	let groupBusy = $state(false);
 	let renamingGroup = $state<string | null>(null);
 	let renameGroupInput = $state('');
+	let copiedKey = $state<string | null>(null);
+
+	async function copyShareLink(id: string, params: Record<string, string>) {
+		const fd = new FormData();
+		fd.set('op', 'share-link');
+		for (const [k, v] of Object.entries(params)) fd.set(k, v);
+		const res = await fetch('/photos', {
+			method: 'POST',
+			body: fd,
+			headers: { Accept: 'application/json' }
+		});
+		if (!res.ok) return;
+		const payload = (await res.json().catch(() => null)) as { url?: string } | null;
+		if (!payload?.url) return;
+		await navigator.clipboard.writeText(payload.url).catch(() => {});
+		copiedKey = id;
+		setTimeout(() => {
+			if (copiedKey === id) copiedKey = null;
+		}, 2000);
+	}
 
 	function formatPhotoDayDate(takenAt: string, updatedAt: string): string {
 		const raw = (takenAt || updatedAt || '').trim();
@@ -172,7 +192,13 @@
 	}
 </script>
 
-<PageHead title="Photos" sub="{data.photos.length} {data.photos.length === 1 ? 'photo' : 'photos'}" />
+<PageHead title="Photos" sub="{data.photos.length} {data.photos.length === 1 ? 'photo' : 'photos'}">
+	{#snippet actions()}
+		<button type="button" class="btn small" onclick={() => copyShareLink('gallery', { kind: 'photos' })}>
+			{copiedKey === 'gallery' ? 'Copied link!' : 'Share link'}
+		</button>
+	{/snippet}
+</PageHead>
 
 <section class="stack">
 	{#if data.canUpload}
@@ -256,6 +282,9 @@
 				</div>
 				<div class="photo-actions">
 					<a class="btn small" href="/files/{f.key}">Download</a>
+					<button type="button" class="btn small" onclick={() => copyShareLink(`photo:${f.key}`, { kind: 'photo', key: f.key })}>
+						{copiedKey === `photo:${f.key}` ? 'Copied!' : 'Share'}
+					</button>
 					{#if f.canManage}
 						<form method="post" action="/files/{f.key}/remove" class="inline">
 							<input type="hidden" name="back" value="/photos" />
@@ -294,18 +323,23 @@
 								{grp.items.length} {grp.items.length === 1 ? 'photo' : 'photos'}{#if grp.dateLabel} · {grp.dateLabel}{/if}
 							</span>
 						</div>
-						{#if grp.canManage}
-							<button
-								type="button"
-								class="btn ghost small"
-								onclick={() => {
-									renamingGroup = grp.name;
-									renameGroupInput = grp.name;
-								}}
-							>
-								Rename
+						<div class="photo-group-actions">
+							<button type="button" class="btn ghost small" onclick={() => copyShareLink(`group:${grp.name}`, { kind: 'photo-group', group: grp.name })}>
+								{copiedKey === `group:${grp.name}` ? 'Copied!' : 'Share'}
 							</button>
-						{/if}
+							{#if grp.canManage}
+								<button
+									type="button"
+									class="btn ghost small"
+									onclick={() => {
+										renamingGroup = grp.name;
+										renameGroupInput = grp.name;
+									}}
+								>
+									Rename
+								</button>
+							{/if}
+						</div>
 					{/if}
 				</div>
 				<div class="photo-grid">
@@ -406,6 +440,11 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 8px;
+		align-items: center;
+	}
+	.photo-group-actions {
+		display: flex;
+		gap: 6px;
 		align-items: center;
 	}
 	.photo-grid {

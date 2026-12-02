@@ -1,10 +1,11 @@
 import { error, json, redirect } from '@sveltejs/kit';
 import { isExec } from '$lib/perm';
 import { all, run } from '$lib/server/db';
-import { addFiles, canRemoveFile, UPLOAD_LIMIT, uploadPlaces, type ClubFile } from '$lib/server/files';
+import { addFiles, canRemoveFile, canSeeFile, fileByKey, UPLOAD_LIMIT, uploadPlaces, type ClubFile } from '$lib/server/files';
+import { createShareToken } from '$lib/server/share';
 import type { RequestHandler } from './$types';
 
-export const POST: RequestHandler = async ({ request, locals: { env, viewer: v } }) => {
+export const POST: RequestHandler = async ({ request, url, locals: { env, viewer: v } }) => {
 	const wantsJson = request.headers.get('accept')?.includes('application/json');
 	const done = (ok: string, extra: Record<string, unknown> = {}) =>
 		wantsJson ? json({ ok: true, notice: ok, ...extra }) : redirect(303, `/photos?ok=${ok}`);
@@ -22,6 +23,32 @@ export const POST: RequestHandler = async ({ request, locals: { env, viewer: v }
 	}
 
 	const op = String(form.get('op') ?? '').trim();
+
+	if (op === 'share-link') {
+		const kind = String(form.get('kind') ?? 'photos').trim();
+		if (kind === 'photo') {
+			const key = String(form.get('key') ?? '').trim();
+			const file = key ? await fileByKey(env.DB, key) : null;
+			if (!file || file.removed_at || !canSeeFile(v, file)) error(404, 'Not found');
+			const token = await createShareToken(env.APP_SECRET, { kind: 'photo', key });
+			return json({ ok: true, url: `${url.origin}/s/${token}` });
+		}
+		if (kind === 'photo-group') {
+			const group = String(form.get('group') ?? '').trim();
+			if (!group) return fail('missing');
+			const rows = await all<Pick<ClubFile, 'key' | 'team_id' | 'team_kind'>>(
+				env.DB,
+				`SELECT f.key, f.team_id, t.kind AS team_kind FROM club_files f LEFT JOIN teams t ON t.id = f.team_id
+				 WHERE f.removed_at = '' AND f.media_type LIKE 'image/%' AND f.photo_group = ?`,
+				group
+			);
+			if (!rows.some((r) => canSeeFile(v, r))) error(404, 'Not found');
+			const token = await createShareToken(env.APP_SECRET, { kind: 'photo-group', group });
+			return json({ ok: true, url: `${url.origin}/s/${token}` });
+		}
+		const token = await createShareToken(env.APP_SECRET, { kind: 'photos' });
+		return json({ ok: true, url: `${url.origin}/s/${token}` });
+	}
 
 	if (op === 'group-photos') {
 		const groupName = String(form.get('photo_group') ?? '').trim().slice(0, 120);

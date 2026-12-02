@@ -1,10 +1,22 @@
 import { redirect, type Handle, type HandleServerError } from '@sveltejs/kit';
 import { bearerMember, sessionMember } from '$lib/server/auth';
 import { loadViewer } from '$lib/server/db';
+import { badgerDiscordMember } from '$lib/server/discord-member';
+import { isLinkPreviewBot, renderOgHtml } from '$lib/server/share';
 import { rebuildWebsiteQuietly } from '$lib/server/website';
 
-/** Pages and endpoints anyone can reach: sign-in, the iPhone app's API, MCP (bearer-auth), CLI download, public meeting forms, the team sign-up form, the website's text and newsletter signup, Badger's (signed with its token), and iOS profiled's signed UDID enrollment callback. */
-const PUBLIC = [/^\/(login|verify|logout|done|privacy|join)$/, /^\/api\/app\//, /^\/mcp$/, /^\/cli\.mjs$/, /^\/f\/[^/]+$/, /^\/api\/site$/, /^\/api\/newsletter$/, /^\/api\/bot\//, /^\/api\/hive-iphone\/enroll$/];
+/** Pages and endpoints anyone can reach: sign-in, the iPhone app's API, MCP (bearer-auth), CLI download, public meeting forms, the team sign-up form, the website's text and newsletter signup, Badger's (signed with its token), signed share preview links, and iOS profiled's signed UDID enrollment callback. */
+const PUBLIC = [/^\/(login|verify|logout|done|privacy|join)$/, /^\/api\/app\//, /^\/mcp$/, /^\/cli\.mjs$/, /^\/f\/[^/]+$/, /^\/s\//, /^\/api\/site$/, /^\/api\/newsletter$/, /^\/api\/bot\//, /^\/api\/hive-iphone\/enroll$/];
+
+function safePagePreview(url: URL): { title: string; description: string } {
+	const p = url.pathname;
+	if (p === '/photos') return { title: 'Photos — Agentic AI UW Hub', description: 'Club photo gallery in the Hub. Sign in to view.' };
+	if (p.startsWith('/meetings')) return { title: 'Meetings — Agentic AI UW Hub', description: 'Club meetings and agendas in the Hub. Sign in to view.' };
+	if (p.startsWith('/handbook')) return { title: 'Knowledge base — Agentic AI UW Hub', description: 'Club handbook and documentation. Sign in to view.' };
+	if (p.startsWith('/tasks')) return { title: 'Tasks — Agentic AI UW Hub', description: 'Club tasks and boards in the Hub. Sign in to view.' };
+	if (p.startsWith('/teams')) return { title: 'Teams — Agentic AI UW Hub', description: 'Club team workspace in the Hub. Sign in to view.' };
+	return { title: 'Agentic AI UW Hub', description: 'Member hub for Agentic AI UW. Sign in to view.' };
+}
 
 /** Endpoints called from outside the Hub's browser session (check their own origin, Bearer token, or signed enrollment token). */
 const CROSS_ORIGIN_OK = /^(\/api\/newsletter|\/api\/hive-iphone\/enroll|\/mcp)$/;
@@ -24,11 +36,21 @@ export const handle: Handle = async ({ event, resolve }) => {
 		}
 	}
 
-	// Everything else needs a signed-in, active roster member (cookie session or Bearer token).
+	// Everything else needs a signed-in, active roster member (cookie session, personal Bearer token, or Badger Discord-linked token).
 	if (!PUBLIC.some((p) => p.test(url.pathname))) {
-		const member = hasBearer ? await bearerMember(event) : await sessionMember(event);
+		let member = null;
+		if (hasBearer) {
+			const badger = await badgerDiscordMember(event.locals.env, request);
+			member = badger.isBadger ? badger.member : await bearerMember(event);
+		} else {
+			member = await sessionMember(event);
+		}
 		if (!member) {
 			if (hasBearer) return new Response('Unauthorized.', { status: 401 });
+			if (request.method === 'GET' && isLinkPreviewBot(request.headers.get('User-Agent'))) {
+				const preview = safePagePreview(url);
+				return renderOgHtml({ ...preview, url: url.href });
+			}
 			if (request.method !== 'GET') redirect(302, '/login');
 			redirect(302, `/login?next=${encodeURIComponent(url.pathname + url.search)}`);
 		}

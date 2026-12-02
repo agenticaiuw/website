@@ -2,13 +2,14 @@ import { json, redirect } from '@sveltejs/kit';
 import { ERRORS, FLASH } from '$lib/flash';
 import { bearerMember } from '$lib/server/auth';
 import { loadViewer } from '$lib/server/db';
+import { badgerDiscordMember } from '$lib/server/discord-member';
 import { handleMcpMessage, type JsonRpcRequest, type McpDispatch } from '$lib/server/mcp';
 import type { RequestHandler } from './$types';
 
 const CORS = {
 	'Access-Control-Allow-Origin': '*',
 	'Access-Control-Allow-Methods': 'POST, OPTIONS',
-	'Access-Control-Allow-Headers': 'Authorization, Content-Type, Accept, Mcp-Session-Id'
+	'Access-Control-Allow-Headers': 'Authorization, Content-Type, Accept, Mcp-Session-Id, X-Badger-Discord-Id, X-Badger-Discord-Username'
 };
 
 export const OPTIONS: RequestHandler = () => new Response(null, { status: 204, headers: CORS });
@@ -28,7 +29,22 @@ export const GET: RequestHandler = ({ request }) => {
 };
 
 export const POST: RequestHandler = async (event) => {
-	const member = await bearerMember(event);
+	const badger = await badgerDiscordMember(event.locals.env, event.request);
+	if (badger.isBadger && !badger.member) {
+		const who = badger.username ? `@${badger.username}` : badger.discordId || 'this Discord account';
+		return json(
+			{
+				jsonrpc: '2.0',
+				id: null,
+				error: {
+					code: -32001,
+					message: `No active Hub account matches ${who}. Add your Discord username on your Hub profile (https://hub.agenticaiuw.com) to use Hub actions from Discord.`
+				}
+			},
+			{ status: 403, headers: CORS }
+		);
+	}
+	const member = badger.isBadger ? badger.member : await bearerMember(event);
 	if (!member) {
 		return json(
 			{ jsonrpc: '2.0', id: null, error: { code: -32001, message: 'Unauthorized. Pass Authorization: Bearer <token>.' } },
@@ -42,6 +58,11 @@ export const POST: RequestHandler = async (event) => {
 		return json({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error: invalid JSON.' } }, { status: 400, headers: CORS });
 	}
 	const authHeader = event.request.headers.get('Authorization') ?? '';
+	const forwardHeaders: Record<string, string> = { Authorization: authHeader, Accept: 'application/json' };
+	if (badger.isBadger) {
+		if (badger.discordId) forwardHeaders['X-Badger-Discord-Id'] = badger.discordId;
+		if (badger.username) forwardHeaders['X-Badger-Discord-Username'] = badger.username;
+	}
 	const dispatch: McpDispatch = async (path, fields = {}) => {
 		if (!path.startsWith('/') || path.startsWith('//')) throw new Error('Path must start with /.');
 		const body = new FormData();
@@ -57,7 +78,7 @@ export const POST: RequestHandler = async (event) => {
 		}
 		const res = await event.fetch(path, {
 			method: 'POST',
-			headers: { Authorization: authHeader, Accept: 'application/json' },
+			headers: forwardHeaders,
 			body,
 			redirect: 'manual'
 		});
