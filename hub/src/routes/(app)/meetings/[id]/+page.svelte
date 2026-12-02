@@ -34,7 +34,8 @@
 	const netId = $derived(netIds(roster));
 	const people = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`;
 	// Everyone who came should leave with a task from the meeting.
-	const here = $derived(roster.filter((r) => (r.status === 'present' || r.status === 'late') && !data.actions.some((t) => t.assignee_id === r.id)).map((r) => r.name));
+	const here = $derived(roster.filter((r) => (r.status === 'present' || r.status === 'late') && !data.actions.some((t) => t.assignee_id === r.id)));
+	const actionPeople = $derived(roster.length ? roster : data.people);
 	const hasBeforeAside = $derived(
 		(data.toRemind > 0 && (data.reminded || data.remindAhead.length > 0)) ||
 			data.mayUpdate ||
@@ -112,7 +113,7 @@
 	title={m.title}
 >
 	{#snippet sub()}
-		{formatDate(m.date, today)}{#if m.time}{`, ${formatTimeRange(m.time, m.end_time)}`}{/if}{#if m.location}{` · ${m.location}`}{/if}{` · ${m.host_name ? `Hosted by ${m.host_name}` : 'No host yet'}`}
+		{formatDate(m.date, today)}{#if m.time}{`, ${formatTimeRange(m.time, m.end_time)}`}{/if}{#if m.location}{` · ${m.location}`}{/if}{#if m.host_id && m.host_name}{' · Hosted by '}<a href="/people/{m.host_id}">{m.host_name}</a>{:else}{' · No host yet'}{/if}{#if m.all_leads}{' · '}<a href="/teams/all-leads">All Leads</a>{:else if meetingTeams(m).length}{' · '}{#each meetingTeams(m) as t, i}{#if i}, {/if}<a href="/teams/{t.id}">{t.name}</a>{/each}{/if}
 	{/snippet}
 	{#snippet actions()}
 		{#if !callOpen}
@@ -232,16 +233,17 @@
 				{/if}
 			</summary>
 			<div class="actions-body">
-				<TaskList tasks={data.actions} {today} viewer={v} show={['assignee']} back="/meetings/{m.id}#actions" empty="No action items yet." />
+				{#if data.actions.length > 0}
+					<TaskList tasks={data.actions} {today} viewer={v} show={['assignee']} back="/meetings/{m.id}#actions" />
+				{:else if !data.editable}
+					<p class="hint" style="margin: 0;">No action items yet.</p>
+				{/if}
 				{#if data.editable}
-					<form method="post" action="/meetings/{m.id}/actions" class="action-form actions-add-box">
-						<p class="hint" style="margin: 0 0 10px;">
-							{joint ? `Each action item becomes a task on the person's team (${teamNames(m)})` : `Each action item becomes a ${m.team_name} task`}: the person is emailed now and reminded until it's done.
-						</p>
+					<form method="post" action="/meetings/{m.id}/actions" class="action-form" class:actions-add-box={data.actions.length > 0}>
 						<div class="action-rows" data-rows>
 							<div class="action-row" data-row>
 								<input name="title" placeholder="What needs to happen" maxlength={200} aria-label="Action item" />
-								<MemberSelect name="assignee" members={data.people} blank="Who" />
+								<MemberSelect name="assignee" members={actionPeople} blank="Who" />
 								<input type="date" name="due" value={data.defaultDue} aria-label="Due date" />
 							</div>
 						</div>
@@ -250,7 +252,11 @@
 							<button class="btn primary">Add action items</button>
 						</div>
 					</form>
-					{#if here.length}<p class="hint" style="margin: 0;">Here without an action item: {here.join(', ')}</p>{/if}
+					{#if here.length}
+						<p class="hint" style="margin: 0;">
+							Here without an action item: {#each here as r, i}{#if i}, {/if}<a href="/people/{r.id}">{r.name}</a>{/each}
+						</p>
+					{/if}
 				{/if}
 			</div>
 		</details>
@@ -319,7 +325,7 @@
 			<ul class="att-list">
 				{#each marked as r (r.id)}
 					<li>
-						<span>{r.name}</span>
+						<a href="/people/{r.id}">{r.name}</a>
 						<span class="pill att-{r.status}">{attendanceLabel(r.status!, r.self_report)}</span>
 					</li>
 				{/each}

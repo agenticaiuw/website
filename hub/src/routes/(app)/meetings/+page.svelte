@@ -63,13 +63,13 @@
 							{#if m.kind === 'event'}<span class="tag event">Club event</span>{/if}
 						</td>
 						<td class="team-tags">
-							{#each meetingTeams(m) as t}<span class="tag {t.kind}">{t.name}</span>{/each}
+							{#each meetingTeams(m) as t}<a href="/teams/{t.id}" class="tag {t.kind}" style="text-decoration: none;">{t.name}</a>{/each}
 						</td>
 						{#if ahead}
 							<td class="clip">{#if m.location}{m.location}{:else}<span class="muted">—</span>{/if}</td>
 						{:else}
-							<td>{@render attendance(m)}</td>
-							<td>{#if m.actions}{m.actions - m.open_actions}/{m.actions} done{:else}<span class="muted">None</span>{/if}</td>
+							<td><a href="/meetings/{m.id}?view=attendance">{@render attendance(m)}</a></td>
+							<td>{#if m.actions}<a href="/meetings/{m.id}#actions">{m.actions - m.open_actions}/{m.actions} done</a>{:else}<span class="muted">None</span>{/if}</td>
 						{/if}
 					</tr>
 				{/each}

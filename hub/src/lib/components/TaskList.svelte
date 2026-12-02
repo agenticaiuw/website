@@ -41,11 +41,15 @@
 	{#each rows as { task: t, copies }}
 		{@const stats = copies.length > 1 ? (groups?.get(t.group_id!) ?? { total: copies.length, done: 0 }) : null}
 		{@const open = copies.find((x) => x.status === 'open')}
-		{@const meta = [
-			stats ? `${stats.done} of ${stats.total} done` : show.includes('assignee') && by === 'title' && (t.assignee_id === viewer.id ? 'You' : t.assignee_name),
-			show.includes('team') && t.team_name,
-			show.includes('meeting') && t.meeting_title && `From ${t.meeting_title}`
-		].filter(Boolean)}
+		{@const meta: { text: string; href?: string }[] = [
+			stats
+				? { text: `${stats.done} of ${stats.total} done` }
+				: show.includes('assignee') && by === 'title'
+					? { text: t.assignee_id === viewer.id ? 'You' : t.assignee_name, href: `/people/${t.assignee_id}` }
+					: null,
+			show.includes('team') && t.team_name ? { text: t.team_name, href: t.team_id ? `/teams/${t.team_id}` : undefined } : null,
+			show.includes('meeting') && t.meeting_title ? { text: `From ${t.meeting_title}`, href: t.meeting_id ? `/meetings/${t.meeting_id}` : undefined } : null
+		].filter((x): x is { text: string; href?: string } => !!x)}
 		{@const done = t.status === 'done'}
 		<li class="task {open ? 'open' : t.status}">
 			{#if stats}
@@ -68,7 +72,9 @@
 				</a>
 				{#if meta.length > 0}
 					<div class="task-meta">
-						{#each meta as m}<span>{m}</span>{/each}
+						{#each meta as m}
+							{#if m.href}<a href={m.href}>{m.text}</a>{:else}<span>{m.text}</span>{/if}
+						{/each}
 					</div>
 				{/if}
 			</div>

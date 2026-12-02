@@ -43,7 +43,7 @@
 			<div class="task-main">
 				<a {href} class="task-title">{t.title}</a>
 				<div class="task-meta">
-					{#if team}<span>{t.team_name} board</span>{/if}
+					{#if team}<a href="/teams/{t.team_id}">{t.team_name} board</a>{/if}
 					<span>{t.responsible_people || 'Unassigned'}</span>
 				</div>
 			</div>

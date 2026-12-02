@@ -289,7 +289,9 @@ button.stage.on { cursor: pointer; }
 .task.done .task-title, .task.dropped .task-title { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--faint); }
 .task-meta { display: flex; flex-wrap: wrap; gap: 0 12px; margin-top: 2px; font-size: 13px; color: var(--muted); overflow: hidden; }
 /* The dot sits in the gap before an item; when a line wraps, it falls outside the row and is clipped. */
-.task-meta > span + span::before { content: '·'; display: inline-block; width: 12px; margin-left: -12px; text-align: center; color: var(--faint); }
+.task-meta > * + *::before { content: '·'; display: inline-block; width: 12px; margin-left: -12px; text-align: center; color: var(--faint); }
+.task-meta a { text-decoration: none; }
+.task-meta a:hover { color: var(--fg); text-decoration: underline; }
 .task > .pill { margin-top: 1px; }
 
 /* The round "mark done" control at the start of each task. */

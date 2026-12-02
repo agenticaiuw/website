@@ -9,7 +9,7 @@ import { createTasks, readReminders, readRepeat } from '$lib/server/tasks';
 import type { TaskRow } from '$lib/types';
 import type { Actions, PageServerLoad } from './$types';
 
-type Activity = { id: number; kind: string; body: string; created_at: string; member_name: string | null };
+type Activity = { id: number; kind: string; body: string; created_at: string; member_id: number | null; member_name: string | null };
 
 export const load: PageServerLoad = async ({ params, url, locals: { env, viewer: v } }) => {
 	const taskId = id(params.id);
@@ -18,7 +18,7 @@ export const load: PageServerLoad = async ({ params, url, locals: { env, viewer:
 	const [activity, copies, meeting] = await Promise.all([
 		all<Activity>(
 			env.DB,
-			`SELECT a.id, a.kind, a.body, a.created_at, m.name AS member_name
+			`SELECT a.id, a.kind, a.body, a.created_at, a.member_id, m.name AS member_name
 			 FROM task_activity a LEFT JOIN members m ON m.id = a.member_id
 			 WHERE a.task_id = ? ORDER BY a.created_at, a.id`,
 			task.id

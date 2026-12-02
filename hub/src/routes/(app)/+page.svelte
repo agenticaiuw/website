@@ -59,7 +59,7 @@
 		{/if}
 		{#if data.assignedByMe.length > 0}
 			<h2 class="section-title">Waiting on others <span class="count">{waiting}</span></h2>
-			<TaskList tasks={data.assignedByMe} {today} viewer={v} show={['assignee', 'team']} back="/" groups={data.groups} />
+			<TaskList tasks={data.assignedByMe} {today} viewer={v} show={['assignee', 'team', 'meeting']} back="/" groups={data.groups} />
 		{/if}
 	</section>
 	<aside>

@@ -17,23 +17,15 @@
 	const v = $derived(data.viewer);
 	const p = $derived(data.person);
 	const back = $derived(`/people/${p.id}`);
-	const teams = $derived(
-		data.memberships
-			.map((t) => {
-				const about = [t.is_lead && 'lead', t.team_title].filter(Boolean).join(', ');
-				return t.name + (about ? ` (${about})` : '');
-			})
-			.join(', ')
-	);
-	// The pieces of the line under the name, in order; the GitHub one is a link.
-	type Part = { text: string; github?: boolean };
+	// The pieces of the line under the name, in order; GitHub and teams are clickable links.
+	type Part = { text: string; github?: boolean; teams?: boolean };
 	const parts = $derived(
 		[
 			(isExec(v) || data.self) && p.email ? { text: p.email } : null,
 			p.major ? { text: p.major } : null,
 			p.discord ? { text: `Discord: ${p.discord}` } : null,
 			p.github ? { text: p.github, github: true } : null,
-			teams ? { text: teams } : null
+			data.memberships.length ? { text: '', teams: true } : null
 		].filter((x): x is Part => !!x)
 	);
 </script>
@@ -44,7 +36,7 @@
 	{/snippet}
 </PageHead>
 {#snippet sub()}
-	{#each parts as part, i}{#if i}{' · '}{/if}{#if part.github}<span class="nowrap">GitHub: <a href="https://github.com/{encodeURIComponent(part.text)}" rel="noopener">{part.text}</a></span>{:else}{part.text}{/if}{/each}
+	{#each parts as part, i}{#if i}{' · '}{/if}{#if part.github}<span class="nowrap">GitHub: <a href="https://github.com/{encodeURIComponent(part.text)}" rel="noopener">{part.text}</a></span>{:else if part.teams}{#each data.memberships as t, j}{#if j}{', '}{/if}<a href="/teams/{t.id}">{t.name}</a>{#if t.is_lead || t.team_title}{' '}({[t.is_lead && 'lead', t.team_title].filter(Boolean).join(', ')}){/if}{/each}{:else}{part.text}{/if}{/each}
 {/snippet}
 {#if isExec(v) || data.self}
 	<div class="stats">
@@ -60,7 +52,7 @@
 		<TaskList tasks={data.open} today={data.today} viewer={v} show={['team', 'meeting']} {back} empty="No open tasks." />
 		{#if data.closed.length > 0}
 			<h2 class="section-title">Finished</h2>
-			<TaskList tasks={data.closed} today={data.today} viewer={v} show={['team']} {back} />
+			<TaskList tasks={data.closed} today={data.today} viewer={v} show={['team', 'meeting']} {back} />
 		{/if}
 		{#if data.shared.length > 0}
 			<h2 class="section-title">Team board tasks</h2>

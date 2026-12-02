@@ -87,13 +87,19 @@
 					<dd>{formatTimestamp(task.urgent_until, data.timeZone)}</dd>
 				</div>
 			{/if}
+			{#if task.team_id && task.team_name}
+				<div>
+					<dt>Team</dt>
+					<dd><a href="/teams/{task.team_id}">{task.team_name}</a></dd>
+				</div>
+			{/if}
 			<div>
 				<dt>Assigned to</dt>
 				<dd>{#if overview}{data.copies.length} people{:else}<a href="/people/{task.assignee_id}">{task.assignee_id === v.id ? 'You' : task.assignee_name}</a>{/if}</dd>
 			</div>
 			<div>
 				<dt>Assigned by</dt>
-				<dd>{task.assigner_name ?? '—'}</dd>
+				<dd>{#if task.assigned_by && task.assigner_name}<a href="/people/{task.assigned_by}">{task.assigner_name}</a>{:else}{task.assigner_name ?? '—'}{/if}</dd>
 			</div>
 			{#if task.club_needs_form}
 				<div><dt>Form</dt><dd><a href={surveyPath}>Fill out the Club Needs Survey</a></dd></div>
@@ -127,7 +133,7 @@
 				{#each data.activity as a (a.id)}
 					<li class="ev {a.kind}">
 						<div class="ev-head">
-							<b>{a.member_name ?? 'Hub'}</b>
+							{#if a.member_id && a.member_name}<b><a href="/people/{a.member_id}">{a.member_name}</a></b>{:else}<b>{a.member_name ?? 'Hub'}</b>{/if}
 							{a.member_name ? (ACTIVITY_VERB[a.kind] ?? a.kind) : ''}
 							<time>{formatTimestamp(a.created_at, data.timeZone)}</time>
 						</div>
