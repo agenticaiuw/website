@@ -1,4 +1,5 @@
 import { all, first, getMeta, setMeta } from './db.ts';
+import { formatTimeRange } from '../dates.ts';
 import { countGroupMembers } from './google-group.ts';
 import { hubTeams, sectionData, siteContent, withHubTeams } from './site/store.ts';
 import type { Env } from '../types.ts';
@@ -121,18 +122,57 @@ export async function clubBranding(db: D1Database): Promise<{ name: string; univ
 	return { name, university, social };
 }
 
+const WEEKDAYS = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'];
+
+/** Weekly meeting schedule per project team, read live from recurring meetings in the Hub. */
+async function teamMeetingTimes(db: D1Database): Promise<Map<number, string>> {
+	const out = new Map<number, string>();
+	try {
+		const rows = await all<{ team_id: number; date: string; time: string; end_time: string; location: string }>(
+			db,
+			`SELECT COALESCE(mt.team_id, m.team_id) AS team_id, m.date, m.time, m.end_time, m.location
+			 FROM meetings m
+			 LEFT JOIN meeting_teams mt ON mt.meeting_id = m.id
+			 JOIN teams t ON t.id = COALESCE(mt.team_id, m.team_id)
+			 WHERE t.kind = 'project' AND t.archived = 0
+			   AND m.kind = 'meeting' AND m.series_id IS NOT NULL AND m.time != ''
+			 ORDER BY CASE WHEN m.date >= date('now') THEN 0 ELSE 1 END, m.date ASC, m.time ASC`
+		);
+		for (const r of rows) {
+			if (out.has(r.team_id)) continue;
+			const m = r.date.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+			if (!m) continue;
+			const day = WEEKDAYS[new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12)).getUTCDay()];
+			const range = formatTimeRange(r.time, r.end_time);
+			const when = range ? `${day}, ${range}` : day;
+			out.set(r.team_id, r.location ? `${when} · ${r.location}` : when);
+		}
+	} catch {
+		// Minimal unit-test schemas may not include meetings/meeting_teams.
+	}
+	return out;
+}
+
 /** What the website is built from: the newest version of each section, teams with their people from the hub. */
 export async function siteFeed(db: D1Database) {
-	const [content, teams, board, liveTeamCount, rawDiscord, rawMailing] = await Promise.all([
+	const [content, teams, board, liveTeamCount, rawDiscord, rawMailing, meetingTimes] = await Promise.all([
 		siteContent(db),
 		hubTeams(db),
 		boardPeople(db),
 		projectTeamMemberCount(db),
 		getMeta(db, LIVE_STAT_KEY.discord).catch(() => null),
-		getMeta(db, LIVE_STAT_KEY.mailing).catch(() => null)
+		getMeta(db, LIVE_STAT_KEY.mailing).catch(() => null),
+		teamMeetingTimes(db)
 	]);
-	// Teams come with their head and leads from the hub's own teams, so they are never typed twice.
-	content.sections.teams = withHubTeams(content.sections.teams, teams);
+	// Teams come with their head, leads, and live weekly meeting time from the hub.
+	const withPeople = withHubTeams(content.sections.teams, teams);
+	content.sections.teams = {
+		...withPeople,
+		items: (withPeople.items as Record<string, unknown>[]).map((item) => {
+			const meeting = meetingTimes.get(Number(item.team));
+			return meeting ? { ...item, meeting } : item;
+		})
+	};
 	const sections = content.sections;
 	// Live exact counts for Discord, Google Group mailing list, and project teams so they never drift.
 	const liveStats: Record<string, number> = {

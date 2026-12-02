@@ -1,14 +1,16 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import Empty from '$lib/components/Empty.svelte';
+	import KnowledgeFields from '$lib/components/KnowledgeFields.svelte';
 	import PageHead from '$lib/components/PageHead.svelte';
 	import { formatDate, formatTimeRange } from '$lib/dates';
 	import { meetingTeams } from '$lib/meeting-teams';
 	import type { MeetingListRow } from '$lib/meetings';
 	import { canAssign } from '$lib/perm';
-	import type { PageData } from './$types';
+	import type { ActionData, PageData } from './$types';
 
-	let { data }: { data: PageData } = $props();
+	let { data, form }: { data: PageData; form?: ActionData } = $props();
 	const v = $derived(data.viewer);
 	const today = $derived(data.today);
 	// Shown as soon as a box is ticked, before the new list arrives.
@@ -118,3 +120,10 @@
 	<h2 class="section-title">Past</h2>
 	{#if data.past.length}{@render table(data.past, false)}{:else}<Empty>None yet.</Empty>{/if}
 </div>
+
+{#if data.eventsField}
+	<details class="disclose" style="margin-top: 24px;" open={page.url.searchParams.get('field') === 'events' || !!form}>
+		<summary>Website events</summary>
+		<KnowledgeFields field={data.eventsField} here="/meetings" action="/meetings" sources={data.sources} live={data.live} result={form ?? null} />
+	</details>
+{/if}

@@ -11,7 +11,7 @@
 	type Result = Awaited<ReturnType<typeof savePublicFields>>['data'];
 	type Data = Record<string, unknown>;
 	/** `open`: the page is being edited, so this block's fields are open too. `guard` can stop a save (unsaved text elsewhere on the page). */
-	let {field, here, live, result, sources, open = false, guard}: {field:Entry; here:string; sources:Sources; live:Live; result?:Result|null; open?:boolean; guard?:(e: Event) => void} = $props();
+	let {field, here, live, result, sources, open = false, guard, action}: {field:Entry; here:string; sources:Sources; live:Live; result?:Result|null; open?:boolean; guard?:(e: Event) => void; action?:string} = $props();
 	const section = $derived(field.section);
 	const editing = $derived(!!field.editor && (open || page.url.searchParams.get('field') === section.key || !!result));
 	const publicUrl = $derived(SITE + (section.key === 'project' ? '/hive/' : PAGE_HREF[section.page] ?? '/'));
@@ -50,12 +50,15 @@
 	<header>
 		<h2>{section.key === 'reasons' ? fillLive(String(field.display.heading || section.title), live) : section.title}</h2>
 		{#if field.editor && !editing}
-			<div class="controls"><a class="hint" href="/site/{section.key}/history">History</a></div>
+			<div class="controls">
+				<a class="btn small" href="{here}?field={section.key}#{section.key}">Edit</a>
+				<a class="hint" href="/site/{section.key}/history">History</a>
+			</div>
 		{/if}
 	</header>
 	<p class="hint">Published on <a href={publicUrl}>the website ↗</a></p>
 	{#if editing && field.editor}
-		<form method="post" action="{here}?/publicFields" class="stack" use:siteForm onsubmit={guard}>
+		<form method="post" action={action ?? `${here}?/publicFields`} class="stack" data-native-submit use:siteForm onsubmit={guard}>
 			<input type="hidden" name="data" /><input type="hidden" name="base" value={field.editor.base} />
 			<input type="hidden" name="section" value={section.key} />
 			{#if result?.errors.length}<ul>{#each result.errors as reason}<li>{reason}</li>{/each}</ul>{/if}

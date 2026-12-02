@@ -1,13 +1,15 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import { backdropClose, opensDialog } from '$lib/actions.js';
+	import KnowledgeFields from '$lib/components/KnowledgeFields.svelte';
 	import NewPersonForm from '$lib/components/NewPersonForm.svelte';
 	import PageHead from '$lib/components/PageHead.svelte';
 	import Stat from '$lib/components/Stat.svelte';
 	import { attendanceRate } from '$lib/people';
 	import { pct } from '$lib/ui';
-	import type { PageData } from './$types';
+	import type { ActionData, PageData } from './$types';
 
-	let { data }: { data: PageData } = $props();
+	let { data, form }: { data: PageData; form?: ActionData } = $props();
 	const totals = $derived(
 		data.exec
 			? data.rows.reduce((s, r) => ({ open: s.open + r.open, overdue: s.overdue + r.overdue, people: s.people + (r.overdue ? 1 : 0) }), { open: 0, overdue: 0, people: 0 })
@@ -97,4 +99,11 @@
 	<p class="hint">
 		<a href={data.showInactive ? '/people' : '/people?inactive=1'}>{data.showInactive ? 'Hide' : 'Show'} inactive people</a>
 	</p>
+{/if}
+
+{#if data.boardField}
+	<details class="disclose" style="margin-top: 24px;" open={page.url.searchParams.get('field') === 'board' || !!form}>
+		<summary>Website board members</summary>
+		<KnowledgeFields field={data.boardField} here="/people" sources={data.sources} live={data.live} result={form ?? null} />
+	</details>
 {/if}

@@ -46,8 +46,12 @@
 				</div>
 			{/if}
 
-			{#if t.heads.length || t.leads.length || t.code.length}
+			{#if t.heads.length || t.leads.length || t.meeting || t.code.length}
 				<aside class="card people" data-reveal>
+					{#if t.meeting}
+						<h2>Meetings</h2>
+						<p class="name" style="margin: 0.35rem 0 0; line-height: 1.45;">{t.meeting}</p>
+					{/if}
 					{#if t.heads.length}
 						<h2>{plural(t.heads.length, 'Head')}</h2>
 						<ul>

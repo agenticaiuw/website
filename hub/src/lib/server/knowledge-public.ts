@@ -60,6 +60,16 @@ export async function knowledgeSources(db: D1Database) {
 		const eff = base ? applySectionOverrides(base, config) : null;
 		entries.push(['teams', { title: eff?.title ?? 'Project teams', href: '/teams' }]);
 	}
+	if (!entries.some(([k]) => k === 'events')) {
+		const base = SECTIONS.find((s) => s.key === 'events');
+		const eff = base ? applySectionOverrides(base, config) : null;
+		entries.push(['events', { title: eff?.title ?? 'Events', href: '/meetings#events' }]);
+	}
+	if (!entries.some(([k]) => k === 'board')) {
+		const base = SECTIONS.find((s) => s.key === 'board');
+		const eff = base ? applySectionOverrides(base, config) : null;
+		entries.push(['board', { title: eff?.title ?? 'Board members', href: '/people#board' }]);
+	}
 	return Object.fromEntries(entries);
 }
 
@@ -190,6 +200,70 @@ export async function savePublicFields(request: Request, env: Env, viewer: Viewe
 		return fail(400, { sectionKey: section.key, title, data, errors: [], note, stale: edit(row), staleShown: true });
 	const saved = await saveSection(env.DB, section.key, data, viewer.id, note, null, str(form.force) === '1' ? undefined : base);
 	redirect(303, `/handbook/${slug}?ok=${saved ? 'site-saved' : 'site-unchanged'}#${section.key}`);
+}
+
+/** Loads a single standalone website section (e.g. 'events' on /meetings or 'board' on /people). */
+export async function standalonePublicField(db: D1Database, sectionKey: 'events' | 'board', editable: boolean) {
+	const base = SECTIONS.find((s) => s.key === sectionKey);
+	if (!base) return null;
+	const [{ sections }, teams, board, config, { data, row }] = await Promise.all([
+		siteFeed(db),
+		editable ? hubTeams(db) : [],
+		editable ? boardPeople(db) : [],
+		loadKbConfig(db),
+		sectionData(db, sectionKey)
+	]);
+	const section = applySectionOverrides(base, config);
+	if (editable && section.key === 'board') {
+		data.members = (data.members as Record<string, unknown>[]).map((m) => ({
+			...m,
+			member: m.member ?? board.find((b) => b.name === m.name)?.id
+		}));
+	}
+	const display = section.key === 'board' ? sections.board : data;
+	return {
+		section,
+		display,
+		teamLinks: [] as TeamDirectoryLink[],
+		editor: editable ? { data, base: row?.id ?? 0, teams, board } : null
+	};
+}
+
+/** Saves a standalone website section hosted outside the Knowledge Base (e.g. /meetings or /people). */
+export async function saveStandalonePublicField(request: Request, env: Env, viewer: Viewer, sectionKey: 'events' | 'board', backPath: string) {
+	businessOnly(viewer);
+	const form = await readForm(request);
+	const baseSection = SECTIONS.find((s) => s.key === sectionKey);
+	if (!baseSection) error(404, 'Not found');
+	const config = await loadKbConfig(env.DB);
+	const section = applySectionOverrides(baseSection, config);
+	const raw = str(form.data, 400_000);
+	const note = str(form.note, 200);
+	const base = id(form.base);
+	let input: unknown;
+	try {
+		input = JSON.parse(raw);
+	} catch {
+		input = null;
+	}
+	const { row, data: current } = await sectionData(env.DB, section.key);
+	const title = section.title;
+	if (!input) {
+		return fail(400, { sectionKey: section.key, title, data: current, errors: ['The editor needs JavaScript turned on to save.'], note: '', stale: undefined, staleShown: false });
+	}
+	const errors: string[] = [];
+	const data = coerce(section.fields, input, errors);
+	if (section.key === 'board') {
+		const valid = new Set((await boardPeople(env.DB)).map((p) => p.id));
+		const chosen = (data.members as { member: number }[]).map((p) => p.member);
+		if (chosen.some((memberId) => !valid.has(memberId)) || new Set(chosen).size !== chosen.length) errors.push('Choose each active board member only once.');
+	}
+	if (errors.length) return fail(400, { sectionKey: section.key, title, data, errors, note, stale: undefined, staleShown: false });
+	if ((row?.id ?? null) !== base && str(form.force) !== '1') {
+		return fail(400, { sectionKey: section.key, title, data, errors: [], note, stale: edit(row), staleShown: true });
+	}
+	const saved = await saveSection(env.DB, section.key, data, viewer.id, note, null, str(form.force) === '1' ? undefined : base);
+	redirect(303, `${backPath}?ok=${saved ? 'site-saved' : 'site-unchanged'}#${section.key}`);
 }
 
 export type TeamWebsiteDisplay = {

@@ -61,6 +61,7 @@
 					<p class="line">{t.line}</p>
 					{#if t.heads.length}<p class="people"><span class="who">{t.heads.length > 1 ? 'Heads' : 'Head'}</span> {andList(t.heads)}</p>{/if}
 					{#if t.leads.length}<p class="people"><span class="who">{t.leads.length > 1 ? 'Leads' : 'Lead'}</span> {leadList(t.leads)}</p>{/if}
+					{#if t.meeting}<p class="people"><span class="who">Meets</span> {t.meeting}</p>{/if}
 				</div>
 				{#if t.goals.length}
 					<div class="goals-box">

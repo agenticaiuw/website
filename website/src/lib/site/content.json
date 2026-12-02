@@ -4,7 +4,7 @@
 		"shortName": "Agentic AI",
 		"university": "University of Wisconsin–Madison",
 		"founded": 2026,
-		"motto": "The best way to predict the future is to build it.",
+		"motto": "The best way to predict the future is to create it.",
 		"subMotto": "A community of ambitious builders, learners, generalists, entrepreneurs, techno-optimists.",
 		"summary": "Agentic AI UW is a UW–Madison student club building for a new way to use computers: capable AI agents that run on everyday machines. Every major welcome.",
 		"footerLine": "A registered student organization at {{university}}. {{motto}}"
@@ -63,9 +63,6 @@
 		},
 		"join": {
 			"title": "How to join · {{club}}"
-		},
-		"faq": {
-			"title": "FAQ · {{club}}"
 		}
 	},
 	"vision": {
@@ -78,15 +75,15 @@
 		"items": [
 			{
 				"key": "discord",
-				"n": 600,
-				"approx": true,
+				"n": 572,
+				"approx": false,
 				"label": "Discord members",
 				"prose": "members in its Discord"
 			},
 			{
 				"key": "mailing",
-				"n": 400,
-				"approx": true,
+				"n": 388,
+				"approx": false,
 				"label": "on the mailing list",
 				"prose": "people on its mailing list"
 			},
@@ -163,7 +160,7 @@
 				"photo": "",
 				"blurb": "",
 				"name": "Joslyn DeGuzman",
-				"leads": "Design / Product",
+				"leads": "Product Design",
 				"subteam": "design"
 			},
 			{
@@ -222,13 +219,11 @@
 		"eyebrow": "The club project",
 		"title": "Hive",
 		"goal": "Agents that help you **complete any digital task** across **all environments and devices**, as if **another you** were doing the work to save you time.",
-		"why": "Right now, each AI agent only reaches one corner of your digital life. One works in your files, another only in your browser, another on a server in the cloud. Hive brings them together, so your agents can use what’s on your laptop, phone and browser, and get work done on any of them.",
-		"summary": "Hive is the club’s main project: AI agents that can use your laptop, phone and browser and do the digital work you do. Every team builds a part of it, all in one open GitHub repository.",
 		"semesterLabel": "By the end of this semester",
 		"semester": [
-			"One codebase for all of Hive: the desktop app, mobile app, browser extensions and cloud server.",
-			"A website where anyone can download Hive for their computer, phone and browser.",
-			"A working first version with the basic pieces in place, ready to build on next semester."
+			"One codebase for all of Hive: the desktop app, mobile app, browser extensions and cloud server and VM.",
+			"A website where anyone can download Hive for their computer, phone and browser and easily setup.",
+			"A well-integrated version that's able to save 2.5 hours a week for the general public."
 		],
 		"repoCta": "See the code on GitHub",
 		"repoHref": "https://github.com/agenticaiuw/hive"
@@ -251,7 +246,8 @@
 				"heads": [
 					"Evan Liu"
 				],
-				"leads": []
+				"leads": [],
+				"meeting": "Sundays, 3:00–4:00 PM · Wisconsin Entrepreneurship Hub 2nd floor (1403 University Ave)"
 			},
 			{
 				"k": "automation",
@@ -279,10 +275,15 @@
 						"title": ""
 					},
 					{
+						"name": "Maxwell Malinsky",
+						"title": ""
+					},
+					{
 						"name": "Nakul Solai",
 						"title": ""
 					}
-				]
+				],
+				"meeting": "Sundays, 2:00–4:00 PM · Wisconsin Entrepreneurship Hub 2nd floor (1403 University Ave)"
 			},
 			{
 				"k": "cloud",
@@ -308,7 +309,8 @@
 						"name": "Evan Scamehorn",
 						"title": "Platform Lead"
 					}
-				]
+				],
+				"meeting": "Sundays, 1:00–2:00 PM · Wisconsin Entrepreneurship Hub 2nd floor (1403 University Ave)"
 			},
 			{
 				"k": "research",
@@ -342,12 +344,13 @@
 						"name": "Yuliia",
 						"title": ""
 					}
-				]
+				],
+				"meeting": "Sundays, 3:00–4:00 PM · Wisconsin Entrepreneurship Hub 1st Floor Meeting Room (1403 University Ave)"
 			},
 			{
 				"k": "design",
-				"name": "Design / Product Team",
-				"short": "Design / Product",
+				"name": "Product Design Team",
+				"short": "Product Design",
 				"team": 7,
 				"line": "Design how people use every part of Hive, and test it on real work.",
 				"goals": [
@@ -366,7 +369,8 @@
 						"name": "Julian Gomes",
 						"title": ""
 					}
-				]
+				],
+				"meeting": "Sundays, 12:00–1:00 PM · Wisconsin Entrepreneurship Hub 2nd floor (1403 University Ave)"
 			},
 			{
 				"k": "business",
@@ -379,7 +383,13 @@
 				"heads": [
 					"Zahra Moosani"
 				],
-				"leads": []
+				"leads": [
+					{
+						"name": "Yaroslav Ohorodnik",
+						"title": ""
+					}
+				],
+				"meeting": "Sundays, 2:00–3:00 PM · Wisconsin Entrepreneurship Hub 1st Floor Meeting Room (1403 University Ave)"
 			}
 		]
 	},

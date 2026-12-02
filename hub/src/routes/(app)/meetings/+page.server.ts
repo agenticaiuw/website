@@ -1,9 +1,11 @@
 import { redirect } from '@sveltejs/kit';
 import { addDays, formatDate, isDate, todayIn } from '$lib/dates';
 import type { MeetingListRow } from '$lib/meetings';
-import { isExec } from '$lib/perm';
+import { canRunBusiness, isExec } from '$lib/perm';
 import { all, meetingById, MEETING_VISIBLE, teams, visible } from '$lib/server/db';
 import { readForm, str } from '$lib/server/form';
+import { knowledgeSources, saveStandalonePublicField, standalonePublicField } from '$lib/server/knowledge-public';
+import { liveValues } from '$lib/server/live';
 import { clubNow, notOver } from '$lib/server/meeting-content';
 import { invitesAndSkips, LIST_SELECT, readMeeting, repeatDates, runnerFor, setTeams, setWho } from '$lib/server/meetings';
 import { announceMeeting, notifyHost } from '$lib/server/reminders';
@@ -27,10 +29,14 @@ export const load: PageServerLoad = async ({ url, locals: { env, viewer: v } }) 
 	if (events) where.push("m.kind = 'event'");
 	if (selectedTeams.length) where.push(`m.id IN (SELECT meeting_id FROM meeting_teams WHERE team_id IN (SELECT value FROM json_each(?${params.push(JSON.stringify(selectedTeams))})))`);
 	if (date) where.push(`m.date ${dateMode === 'before' ? '<' : dateMode === 'after' ? '>' : '='} ?${params.push(date)}`);
-	const [upcoming, past, teamList] = await Promise.all([
+	const business = canRunBusiness(v);
+	const [upcoming, past, teamList, eventsField, sources, live] = await Promise.all([
 		all<MeetingListRow>(env.DB, `${LIST_SELECT} WHERE ${where.join(' AND ')} AND ${upcomingNow} ORDER BY m.date, m.time LIMIT 300`, ...params),
 		all<MeetingListRow>(env.DB, `${LIST_SELECT} WHERE ${where.join(' AND ')} AND NOT ${upcomingNow} ORDER BY m.date DESC, m.time DESC LIMIT 300`, ...params),
-		teams(env.DB)
+		teams(env.DB),
+		business ? standalonePublicField(env.DB, 'events', true) : Promise.resolve(null),
+		business ? knowledgeSources(env.DB) : Promise.resolve({}),
+		business ? liveValues(env.DB) : Promise.resolve({})
 	]);
 	const cutoff = addDays(today, SOON_DAYS);
 	return {
@@ -45,14 +51,26 @@ export const load: PageServerLoad = async ({ url, locals: { env, viewer: v } }) 
 		soon: upcoming.filter((m) => m.date <= cutoff),
 		later: upcoming.filter((m) => m.date > cutoff),
 		past,
-		teams: (isExec(v) ? teamList : teamList.filter((t) => v.teamIds.has(t.id) && t.kind === 'project')).map(({ id, name }) => ({ id, name }))
+		teams: (isExec(v) ? teamList : teamList.filter((t) => v.teamIds.has(t.id) && t.kind === 'project')).map(({ id, name }) => ({ id, name })),
+		eventsField,
+		sources,
+		live
 	};
 };
 
 export const actions: Actions = {
-	// A new meeting, or a series of them when it repeats.
+	// A new meeting, or a series of them when it repeats (or saving the website Events block).
 	default: async ({ request, locals: { env, viewer: v } }) => {
 		const form = await readForm(request);
+		if (str(form.section) === 'events') {
+			return saveStandalonePublicField(
+				new Request(request.url, { method: 'POST', body: new URLSearchParams(Object.entries(form).map(([k, val]) => [k, String(val ?? '')])) }),
+				env,
+				v,
+				'events',
+				'/meetings'
+			);
+		}
 		const m = readMeeting(form);
 		if (m.allLeads || m.kind === 'event') m.teamIds = [await runnerFor(env.DB, v)].filter((t) => t !== null);
 		const teamId = m.teamIds[0];

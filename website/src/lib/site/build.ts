@@ -14,8 +14,8 @@ export type ClubEvent = { date: string; dateEnd?: string; time?: string; kind: s
 export type TeamLead = { name: string; title: string };
 /** A folder in the project's repository, linked on GitHub. */
 export type CodeLink = { label: string; href: string };
-export type Team = { k: string; name: string; short: string; line: string; heads: string[]; leads: TeamLead[]; goals: string[]; code: CodeLink[] };
-type RawTeam = Omit<Team, 'heads' | 'leads' | 'goals' | 'code'> & { heads?: string[]; leads?: TeamLead[]; lead?: string; goals?: string[]; code?: string[] };
+export type Team = { k: string; name: string; short: string; line: string; heads: string[]; leads: TeamLead[]; goals: string[]; code: CodeLink[]; meeting?: string };
+type RawTeam = Omit<Team, 'heads' | 'leads' | 'goals' | 'code'> & { heads?: string[]; leads?: TeamLead[]; lead?: string; goals?: string[]; code?: string[]; meeting?: string };
 const toTeam =
 	(repo: string) =>
 	(t: RawTeam): Team => ({
@@ -26,6 +26,7 @@ const toTeam =
 		heads: t.heads ?? (t.lead ? [t.lead] : []),
 		leads: t.leads ?? [],
 		goals: t.goals ?? [],
+		...(t.meeting ? { meeting: t.meeting } : {}),
 		code: (t.code ?? []).map((folder) => {
 			const path = folder.replace(/^\/+|\/+$/g, '');
 			return { label: `${path}/`, href: repo ? `${repo.replace(/\/+$/, '')}/tree/main/${path}` : '#' };
