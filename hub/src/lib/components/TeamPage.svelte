@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { invalidateAll } from '$app/navigation';
 	import { backdropClose, opensDialog, peopleList } from '$lib/actions.js';
 	import { surveyPath } from '$lib/club-needs';
 	import { formatDate, formatTimestamp } from '$lib/dates';
@@ -42,6 +43,86 @@
 		data.tasks.filter((t) => t.status !== 'done').length + data.legacy.filter((t) => t.status === 'open').length
 	);
 	const fileCount = $derived(data.teamFiles.length + data.library.length);
+
+	const IMAGE_RE = /^image\/(jpeg|png|gif|webp|avif)$/i;
+	let selectedFolder = $state('');
+	let creatingFolder = $state(false);
+	let newFolderName = $state('');
+	let uploading = $state(false);
+	let uploadProgress = $state('');
+	let uploadError = $state('');
+	let fileInput = $state<HTMLInputElement | null>(null);
+
+	$effect(() => {
+		selectedFolder = data.activeFolder ?? '';
+	});
+
+	const visibleTeamFiles = $derived(
+		selectedFolder ? data.teamFiles.filter((f) => f.folder === selectedFolder) : data.teamFiles
+	);
+	const photoFiles = $derived(visibleTeamFiles.filter((f) => IMAGE_RE.test(f.media_type)));
+	const otherFiles = $derived(visibleTeamFiles.filter((f) => !IMAGE_RE.test(f.media_type)));
+	const folderCount = (name: string) => data.teamFiles.filter((f) => f.folder === name).length;
+
+	async function createFolder(e: SubmitEvent) {
+		e.preventDefault();
+		const name = newFolderName.trim();
+		if (!name) return;
+		const fd = new FormData();
+		fd.set('op', 'create-folder');
+		fd.set('name', name);
+		const res = await fetch(`${data.root}/files`, { method: 'POST', body: fd, headers: { accept: 'application/json' } });
+		if (res.ok) {
+			newFolderName = '';
+			creatingFolder = false;
+			selectedFolder = name;
+			await invalidateAll();
+		}
+	}
+
+	/** Upload selected files one at a time so large multi-photo batches never hit Worker memory/request limits. */
+	async function uploadFiles(e: SubmitEvent) {
+		e.preventDefault();
+		const list = fileInput?.files ? [...fileInput.files] : [];
+		if (!list.length || uploading) return;
+		uploading = true;
+		uploadError = '';
+		let failed: string[] = [];
+		try {
+			for (let i = 0; i < list.length; i++) {
+				const f = list[i];
+				uploadProgress = `Uploading ${i + 1} of ${list.length}: ${f.name}…`;
+				if (f.size > 32 * 1024 * 1024) {
+					failed.push(`${f.name} (over 32 MB)`);
+					continue;
+				}
+				const fd = new FormData();
+				if (selectedFolder) fd.set('folder', selectedFolder);
+				fd.append('files', f);
+				try {
+					const res = await fetch(`${data.root}/files`, {
+						method: 'POST',
+						body: fd,
+						headers: { accept: 'application/json' }
+					});
+					if (!res.ok) {
+						const body = await res.json().catch(() => null);
+						failed.push(`${f.name} (${body?.error ?? `HTTP ${res.status}`})`);
+					}
+				} catch {
+					failed.push(`${f.name} (network error)`);
+				}
+			}
+			if (fileInput) fileInput.value = '';
+			if (failed.length) {
+				uploadError = `Could not upload: ${failed.join(', ')}`;
+			}
+			await invalidateAll();
+		} finally {
+			uploading = false;
+			uploadProgress = '';
+		}
+	}
 
 	/** The team's meetings in the next 7 days, as people on it see them first; when there are none, the next one. */
 	const comingUp = $derived.by(() => {
@@ -349,24 +430,124 @@
 				<section class="card stack" id="team-files">
 					<header class="team-handbook-head">
 						<div>
-							<h2 class="section-title">{team.name} files <span class="count">{data.teamFiles.length}</span></h2>
-							<p class="hint" style="margin: 2px 0 0;">Store team invoices, receipts, specs, slides, or PDFs directly in {team.name}’s storage.</p>
+							<h2 class="section-title">
+								{team.name} files {#if selectedFolder}· {selectedFolder}{/if}
+								<span class="count">{visibleTeamFiles.length}</span>
+							</h2>
+							<p class="hint" style="margin: 2px 0 0;">Store team photos, invoices, receipts, specs, slides, or PDFs directly in {team.name}’s storage.</p>
 						</div>
+						{#if data.canUploadFile}
+							<button type="button" class="btn small" onclick={() => (creatingFolder = !creatingFolder)}>
+								{creatingFolder ? 'Cancel' : '+ New folder'}
+							</button>
+						{/if}
 					</header>
-					{#if data.canUploadFile}
-						<form method="post" action="{data.root}/files" enctype="multipart/form-data" class="team-upload-form">
-							<input type="file" name="files" multiple required aria-label="Choose files to upload to {team.name}" />
-							<button class="btn primary small">Upload files</button>
+
+					<div class="folder-bar" role="tablist" aria-label="Folders">
+						<button
+							type="button"
+							role="tab"
+							aria-selected={selectedFolder === ''}
+							class="folder-pill"
+							class:is-active={selectedFolder === ''}
+							onclick={() => (selectedFolder = '')}
+						>
+							All files <span class="folder-count">{data.teamFiles.length}</span>
+						</button>
+						{#each data.teamFolders as folder (folder)}
+							<button
+								type="button"
+								role="tab"
+								aria-selected={selectedFolder === folder}
+								class="folder-pill"
+								class:is-active={selectedFolder === folder}
+								onclick={() => (selectedFolder = folder)}
+							>
+								<span aria-hidden="true">📁</span> {folder} <span class="folder-count">{folderCount(folder)}</span>
+							</button>
+						{/each}
+					</div>
+
+					{#if creatingFolder && data.canUploadFile}
+						<form method="post" action="{data.root}/files" class="folder-create-form" onsubmit={createFolder}>
+							<input type="hidden" name="op" value="create-folder" />
+							<!-- svelte-ignore a11y_autofocus -->
+							<input
+								name="name"
+								placeholder="Folder name (e.g. Photos, Receipts)…"
+								maxlength={80}
+								required
+								autofocus
+								bind:value={newFolderName}
+							/>
+							<button class="btn primary small">Create folder</button>
 						</form>
 					{/if}
-					{#if data.teamFiles.length}
+
+					{#if data.canUploadFile}
+						<form method="post" action="{data.root}/files" enctype="multipart/form-data" class="team-upload-form" onsubmit={uploadFiles}>
+							{#if selectedFolder}<input type="hidden" name="folder" value={selectedFolder} />{/if}
+							<input
+								bind:this={fileInput}
+								type="file"
+								name="files"
+								multiple
+								required
+								disabled={uploading}
+								aria-label="Choose files to upload to {selectedFolder || team.name}"
+							/>
+							<button class="btn primary small" disabled={uploading}>
+								{uploading ? 'Uploading…' : selectedFolder ? `Upload to ${selectedFolder}` : 'Upload files'}
+							</button>
+						</form>
+						{#if uploadProgress}
+							<p class="hint" style="margin: 0;">{uploadProgress}</p>
+						{/if}
+						{#if uploadError}
+							<p class="upload-err">{uploadError}</p>
+						{/if}
+					{/if}
+
+					{#if photoFiles.length}
+						<div class="photo-grid">
+							{#each photoFiles as f (f.key)}
+								<figure class="photo-card">
+									<a class="photo-thumb-link" href="/files/{encodeURIComponent(f.key)}?inline=1" target="_blank" rel="noopener">
+										<img src="/files/{encodeURIComponent(f.key)}?inline=1" alt={f.name} loading="lazy" />
+									</a>
+									<figcaption class="photo-meta">
+										<div class="photo-name" title={f.name}>{f.name}</div>
+										<div class="hint" style="font-size: 0.76rem;">
+											{formatSize(f.size)}{#if !selectedFolder && f.folder} · {f.folder}{/if}
+										</div>
+										<div class="photo-actions">
+											<a class="btn small" href="/files/{encodeURIComponent(f.key)}" data-sveltekit-reload>Download</a>
+											{#if f.canRemove}
+												<form
+													method="post"
+													action="{data.root}/files/{encodeURIComponent(f.key)}/remove"
+													onsubmit={(e) => {
+														if (!confirm(`Remove ${f.name}?`)) e.preventDefault();
+													}}
+												>
+													<button class="btn small danger">Remove</button>
+												</form>
+											{/if}
+										</div>
+									</figcaption>
+								</figure>
+							{/each}
+						</div>
+					{/if}
+
+					{#if otherFiles.length}
 						<ul class="team-file-list">
-							{#each data.teamFiles as f (f.key)}
+							{#each otherFiles as f (f.key)}
 								<li class="team-file-row">
 									<div class="team-file-info">
 										<a href="/files/{encodeURIComponent(f.key)}" data-sveltekit-reload>{f.name}</a>
 										<span class="hint">
-											{formatSize(f.size)}{#if f.uploader} · Uploaded by {f.uploader}{/if} · {formatTimestamp(f.updated_at, data.zone)}
+											{formatSize(f.size)}{#if !selectedFolder && f.folder} · 📁 {f.folder}{/if}{#if f.uploader} · Uploaded by {f.uploader}{/if} · {formatTimestamp(f.updated_at, data.zone)}
 										</span>
 									</div>
 									<div class="doc-actions">
@@ -386,8 +567,12 @@
 								</li>
 							{/each}
 						</ul>
-					{:else}
-						<Empty>No files uploaded to {team.name} yet.</Empty>
+					{/if}
+
+					{#if !visibleTeamFiles.length}
+						<Empty>
+							{selectedFolder ? `No files in ${selectedFolder} yet.` : `No files uploaded to ${team.name} yet.`}
+						</Empty>
 					{/if}
 				</section>
 				<TeamLibrary items={data.library} root={data.root} subteams={data.selectedIds} filters={data.libraryFilters} />
@@ -614,6 +799,102 @@
 	.team-signup-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-width: 0; }
 	.team-signup-name { font-weight: 500; overflow-wrap: anywhere; }
 	.team-signup-list .hint { overflow-wrap: anywhere; }
+	.folder-bar {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+	}
+	.folder-pill {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		padding: 6px 12px;
+		border-radius: 999px;
+		border: 1px solid var(--line-strong);
+		background: var(--bg);
+		color: var(--muted);
+		font: 500 0.86rem/1.2 var(--sans);
+		cursor: pointer;
+		transition: background-color 0.12s, color 0.12s, border-color 0.12s;
+	}
+	.folder-pill:hover {
+		color: var(--fg);
+		background: var(--surface-2);
+	}
+	.folder-pill.is-active {
+		color: var(--fg);
+		background: var(--surface-3);
+		border-color: var(--accent);
+	}
+	.folder-count {
+		font-size: 0.76rem;
+		font-variant-numeric: tabular-nums;
+		color: var(--muted);
+	}
+	.folder-create-form {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+		align-items: center;
+	}
+	.folder-create-form input {
+		flex: 1 1 220px;
+		min-width: 0;
+	}
+	.upload-err {
+		margin: 0;
+		font-size: 0.85rem;
+		color: #fca5a5;
+	}
+	.photo-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+		gap: 12px;
+	}
+	.photo-card {
+		margin: 0;
+		background: var(--bg);
+		border: 1px solid var(--line);
+		border-radius: 12px;
+		overflow: hidden;
+		display: flex;
+		flex-direction: column;
+	}
+	.photo-thumb-link {
+		display: block;
+		aspect-ratio: 4 / 3;
+		background: #0c0b0a;
+		overflow: hidden;
+	}
+	.photo-thumb-link img {
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		display: block;
+		transition: transform 0.18s ease;
+	}
+	.photo-thumb-link:hover img {
+		transform: scale(1.03);
+	}
+	.photo-meta {
+		padding: 10px 12px;
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+	}
+	.photo-name {
+		font-size: 0.84rem;
+		font-weight: 500;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.photo-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+		margin-top: 2px;
+	}
 	@media (max-width: 640px) {
 		.team-new-person-grid {
 			grid-template-columns: minmax(0, 1fr);

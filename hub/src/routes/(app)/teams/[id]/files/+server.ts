@@ -1,29 +1,111 @@
-import { error, redirect } from '@sveltejs/kit';
-import { first } from '$lib/server/db';
+import { error, json, redirect } from '@sveltejs/kit';
+import { first, run } from '$lib/server/db';
 import { addFiles, UPLOAD_LIMIT } from '$lib/server/files';
 import { id } from '$lib/server/form';
 import { isExec } from '$lib/perm';
 import type { RequestHandler } from './$types';
 
-/** Upload one or more files directly to a team's R2 storage (e.g. invoices, receipts, specs, PDFs). */
+const EXT_MIME: Record<string, string> = {
+	jpg: 'image/jpeg',
+	jpeg: 'image/jpeg',
+	png: 'image/png',
+	gif: 'image/gif',
+	webp: 'image/webp',
+	avif: 'image/avif',
+	heic: 'image/heic',
+	heif: 'image/heif',
+	pdf: 'application/pdf'
+};
+
+function inferType(file: File): string {
+	if (file.type && file.type !== 'application/octet-stream') return file.type;
+	const ext = (file.name || '').split('.').pop()?.toLowerCase() ?? '';
+	return EXT_MIME[ext] ?? file.type ?? 'application/octet-stream';
+}
+
+function cleanFolderName(raw: unknown): string {
+	return typeof raw === 'string'
+		? raw
+				.replace(/[\r\n/\\]+/g, ' ')
+				.trim()
+				.slice(0, 80)
+		: '';
+}
+
+/** Upload files directly to a team's R2 storage (optionally into a folder), or create a folder. */
 export const POST: RequestHandler = async ({ params, request, locals: { env, viewer: v } }) => {
 	const teamId = id(params.id);
 	const team = teamId ? await first<{ id: number; kind: 'exec' | 'project'; archived: number }>(env.DB, 'SELECT id, kind, archived FROM teams WHERE id = ?', teamId) : null;
 	if (!team || team.archived || (team.kind === 'exec' && !isExec(v))) error(404, 'Not found');
-	if (!isExec(v) && !v.teamIds.has(team.id)) redirect(303, `/teams/${team.id}?tab=files&error=forbidden`);
-	const form = await request.formData();
+
+	const wantsJson = request.headers.get('accept')?.includes('application/json') ?? false;
+	const fail = (code: string, status = 400, folder = '') => {
+		if (wantsJson) return json({ ok: false, error: code }, { status });
+		const f = folder ? `&folder=${encodeURIComponent(folder)}` : '';
+		redirect(303, `/teams/${team.id}?tab=files${f}&error=${code}`);
+	};
+	const succeed = (okCode: string, folder = '') => {
+		if (wantsJson) return json({ ok: true, folder });
+		const f = folder ? `&folder=${encodeURIComponent(folder)}` : '';
+		redirect(303, `/teams/${team.id}?tab=files${f}&ok=${okCode}`);
+	};
+
+	if (!isExec(v) && !v.teamIds.has(team.id)) return fail('forbidden', 403);
+
+	// Reject oversized payloads before formData() tries to buffer them in Worker RAM (avoids 500 OOM).
+	const contentLength = Number(request.headers.get('content-length') ?? '0');
+	if (Number.isFinite(contentLength) && contentLength > UPLOAD_LIMIT + 2 * 1024 * 1024) {
+		return fail('library-file', 413);
+	}
+
+	let form: FormData;
+	try {
+		form = await request.formData();
+	} catch {
+		return fail('library-file', 400);
+	}
+
+	const op = String(form.get('op') ?? '').trim();
+	if (op === 'create-folder') {
+		const name = cleanFolderName(form.get('name'));
+		if (!name) return fail('missing', 400);
+		await run(
+			env.DB,
+			'INSERT OR IGNORE INTO team_file_folders (team_id, name, created_by) VALUES (?, ?, ?)',
+			team.id,
+			name,
+			v.id
+		);
+		return succeed('saved', name);
+	}
+
+	const folder = cleanFolderName(form.get('folder'));
 	const uploads = form.getAll('files').filter((f): f is File => f instanceof File && f.size > 0);
-	if (!uploads.length) redirect(303, `/teams/${team.id}?tab=files&error=missing`);
+	if (!uploads.length) return fail('missing', 400, folder);
+
 	const total = uploads.reduce((sum, f) => sum + f.size, 0);
-	if (total > UPLOAD_LIMIT) redirect(303, `/teams/${team.id}?tab=files&error=library-file`);
-	const items = await Promise.all(
-		uploads.map(async (f) => ({
+	if (total > UPLOAD_LIMIT) return fail('library-file', 413, folder);
+
+	if (folder) {
+		await run(
+			env.DB,
+			'INSERT OR IGNORE INTO team_file_folders (team_id, name, created_by) VALUES (?, ?, ?)',
+			team.id,
+			folder,
+			v.id
+		).catch(() => null);
+	}
+
+	// Upload one file at a time so multi-photo uploads never spike Worker isolate memory.
+	for (const f of uploads) {
+		const item = {
 			name: (f.name || 'file').replace(/[\r\n]/g, ' ').trim().slice(0, 180) || 'file',
-			type: f.type || 'application/octet-stream',
+			type: inferType(f),
 			bytes: await f.arrayBuffer()
-		}))
-	);
-	const ok = await addFiles(env, v.id, team.id, items);
-	if (!ok) redirect(303, `/teams/${team.id}?tab=files&error=file-space`);
-	redirect(303, `/teams/${team.id}?tab=files&ok=uploaded`);
+		};
+		const ok = await addFiles(env, v.id, team.id, [item], folder);
+		if (!ok) return fail('file-space', 507, folder);
+	}
+
+	return succeed('uploaded', folder);
 };

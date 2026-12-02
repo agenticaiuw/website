@@ -44,7 +44,7 @@ export async function loadTeamPage(env: Env, v: Viewer, url: URL, teamParam: str
 	const isBusinessTeam = team.is_business !== undefined ? !!team.is_business : team.name === BUSINESS_TEAM;
 	const showClubNeeds = !selected && (team.kind === 'exec' || isBusinessTeam);
 	const canSeeBusinessTools = canRunBusiness(v);
-	const [tasks, legacy, subRoster, library, upcoming, recent, contacts, signups, rawTeamFiles, availablePeople, clubNeedsRow, clubNeedsForm] = await Promise.all([
+	const [tasks, legacy, subRoster, library, upcoming, recent, contacts, signups, rawTeamFiles, rawTeamFolders, availablePeople, clubNeedsRow, clubNeedsForm] = await Promise.all([
 		boardTasks(db, v.id, { team: team.id, subteams: selectedIds }),
 		// The hub's regular tasks for this team, as the viewer may see them; finished ones for 30 days.
 		selectedIds.length
@@ -64,7 +64,7 @@ export async function loadTeamPage(env: Env, v: Viewer, url: URL, teamParam: str
 			: all<ClubFile>(
 					db,
 					`SELECT f.key, f.name, f.media_type, f.size, f.updated_at, f.team_id, t.name AS team_name, t.kind AS team_kind,
-						f.uploaded_by, up.name AS uploader, f.removed_at, rm.name AS remover
+						f.uploaded_by, up.name AS uploader, f.removed_at, rm.name AS remover, COALESCE(f.folder, '') AS folder
 					 FROM club_files f
 					 LEFT JOIN teams t ON t.id = f.team_id
 					 LEFT JOIN members up ON up.id = f.uploaded_by
@@ -72,7 +72,27 @@ export async function loadTeamPage(env: Env, v: Viewer, url: URL, teamParam: str
 					 WHERE f.team_id = ? AND f.removed_at = ''
 					 ORDER BY f.updated_at DESC, f.name COLLATE NOCASE`,
 					team.id
+				).catch(() =>
+					all<ClubFile>(
+						db,
+						`SELECT f.key, f.name, f.media_type, f.size, f.updated_at, f.team_id, t.name AS team_name, t.kind AS team_kind,
+							f.uploaded_by, up.name AS uploader, f.removed_at, rm.name AS remover
+						 FROM club_files f
+						 LEFT JOIN teams t ON t.id = f.team_id
+						 LEFT JOIN members up ON up.id = f.uploaded_by
+						 LEFT JOIN members rm ON rm.id = f.removed_by
+						 WHERE f.team_id = ? AND f.removed_at = ''
+						 ORDER BY f.updated_at DESC, f.name COLLATE NOCASE`,
+						team.id
+					)
 				),
+		selected
+			? Promise.resolve([])
+			: all<{ name: string }>(
+					db,
+					'SELECT name FROM team_file_folders WHERE team_id = ? ORDER BY name COLLATE NOCASE',
+					team.id
+				).catch(() => []),
 		!selected && canAddMember
 			? all<{ id: number; name: string; email: string }>(
 					db,
@@ -125,8 +145,15 @@ export async function loadTeamPage(env: Env, v: Viewer, url: URL, teamParam: str
 		size: f.size,
 		updated_at: f.updated_at,
 		uploader: f.uploader,
+		folder: f.folder ?? '',
 		canRemove: canRemoveFile(v, f)
 	}));
+	const folderSet = new Set<string>(rawTeamFolders.map((r) => r.name));
+	for (const f of teamFiles) {
+		if (f.folder) folderSet.add(f.folder);
+	}
+	const teamFolders = [...folderSet].sort((a, b) => a.localeCompare(b));
+	const activeFolder = q('folder').trim();
 	return {
 		title: selected?.name ?? team.name,
 		active: 'teams' as const,
@@ -154,6 +181,8 @@ export async function loadTeamPage(env: Env, v: Viewer, url: URL, teamParam: str
 		legacy,
 		groups,
 		teamFiles,
+		teamFolders,
+		activeFolder: teamFolders.includes(activeFolder) ? activeFolder : '',
 		library,
 		libraryFilters: { type: q('library_type'), person: q('library_person'), creator: q('library_creator'), meeting: q('library_meeting'), group: q('library_group') },
 		upcoming,
