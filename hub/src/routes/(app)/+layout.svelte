@@ -213,6 +213,15 @@
 				return;
 			}
 
+			const actionAttr = form.getAttribute('action') ?? '';
+			const submitterAction =
+				(e.submitter instanceof HTMLButtonElement || e.submitter instanceof HTMLInputElement)
+					? (e.submitter.getAttribute('formaction') ?? '')
+					: '';
+			// Let SvelteKit form actions (?/save, ?/layout, etc.) run natively so fail(400, ActionData)
+			// validation errors and drafts are preserved instead of being discarded by a generic fetch.
+			if (actionAttr.includes('?/') || submitterAction.includes('?/')) return;
+
 			e.preventDefault();
 			form.dataset.submitting = '1';
 			const scrollX = window.scrollX;
@@ -237,6 +246,10 @@
 					redirect: 'follow',
 					credentials: 'same-origin'
 				});
+				if (!res.ok) {
+					notices = { ok: '', err: 'Could not save that change. Try again.', key: notices.key + 1 };
+					return;
+				}
 
 				const dest = new URL(res.url || location.href, location.href);
 				if (dest.origin !== location.origin) {
