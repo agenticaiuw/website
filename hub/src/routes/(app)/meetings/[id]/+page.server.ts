@@ -1,5 +1,6 @@
 import { error, redirect } from '@sveltejs/kit';
 import { addDays, daysBetween, formatDate, isDate, todayIn } from '$lib/dates';
+import { boardTasks } from '$lib/server/board';
 import { meetingTeams, requestsWrittenUpdates } from '$lib/meeting-teams';
 import { canEditMeeting, isExec } from '$lib/perm';
 import { activeMembers, all, meetingById, nowIso, roster, TASK_SELECT } from '$lib/server/db';
@@ -157,6 +158,13 @@ export const load: PageServerLoad = async ({ params, url, locals: { env, viewer:
 	const view = url.searchParams.get('view') as MeetingView | null;
 	const requestsUpdates = requestsWrittenUpdates(m);
 	const myAttendance = roster_.find((r) => r.id === v.id);
+	const teamIds = meetingTeams(m).map((t) => t.id);
+	const unassignedTasks = (
+		await Promise.all(teamIds.map((tid) => boardTasks(db, v.id, { team: tid }).catch(() => [])))
+	)
+		.flat()
+		.filter((b) => !b.is_assigned && (b.status === 'open' || b.status === 'in_progress'))
+		.sort((a, b) => a.due_date.localeCompare(b.due_date));
 	return {
 		title: m.title,
 		active: 'meetings' as const,
@@ -167,6 +175,7 @@ export const load: PageServerLoad = async ({ params, url, locals: { env, viewer:
 		editable,
 		roster: roster_,
 		actions,
+		unassignedTasks,
 		people: roster(people),
 		others: m.all_leads ? [] : roster(people.filter((p) => !roster_.some((r) => r.id === p.id))),
 		toRemind: toRemind.length,

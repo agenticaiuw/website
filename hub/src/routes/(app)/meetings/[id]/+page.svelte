@@ -4,6 +4,7 @@
 	import { page } from '$app/state';
 	import { addRow, allPresent, attendanceAutosave, backdropClose, opensDialog } from '$lib/actions.js';
 	import AttendanceHistory from '$lib/components/AttendanceHistory.svelte';
+	import BoardTaskList from '$lib/components/BoardTaskList.svelte';
 	import CheckIn from '$lib/components/CheckIn.svelte';
 	import Empty from '$lib/components/Empty.svelte';
 	import Field from '$lib/components/Field.svelte';
@@ -36,7 +37,8 @@
 	const here = $derived(roster.filter((r) => (r.status === 'present' || r.status === 'late') && !data.actions.some((t) => t.assignee_id === r.id)));
 	const actionPeople = $derived(roster.length ? roster : data.people);
 	const hasBeforeAside = $derived(
-		(data.toRemind > 0 && (data.reminded || data.remindAhead.length > 0)) ||
+		data.unassignedTasks.length > 0 ||
+			(data.toRemind > 0 && (data.reminded || data.remindAhead.length > 0)) ||
 			data.mayUpdate ||
 			data.noUpdate.length > 0 ||
 			data.updates.length > 0
@@ -182,6 +184,14 @@
 				</div>
 				{#if hasBeforeAside}
 					<aside class="stack">
+						{#if data.unassignedTasks.length > 0}
+							<div class="stack" style="gap: 10px;">
+								<h2 class="section-title" style="margin: 0;">
+									Unassigned team tasks <span class="count">{data.unassignedTasks.length}</span>
+								</h2>
+								<BoardTaskList tasks={data.unassignedTasks} viewer={v} {today} back="/meetings/{m.id}" team={meetingTeams(m).length > 1} />
+							</div>
+						{/if}
 						{#if data.toRemind > 0 && (data.reminded || data.remindAhead.length > 0)}
 							<p class="hint reminder-note" style="margin: 0;">
 								{data.remindAhead.length

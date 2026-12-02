@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount, tick, type Snippet } from 'svelte';
 	import { growToFit } from '$lib/actions.js';
+	import { formatDate, formatTimeRange } from '$lib/dates';
 	import { dropDraft, keepDraft, readDraft } from '$lib/drafts';
 	import type { Content, Revision } from '$lib/meetings';
 	import type { MeetingRow } from '$lib/types';
@@ -66,10 +67,31 @@
 	const draftKey = $derived(`meeting:${m.id}:agenda-doc`);
 	const oldDraftKey = $derived(`meeting:${m.id}:agenda`);
 	let editing = $state(false);
+	let presenting = $state(false);
+	let presentSize = $state(1.35);
 	let mode = $state<'before' | 'during'>('before');
 	let draft = $state('');
 	let editorEl: HTMLTextAreaElement | null = $state(null);
 	const rows = $derived(Math.min(40, Math.max(6, draft.split('\n').length + 1)));
+
+	function startPresent() {
+		presenting = true;
+		document.documentElement.requestFullscreen?.().catch(() => {});
+	}
+
+	function stopPresent() {
+		presenting = false;
+		if (document.fullscreenElement) {
+			document.exitFullscreen?.().catch(() => {});
+		}
+	}
+
+	function onPresentKey(e: KeyboardEvent) {
+		if (!presenting) return;
+		if (e.key === 'Escape') stopPresent();
+		else if (e.key === '+' || e.key === '=') presentSize = Math.min(2.2, Number((presentSize + 0.15).toFixed(2)));
+		else if (e.key === '-') presentSize = Math.max(1.0, Number((presentSize - 0.15).toFixed(2)));
+	}
 
 	/** Exact current YYYY-MM-DD and HH:MM:SS in the club's time zone. */
 	function clubClock(now = new Date()) {
@@ -224,6 +246,9 @@
 				<button type="button" class:active={mode === 'during'} class:during-btn={mode === 'during'} aria-pressed={mode === 'during'} onclick={() => switchMode('during')}>During</button>
 			</div>
 			{#if !editing}
+				{#if fullAgenda}
+					<button type="button" class="btn small ghost" onclick={startPresent} title="Present agenda fullscreen">Present</button>
+				{/if}
 				<button type="button" class="btn small" class:during-edit-btn={mode === 'during'} onclick={() => startEdit(mode)}>
 					{mode === 'during' ? 'Take notes' : fullAgenda ? 'Edit' : 'Write agenda'}
 				</button>
@@ -262,6 +287,29 @@
 	{/if}
 	{#if !editing}{@render children?.()}{/if}
 </section>
+
+<svelte:window onkeydown={onPresentKey} />
+
+{#if presenting}
+	<div class="present-overlay" role="dialog" aria-modal="true" aria-label="Agenda presentation">
+		<header class="present-bar">
+			<div class="present-meta">
+				<strong>{m.title}</strong>
+				<span class="muted">
+					{formatDate(m.date)}{#if m.time}{`, ${formatTimeRange(m.time, m.end_time)}`}{/if}{#if m.location}{` · ${m.location}`}{/if}
+				</span>
+			</div>
+			<div class="present-controls">
+				<button type="button" class="btn small ghost" onclick={() => (presentSize = Math.max(1.0, Number((presentSize - 0.15).toFixed(2))))} aria-label="Smaller text">A−</button>
+				<button type="button" class="btn small ghost" onclick={() => (presentSize = Math.min(2.2, Number((presentSize + 0.15).toFixed(2))))} aria-label="Larger text">A+</button>
+				<button type="button" class="btn small" onclick={stopPresent}>Exit (Esc)</button>
+			</div>
+		</header>
+		<div class="present-body" style="--present-size: {presentSize}rem;">
+			<Markdown text={fullAgenda} />
+		</div>
+	</div>
+{/if}
 
 <style>
 	.agenda-controls {
@@ -303,5 +351,62 @@
 	.during-textarea {
 		border-color: color-mix(in srgb, var(--blue) 45%, var(--line));
 		background: color-mix(in srgb, var(--blue-surface) 32%, var(--bg));
+	}
+	.present-overlay {
+		position: fixed;
+		inset: 0;
+		z-index: 9999;
+		background: var(--bg);
+		color: var(--fg);
+		display: flex;
+		flex-direction: column;
+		overflow-y: auto;
+	}
+	.present-bar {
+		position: sticky;
+		top: 0;
+		z-index: 2;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px 16px;
+		padding: 14px 28px;
+		background: color-mix(in srgb, var(--surface) 92%, var(--bg));
+		border-bottom: 1px solid var(--line);
+	}
+	.present-meta {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 6px 14px;
+		font-size: 1.05rem;
+	}
+	.present-controls {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+	.present-body {
+		width: min(1040px, 100%);
+		margin: 0 auto;
+		padding: 36px 32px 72px;
+		font-size: var(--present-size, 1.35rem);
+		line-height: 1.65;
+	}
+	.present-body :global(h3) {
+		font-size: 1.45em;
+		margin: 1.1em 0 0.45em;
+	}
+	.present-body :global(h4) {
+		font-size: 1.2em;
+		margin: 1em 0 0.4em;
+	}
+	.present-body :global(li) {
+		margin: 0.45em 0;
+	}
+	.present-body :global(.meeting-note) {
+		padding: 8px 16px;
+		margin: 0.4em 0 0.6em;
 	}
 </style>
