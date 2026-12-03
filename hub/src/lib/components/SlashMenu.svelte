@@ -64,14 +64,19 @@
 	let boardError = $state('');
 	let boardTitleEl: HTMLInputElement | null = $state(null);
 
-	// Add to another meeting's agenda state
+	// Add to other meetings' agendas state (supports bulk multi-select)
 	let carryText = $state('');
 	let carrySearch = $state('');
-	let carryMeetingId = $state('');
+	let carrySelected = $state<Record<string, HubLinkItem>>({});
 	let carryMeetings = $state<HubLinkItem[]>([]);
 	let carrySaving = $state(false);
 	let carryError = $state('');
 	let carryInputEl: HTMLInputElement | null = $state(null);
+	const carrySelectedList = $derived(Object.values(carrySelected));
+
+	// Bulk-select state when linking multiple meetings via "Link a meeting…"
+	let linkSelected = $state<Record<string, HubLinkItem>>({});
+	const linkSelectedList = $derived(Object.values(linkSelected));
 
 	let linkSearchEl: HTMLInputElement | null = $state(null);
 
@@ -108,15 +113,48 @@
 			});
 			if (res.ok) {
 				const data = (await res.json()) as { items: HubLinkItem[] };
-				const filtered = (data.items ?? []).filter((item) => item.id !== String(meetingId));
-				carryMeetings = filtered;
-				if (!carryMeetingId || !filtered.some((m) => m.id === carryMeetingId)) {
-					carryMeetingId = filtered[0]?.id ?? '';
-				}
+				carryMeetings = (data.items ?? []).filter((item) => item.id !== String(meetingId));
 			}
 		} catch {
 			// Ignore transient search errors.
 		}
+	}
+
+	function toggleCarryMeeting(mt: HubLinkItem) {
+		const next = { ...carrySelected };
+		if (next[mt.id]) delete next[mt.id];
+		else next[mt.id] = mt;
+		carrySelected = next;
+	}
+
+	function selectAllCarryVisible() {
+		const next = { ...carrySelected };
+		for (const mt of carryMeetings) next[mt.id] = mt;
+		carrySelected = next;
+	}
+
+	function clearCarrySelection() {
+		carrySelected = {};
+	}
+
+	function toggleLinkMeeting(mt: HubLinkItem) {
+		const next = { ...linkSelected };
+		if (next[mt.id]) delete next[mt.id];
+		else next[mt.id] = mt;
+		linkSelected = next;
+	}
+
+	function selectAllLinkVisible() {
+		const next = { ...linkSelected };
+		for (const mt of remoteItems) next[mt.id] = mt;
+		linkSelected = next;
+	}
+
+	function insertSelectedMeetingLinks() {
+		if (!linkSelectedList.length) return;
+		const links = linkSelectedList.map((mt) => `[${mt.title} (${mt.subtitle})](${mt.href})`).join(', ');
+		linkSelected = {};
+		onInsert(`${links} `);
 	}
 
 	function openCarryForm() {
@@ -125,7 +163,7 @@
 			.replace(/^\s*(?:>|[-*•]\s*(?:\[[ xX]\]\s*)?)+/, '')
 			.trim();
 		carrySearch = '';
-		carryMeetingId = '';
+		carrySelected = {};
 		carryError = '';
 		fetchCarryMeetings('');
 		tick().then(() => carryInputEl?.focus());
@@ -135,6 +173,7 @@
 		subView = 'link';
 		linkKind = kind;
 		linkQuery = '';
+		linkSelected = {};
 		activeIdx = 0;
 		fetchLinks('', kind);
 		tick().then(() => linkSearchEl?.focus());
@@ -144,10 +183,10 @@
 		const list: BuiltinCmd[] = [];
 		list.push({
 			id: 'carry',
-			label: "Add to another meeting's agenda",
-			hint: "Send this item directly to another meeting's agenda (e.g. All-Lead Sunday) and link it",
+			label: "Add to other meetings' agendas",
+			hint: 'Pick one or multiple meetings (e.g. All-Lead or Sunday team meetings) and add this item',
 			badge: 'Meeting',
-			keywords: ['meeting', 'agenda', 'send', 'carry', 'forward', 'next', 'all-lead', 'sunday', 'link'],
+			keywords: ['meeting', 'agenda', 'send', 'carry', 'forward', 'next', 'all-lead', 'sunday', 'link', 'bulk'],
 			run: openCarryForm
 		});
 		if (canCreateAction) {
@@ -352,29 +391,38 @@
 		e.preventDefault();
 		if (carrySaving) return;
 		const text = carryText.trim();
-		const target = carryMeetings.find((m) => m.id === carryMeetingId);
-		if (!text || !target) {
-			carryError = !text ? 'Enter the agenda item text.' : 'Pick a target meeting.';
+		const targets = carrySelectedList;
+		if (!text || targets.length === 0) {
+			carryError = !text ? 'Enter the agenda item text.' : 'Select at least one meeting.';
 			return;
 		}
 		carrySaving = true;
 		carryError = '';
 		try {
 			const backlink = meetingTitle ? ` (from [${meetingTitle}](/meetings/${meetingId}))` : '';
-			const fd = new FormData();
-			fd.set('title', `${text}${backlink}`.slice(0, 400));
-			const res = await fetch(`/meetings/${target.id}/agenda`, {
-				method: 'POST',
-				body: fd,
-				headers: { accept: 'application/json' }
-			});
-			if (!res.ok) {
-				carryError = 'Could not add to that meeting agenda.';
+			const payloadTitle = `${text}${backlink}`.slice(0, 400);
+			const results = await Promise.all(
+				targets.map(async (target) => {
+					const fd = new FormData();
+					fd.set('title', payloadTitle);
+					const res = await fetch(`/meetings/${target.id}/agenda`, {
+						method: 'POST',
+						body: fd,
+						headers: { accept: 'application/json' }
+					});
+					return { target, ok: res.ok };
+				})
+			);
+			const succeeded = results.filter((r) => r.ok).map((r) => r.target);
+			if (succeeded.length === 0) {
+				carryError = 'Could not add to the selected meeting agendas.';
 				return;
 			}
-			onInsert(`→ added to [${target.title} (${target.subtitle})](${target.href})`);
+			const links = succeeded.map((t) => `[${t.title} (${t.subtitle})](${t.href})`).join(', ');
+			carrySelected = {};
+			onInsert(`→ added to ${links}`);
 		} catch {
-			carryError = 'Could not add to that meeting agenda.';
+			carryError = 'Could not add to the selected meeting agendas.';
 		} finally {
 			carrySaving = false;
 		}
@@ -600,38 +648,55 @@
 		{:else if subView === 'carry'}
 			<form class="slash-form" onsubmit={submitCarryToMeeting}>
 				<div class="slash-head">
-					<span class="slash-head-label">Add to another meeting's agenda</span>
+					<span class="slash-head-label">Add to other meetings' agendas</span>
 					<button type="button" class="link-btn small" onclick={onClose}>Cancel</button>
 				</div>
 				{#if carryError}<p class="bad" style="margin: 0; font-size: 0.85rem;">{carryError}</p>{/if}
 				<input
 					bind:this={carryInputEl}
 					bind:value={carryText}
-					placeholder="Agenda item to add to that meeting"
+					placeholder="Agenda item to add to the selected meetings"
 					maxlength={320}
 					aria-label="Agenda item text"
 					onkeydown={(e) => e.key === 'Escape' && onClose()}
 				/>
-				<div class="slash-form-grid slash-form-grid-2">
+				<div class="slash-bulk-bar">
 					<input
 						bind:value={carrySearch}
-						placeholder="Filter meetings (e.g. All Leads, Sunday…)"
+						placeholder="Filter meetings (e.g. All Leads, Sunday, Hardware…)"
 						aria-label="Filter target meetings"
 						onkeydown={(e) => e.key === 'Escape' && onClose()}
 					/>
-					<select bind:value={carryMeetingId} aria-label="Target meeting">
-						{#if carryMeetings.length === 0}
-							<option value="">Loading meetings…</option>
-						{:else}
-							{#each carryMeetings as mt (mt.id)}
-								<option value={mt.id}>{mt.title} ({mt.subtitle})</option>
-							{/each}
-						{/if}
-					</select>
+					<button type="button" class="btn small ghost" onclick={selectAllCarryVisible} disabled={carryMeetings.length === 0}>
+						Select all
+					</button>
+					{#if carrySelectedList.length > 0}
+						<button type="button" class="link-btn small" onclick={clearCarrySelection}>Clear ({carrySelectedList.length})</button>
+					{/if}
+				</div>
+				<div class="slash-list slash-check-list" role="listbox" aria-multiselectable="true">
+					{#if carryMeetings.length === 0}
+						<p class="slash-empty">No matching meetings.</p>
+					{:else}
+						{#each carryMeetings as mt (mt.id)}
+							{@const checked = Boolean(carrySelected[mt.id])}
+							<label class="slash-check-item" class:selected={checked}>
+								<input type="checkbox" {checked} onchange={() => toggleCarryMeeting(mt)} />
+								<div class="slash-item-main">
+									<span class="slash-item-title">{mt.title}</span>
+									<span class="slash-item-hint">{mt.subtitle}</span>
+								</div>
+							</label>
+						{/each}
+					{/if}
 				</div>
 				<div class="slash-form-actions">
-					<button class="btn small primary" disabled={carrySaving || !carryMeetingId}>
-						{carrySaving ? 'Adding…' : 'Add to meeting agenda'}
+					<button class="btn small primary" disabled={carrySaving || carrySelectedList.length === 0}>
+						{carrySaving
+							? 'Adding…'
+							: carrySelectedList.length === 0
+								? 'Select meetings above'
+								: `Add to ${carrySelectedList.length} ${carrySelectedList.length === 1 ? 'meeting' : 'meetings'}`}
 					</button>
 					<button type="button" class="btn small ghost" onclick={() => (subView = 'menu')}>Back</button>
 				</div>
@@ -639,44 +704,86 @@
 		{:else if subView === 'link'}
 			<div class="slash-form">
 				<div class="slash-head">
-					<span class="slash-head-label">Link {linkKind === 'all' ? 'Hub item' : KIND_LABELS[linkKind]}</span>
+					<span class="slash-head-label">Link {linkKind === 'all' ? 'Hub item' : linkKind === 'meeting' ? 'meetings (select one or more)' : KIND_LABELS[linkKind]}</span>
 					<button type="button" class="link-btn small" onclick={() => (subView = 'menu')}>Back</button>
 				</div>
-				<input
-					bind:this={linkSearchEl}
-					bind:value={linkQuery}
-					placeholder="Search by name or title…"
-					aria-label="Search Hub items"
-					onkeydown={handleLinkSearchKey}
-				/>
-				<div class="slash-list" role="listbox">
-					{#if combinedOptions.length === 0}
-						<p class="slash-empty">{loadingLinks ? 'Searching…' : 'No matches found.'}</p>
-					{:else}
-						{#each combinedOptions as opt, i}
-							{#if opt.type === 'link'}
-								<button
-									type="button"
-									class="slash-item"
-									class:active={i === activeIdx}
-									role="option"
-									aria-selected={i === activeIdx}
-									onmouseenter={() => (activeIdx = i)}
-									onmousedown={(e) => {
-										e.preventDefault();
-										selectOption(opt);
-									}}
-								>
+				{#if linkKind === 'meeting'}
+					<div class="slash-bulk-bar">
+						<input
+							bind:this={linkSearchEl}
+							bind:value={linkQuery}
+							placeholder="Filter meetings…"
+							aria-label="Search meetings"
+							onkeydown={(e) => e.key === 'Escape' && onClose()}
+						/>
+						<button type="button" class="btn small ghost" onclick={selectAllLinkVisible} disabled={remoteItems.length === 0}>
+							Select all
+						</button>
+						{#if linkSelectedList.length > 0}
+							<button type="button" class="link-btn small" onclick={() => (linkSelected = {})}>Clear ({linkSelectedList.length})</button>
+						{/if}
+					</div>
+					<div class="slash-list slash-check-list" role="listbox" aria-multiselectable="true">
+						{#if remoteItems.length === 0}
+							<p class="slash-empty">{loadingLinks ? 'Searching…' : 'No matches found.'}</p>
+						{:else}
+							{#each remoteItems as mt (mt.id)}
+								{@const checked = Boolean(linkSelected[mt.id])}
+								<label class="slash-check-item" class:selected={checked}>
+									<input type="checkbox" {checked} onchange={() => toggleLinkMeeting(mt)} />
 									<div class="slash-item-main">
-										<span class="slash-item-title">{opt.item.title}</span>
-										<span class="slash-item-hint">{opt.item.subtitle}</span>
+										<span class="slash-item-title">{mt.title}</span>
+										<span class="slash-item-hint">{mt.subtitle}</span>
 									</div>
-									<span class="slash-badge">{KIND_LABELS[opt.item.kind]}</span>
-								</button>
-							{/if}
-						{/each}
-					{/if}
-				</div>
+								</label>
+							{/each}
+						{/if}
+					</div>
+					<div class="slash-form-actions">
+						<button type="button" class="btn small primary" disabled={linkSelectedList.length === 0} onclick={insertSelectedMeetingLinks}>
+							{linkSelectedList.length === 0
+								? 'Select meetings above'
+								: `Insert ${linkSelectedList.length} ${linkSelectedList.length === 1 ? 'meeting link' : 'meeting links'}`}
+						</button>
+						<button type="button" class="btn small ghost" onclick={() => (subView = 'menu')}>Back</button>
+					</div>
+				{:else}
+					<input
+						bind:this={linkSearchEl}
+						bind:value={linkQuery}
+						placeholder="Search by name or title…"
+						aria-label="Search Hub items"
+						onkeydown={handleLinkSearchKey}
+					/>
+					<div class="slash-list" role="listbox">
+						{#if combinedOptions.length === 0}
+							<p class="slash-empty">{loadingLinks ? 'Searching…' : 'No matches found.'}</p>
+						{:else}
+							{#each combinedOptions as opt, i}
+								{#if opt.type === 'link'}
+									<button
+										type="button"
+										class="slash-item"
+										class:active={i === activeIdx}
+										role="option"
+										aria-selected={i === activeIdx}
+										onmouseenter={() => (activeIdx = i)}
+										onmousedown={(e) => {
+											e.preventDefault();
+											selectOption(opt);
+										}}
+									>
+										<div class="slash-item-main">
+											<span class="slash-item-title">{opt.item.title}</span>
+											<span class="slash-item-hint">{opt.item.subtitle}</span>
+										</div>
+										<span class="slash-badge">{KIND_LABELS[opt.item.kind]}</span>
+									</button>
+								{/if}
+							{/each}
+						{/if}
+					</div>
+				{/if}
 			</div>
 		{/if}
 	</div>
@@ -799,5 +906,41 @@
 		display: flex;
 		align-items: center;
 		gap: 8px;
+	}
+	.slash-bulk-bar {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+	.slash-bulk-bar input {
+		flex: 1 1 auto;
+		min-width: 0;
+	}
+	.slash-check-list {
+		max-height: 210px;
+		border: 1px solid var(--line);
+		border-radius: 10px;
+		background: color-mix(in srgb, var(--surface-2) 45%, var(--bg));
+	}
+	.slash-check-item {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		padding: 7px 10px;
+		border-radius: 7px;
+		cursor: pointer;
+	}
+	.slash-check-item:hover {
+		background: color-mix(in srgb, var(--blue, #60a5fa) 12%, var(--raised));
+	}
+	.slash-check-item.selected {
+		background: color-mix(in srgb, var(--blue, #60a5fa) 18%, var(--raised));
+	}
+	.slash-check-item input[type='checkbox'] {
+		width: 16px;
+		height: 16px;
+		flex: 0 0 auto;
+		accent-color: var(--accent, #e53935);
+		cursor: pointer;
 	}
 </style>

@@ -99,13 +99,13 @@ export const GET: RequestHandler = async ({ url, locals: { env, viewer: v } }) =
 						   ORDER BY CASE WHEN date >= ? THEN 0 ELSE 1 END,
 						            CASE WHEN date >= ? THEN date END ASC,
 						            date DESC, id DESC
-						   LIMIT 12`
+						   LIMIT 30`
 						: `SELECT id, title, date FROM meetings
 						   ${exec ? '' : "WHERE (team_id IN (SELECT value FROM json_each(?)) OR kind = 'event')"}
 						   ORDER BY CASE WHEN date >= ? THEN 0 ELSE 1 END,
 						            CASE WHEN date >= ? THEN date END ASC,
 						            date DESC, id DESC
-						   LIMIT 12`,
+						   LIMIT 30`,
 					...(q ? [like] : []),
 					...(exec ? [] : [JSON.stringify(teamIds)]),
 					todayIn(env.TIMEZONE),
