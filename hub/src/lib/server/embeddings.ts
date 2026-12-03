@@ -250,12 +250,12 @@ async function collectHubDocs(db: D1Database): Promise<SourceDoc[]> {
 		docs.push({
 			kind: 'contact',
 			item_id: String(c.id),
-			title: c.org ? `${c.name} (${c.org})` : c.name,
-			subtitle: [c.kind, c.stage, c.amount].filter(Boolean).join(' · '),
+			title: c.organization && c.name ? `${c.organization} (${c.name})` : c.organization || c.name,
+			subtitle: [c.kind, c.status, c.amount].filter(Boolean).join(' · '),
 			href: `/outreach/${c.id}`,
 			team_id: null,
 			visibility: 'exec',
-			text: `Contact / Grant: ${c.name} at ${c.org}. Kind: ${c.kind}. Stage: ${c.stage}. Amount: ${c.amount}. Outcome: ${c.outcome}. ${c.notes}`
+			text: `Contact / Grant: ${c.name} at ${c.organization}. Kind: ${c.kind}. Status: ${c.status}. Amount: ${c.amount}. Outcome: ${c.outcome}. ${c.notes}`
 		});
 	}
 	for (const f of files) {
