@@ -1,12 +1,10 @@
 <script lang="ts">
-	import { onMount, tick, type Snippet } from 'svelte';
+	import { onMount, type Snippet } from 'svelte';
 	import { invalidateAll } from '$app/navigation';
-	import { growToFit } from '$lib/actions.js';
 	import { formatDate, formatTimeRange } from '$lib/dates';
 	import type { Content, Revision } from '$lib/meetings';
 	import type { MeetingRow } from '$lib/types';
 	import AgendaDocEditor from './AgendaDocEditor.svelte';
-	import Markdown from './Markdown.svelte';
 
 	let {
 		m,
@@ -152,50 +150,19 @@
 		}
 	}
 
-	// Inline editing / during-meeting note-taking for written updates.
+	// Live Google Docs auto-save for written updates (same WYSIWYG style as the agenda, no raw Markdown textarea).
 	const myUpdate = $derived(displayedUpdates.find((u) => u.member_id === viewerId));
-	let editingUpdateId = $state<number | null>(null);
-	let updateDraft = $state('');
-	let updateSaving = $state(false);
-	let updateError = $state('');
-	let updateEditorEl: HTMLTextAreaElement | null = $state(null);
+	let updateTimers = new Map<number, ReturnType<typeof setTimeout>>();
 
 	function canEditUpdate(memberId: number) {
 		return canEditUpdates || (!ended && memberId === viewerId);
 	}
 
-	function startEditUpdate(memberId: number, currentBody: string, appendNote = false) {
-		editingUpdateId = memberId;
-		updateError = '';
-		if (appendNote) {
-			const trimmed = currentBody.trimEnd();
-			updateDraft = trimmed ? (trimmed.endsWith('>') ? trimmed + ' ' : trimmed + '\n> ') : '> ';
-		} else {
-			updateDraft = currentBody;
-		}
-		tick().then(() => {
-			if (!updateEditorEl) return;
-			updateEditorEl.focus();
-			if (appendNote) {
-				const end = updateDraft.length;
-				updateEditorEl.selectionStart = updateEditorEl.selectionEnd = end;
-			}
-		});
-	}
-
-	function cancelEditUpdate() {
-		editingUpdateId = null;
-		updateError = '';
-	}
-
-	async function saveUpdate(memberId: number, e?: SubmitEvent) {
-		e?.preventDefault();
-		if (updateSaving) return;
-		updateSaving = true;
-		updateError = '';
+	async function persistUpdate(memberId: number, body: string) {
+		saveStatus = 'saving';
 		try {
 			const fd = new FormData();
-			fd.set('body', updateDraft);
+			fd.set('body', body);
 			if (memberId > 0 && memberId !== viewerId) fd.set('member_id', String(memberId));
 			const res = await fetch(`/meetings/${m.id}/update`, {
 				method: 'POST',
@@ -203,64 +170,44 @@
 				headers: { accept: 'application/json' }
 			});
 			if (!res.ok) {
-				updateError = 'Could not save update. Try again.';
+				saveStatus = 'error';
 				return;
 			}
-			const trimmed = updateDraft.trim();
-			const targetId = memberId > 0 ? memberId : viewerId;
-			const current = displayedUpdates.slice();
-			const idx = current.findIndex((u) => u.member_id === targetId);
-			if (!trimmed) {
-				if (idx !== -1) current.splice(idx, 1);
-			} else if (idx !== -1) {
-				current[idx] = { ...current[idx], body: trimmed };
-			} else {
-				const personName = actionPeople.find((p) => p.id === targetId)?.name ?? 'You';
-				current.push({ member_id: targetId, name: personName, body: trimmed });
-			}
-			updatesOverride = current;
-			editingUpdateId = null;
 			saveStatus = 'saved';
 			savedAt = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 			if (presenting) presentDirty = true;
-			else invalidateAll().catch(() => {});
 		} catch {
-			updateError = 'Could not save update. Try again.';
-		} finally {
-			updateSaving = false;
+			saveStatus = 'error';
 		}
 	}
 
-	function handleUpdateKeydown(e: KeyboardEvent, memberId: number) {
-		if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
-			e.preventDefault();
-			saveUpdate(memberId);
-			return;
+	function handleUpdateChange(memberId: number, nextBody: string, immediate = false) {
+		const current = displayedUpdates.slice();
+		const idx = current.findIndex((u) => u.member_id === memberId);
+		if (idx !== -1) current[idx] = { ...current[idx], body: nextBody };
+		updatesOverride = current;
+
+		const prev = updateTimers.get(memberId);
+		if (prev) clearTimeout(prev);
+		if (immediate) {
+			updateTimers.delete(memberId);
+			persistUpdate(memberId, nextBody);
+		} else {
+			saveStatus = 'saving';
+			updateTimers.set(
+				memberId,
+				setTimeout(() => {
+					updateTimers.delete(memberId);
+					persistUpdate(memberId, nextBody);
+				}, 600)
+			);
 		}
-		if (e.key === 'Escape') {
-			e.preventDefault();
-			e.stopPropagation();
-			cancelEditUpdate();
-			return;
-		}
-		if (mode !== 'during') return;
-		const el = e.currentTarget as HTMLTextAreaElement;
-		const start = el.selectionStart;
-		const end = el.selectionEnd;
-		if (e.key === 'Enter' && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey) {
-			e.preventDefault();
-			const before = updateDraft.slice(0, start);
-			const after = updateDraft.slice(end);
-			const lineStart = before.lastIndexOf('\n') + 1;
-			if (before.slice(lineStart).trim() === '>') {
-				updateDraft = updateDraft.slice(0, lineStart) + '\n' + after;
-				tick().then(() => (el.selectionStart = el.selectionEnd = lineStart + 1));
-				return;
-			}
-			const insert = '\n> ';
-			updateDraft = before + insert + after;
-			tick().then(() => (el.selectionStart = el.selectionEnd = start + insert.length));
-		}
+	}
+
+	function startMyNewUpdate() {
+		if (myUpdate) return;
+		const personName = actionPeople.find((p) => p.id === viewerId)?.name ?? 'You';
+		updatesOverride = [...displayedUpdates, { member_id: viewerId, name: personName, body: '' }];
 	}
 
 	function startPresent() {
@@ -324,8 +271,7 @@
 		mode = nowStarted ? 'during' : 'before';
 
 		if (location.hash === '#write-update' && mayWriteUpdate && !myUpdate) {
-			editingUpdateId = -1;
-			updateDraft = '';
+			startMyNewUpdate();
 		}
 
 		// If the meeting hasn't started yet, switch sharply to During-meeting notes the exact second it starts.
@@ -353,87 +299,35 @@
 		<div class="agenda-updates" class:present-updates={inPresent} id={inPresent ? undefined : 'updates'}>
 			<div class="agenda-updates-head" id={inPresent ? undefined : 'write-update'}>
 				<h3 class="agenda-updates-title">Written updates</h3>
-				{#if !inPresent && mayWriteUpdate && !myUpdate && editingUpdateId !== -1}
-					<button
-						type="button"
-						class="link-btn small"
-						onclick={() => {
-							editingUpdateId = -1;
-							updateDraft = '';
-							updateError = '';
-							tick().then(() => updateEditorEl?.focus());
-						}}
-					>
-						+ Add your update
-					</button>
+				{#if !inPresent && mayWriteUpdate && !myUpdate}
+					<button type="button" class="link-btn small" onclick={startMyNewUpdate}>+ Add your update</button>
 				{/if}
 			</div>
-			{#if !inPresent && editingUpdateId === -1}
-				<form class="agenda-update-item stack" onsubmit={(e) => saveUpdate(viewerId, e)}>
-					<p class="update-who">Your update</p>
-					{#if updateError}<p class="bad" role="alert" style="margin: 0;">{updateError}</p>{/if}
-					<textarea
-						bind:this={updateEditorEl}
-						rows={3}
-						maxlength={2000}
-						placeholder="What you've actually done since last time, and your blockers."
-						bind:value={updateDraft}
-						onkeydown={(e) => handleUpdateKeydown(e, viewerId)}
-						use:growToFit={updateDraft}
-					></textarea>
-					<div class="row">
-						<button class="btn small primary" disabled={updateSaving}>{updateSaving ? 'Saving…' : 'Save update'}</button>
-						<button type="button" class="btn small ghost" disabled={updateSaving} onclick={cancelEditUpdate}>Cancel</button>
-					</div>
-				</form>
-			{/if}
 			{#each displayedUpdates as u (u.member_id)}
 				<div class="agenda-update-item">
-					<div class="update-item-head">
-						<p class="update-who">
-							{#if inPresent}{u.name}{:else}<a href="/people/{u.member_id}">{u.name}</a>{/if}
-						</p>
-						{#if canEditUpdate(u.member_id) && editingUpdateId !== u.member_id}
-							<div class="update-item-actions">
-								{#if mode === 'during'}
-									<button
-										type="button"
-										class="btn small ghost during-edit-btn"
-										onclick={() => startEditUpdate(u.member_id, u.body, true)}
-									>
-										+ Add note
-									</button>
-								{/if}
-								<button type="button" class="link-btn small" onclick={() => startEditUpdate(u.member_id, u.body, false)}>
-									Edit
-								</button>
-							</div>
-						{/if}
-					</div>
-					{#if editingUpdateId === u.member_id}
-						<form class="stack update-edit-form" onsubmit={(e) => saveUpdate(u.member_id, e)}>
-							{#if updateError}<p class="bad" role="alert" style="margin: 0;">{updateError}</p>{/if}
-							<textarea
-								bind:this={updateEditorEl}
-								class:during-textarea={mode === 'during'}
-								class:present-update-textarea={inPresent}
-								rows={Math.min(16, Math.max(3, updateDraft.split('\n').length + 1))}
-								maxlength={2000}
-								bind:value={updateDraft}
-								onkeydown={(e) => handleUpdateKeydown(e, u.member_id)}
-								use:growToFit={updateDraft}
-							></textarea>
-							<div class="row update-edit-actions">
-								<button class="btn small primary" disabled={updateSaving}>{updateSaving ? 'Saving…' : 'Save'}</button>
-								<button type="button" class="btn small ghost" disabled={updateSaving} onclick={cancelEditUpdate}>Cancel</button>
-								<span class="hint" style="margin: 0; font-size: 0.78rem;">
-									{mode === 'during' ? 'Lines starting with > style as blue notes. Cmd/Ctrl+S to save.' : 'Clear and save to remove.'}
-								</span>
-							</div>
-						</form>
-					{:else}
-						<Markdown text={u.body} />
-					{/if}
+					<p class="update-who">
+						<a href="/people/{u.member_id}">{u.name}</a>
+					</p>
+					<AgendaDocEditor
+						value={u.body}
+						{mode}
+						meetingId={m.id}
+						meetingTitle={m.title}
+						teamId={m.team_id}
+						canCreateAction={canEditUpdates}
+						{actionPeople}
+						{defaultDue}
+						{inPresent}
+						readOnly={!canEditUpdate(u.member_id)}
+						bulletStyle="bullet"
+						appendLabel={mode === 'during' ? '+ Add blue note below…' : '+ Add line…'}
+						onChange={(next, immediate) => handleUpdateChange(u.member_id, next, immediate)}
+						onSaveNow={() => persistUpdate(u.member_id, u.body)}
+						onActionCreated={() => {
+							if (presenting) presentDirty = true;
+							else invalidateAll().catch(() => {});
+						}}
+					/>
 				</div>
 			{/each}
 		</div>

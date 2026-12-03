@@ -1,19 +1,21 @@
-import { json } from '@sveltejs/kit';
+import { error, json } from '@sveltejs/kit';
 import { todayIn } from '$lib/dates';
 import { isExec } from '$lib/perm';
 import { all } from '$lib/server/db';
+import { semanticSearchHub, syncHubEmbeddings, type EmbedKind } from '$lib/server/embeddings';
 import { pagesFor as kbPagesFor } from '$lib/server/knowledge';
 import type { RequestHandler } from './$types';
 
 export type HubLinkItem = {
-	kind: 'person' | 'team' | 'kb' | 'task' | 'board' | 'meeting';
+	kind: 'person' | 'team' | 'kb' | 'task' | 'board' | 'meeting' | 'update';
 	id: string;
 	title: string;
 	subtitle: string;
 	href: string;
+	semantic?: boolean;
 };
 
-/** Fast authenticated search across Hub objects for the agenda `/` slash-command palette. */
+/** Fast authenticated keyword + Google EmbeddingGemma semantic search across Hub objects. */
 export const GET: RequestHandler = async ({ url, locals: { env, viewer: v } }) => {
 	const q = (url.searchParams.get('q') ?? '').trim().toLowerCase();
 	const kind = (url.searchParams.get('kind') ?? 'all').trim();
@@ -25,7 +27,7 @@ export const GET: RequestHandler = async ({ url, locals: { env, viewer: v } }) =
 
 	const want = (k: HubLinkItem['kind']) => kind === 'all' || kind === k;
 
-	const [people, teams, kbPages, tasks, boardTasks, meetings] = await Promise.all([
+	const [people, teams, kbPages, tasks, boardTasks, meetings, semanticHits] = await Promise.all([
 		want('person')
 			? all<{ id: number; name: string; email: string }>(
 					db,
@@ -111,15 +113,36 @@ export const GET: RequestHandler = async ({ url, locals: { env, viewer: v } }) =
 					todayIn(env.TIMEZONE),
 					todayIn(env.TIMEZONE)
 				).catch(() => [])
+			: Promise.resolve([]),
+		q.length >= 2 && env.AI
+			? semanticSearchHub(env, v, q, (kind as EmbedKind | 'all') || 'all', 8).catch(() => [])
 			: Promise.resolve([])
 	]);
 
-	for (const p of people) items.push({ kind: 'person', id: String(p.id), title: p.name, subtitle: p.email, href: `/people/${p.id}` });
-	for (const t of teams) items.push({ kind: 'team', id: String(t.id), title: t.name, subtitle: t.kind === 'exec' ? 'Exec team' : 'Team', href: `/teams/${t.id}` });
-	for (const k of kbPages) items.push({ kind: 'kb', id: k.slug, title: k.title, subtitle: 'Knowledge base', href: `/handbook/${k.slug}` });
-	for (const t of tasks) items.push({ kind: 'task', id: String(t.id), title: t.title, subtitle: `${t.assignee} · due ${t.due_date}`, href: `/tasks/${t.id}` });
-	for (const b of boardTasks) items.push({ kind: 'board', id: b.id, title: b.title, subtitle: `${b.team_name} · due ${b.due_date}`, href: `/board-tasks/${b.id}` });
-	for (const m of meetings) items.push({ kind: 'meeting', id: String(m.id), title: m.title, subtitle: m.date, href: `/meetings/${m.id}` });
+	const seen = new Set<string>();
+	const push = (item: HubLinkItem) => {
+		const key = `${item.kind}:${item.id}`;
+		if (seen.has(key)) return;
+		seen.add(key);
+		items.push(item);
+	};
+
+	for (const p of people) push({ kind: 'person', id: String(p.id), title: p.name, subtitle: p.email, href: `/people/${p.id}` });
+	for (const t of teams) push({ kind: 'team', id: String(t.id), title: t.name, subtitle: t.kind === 'exec' ? 'Exec team' : 'Team', href: `/teams/${t.id}` });
+	for (const k of kbPages) push({ kind: 'kb', id: k.slug, title: k.title, subtitle: 'Knowledge base', href: `/handbook/${k.slug}` });
+	for (const t of tasks) push({ kind: 'task', id: String(t.id), title: t.title, subtitle: `${t.assignee} · due ${t.due_date}`, href: `/tasks/${t.id}` });
+	for (const b of boardTasks) push({ kind: 'board', id: b.id, title: b.title, subtitle: `${b.team_name} · due ${b.due_date}`, href: `/board-tasks/${b.id}` });
+	for (const m of meetings) push({ kind: 'meeting', id: String(m.id), title: m.title, subtitle: m.date, href: `/meetings/${m.id}` });
+	for (const s of semanticHits) {
+		push({ kind: s.kind, id: s.id, title: s.title, subtitle: s.subtitle, href: s.href, semantic: true });
+	}
 
 	return json({ items });
+};
+
+/** Exec-only trigger to backfill / refresh Google EmbeddingGemma vectors on demand. */
+export const POST: RequestHandler = async ({ locals: { env, viewer: v } }) => {
+	if (!isExec(v)) error(403, 'Forbidden');
+	const result = await syncHubEmbeddings(env, 120);
+	return json({ ok: true, ...result });
 };

@@ -31,6 +31,8 @@ export type Env = {
 	BADGER_TOKEN?: string;
 	/** Durable Object namespace for built-in meeting video calls (one room per meeting ID). */
 	MEETING_ROOMS?: DurableObjectNamespace;
+	/** Cloudflare Workers AI binding (used for Google EmbeddingGemma semantic search). */
+	AI?: { run(model: string, inputs: Record<string, unknown>): Promise<unknown> };
 };
 
 /** Cloudflare's send_email binding, the structured form. Errors are thrown with a `code`. */

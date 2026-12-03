@@ -20,7 +20,7 @@ export const load: PageServerLoad = async ({ params, locals: { env, viewer: v } 
 	const self = row.id === v.id;
 	const exec = isExec(v);
 	const rolesOk = exec && (await canManageRoles(db, v));
-	const [tasks, meetings, memberships, allShared, keys, boardSection, boardTopic] = await Promise.all([
+	const [tasks, meetings, memberships, allShared, keys, boardSection, boardTopic, writtenUpdates, mentionedMeetings] = await Promise.all([
 		all<TaskRow>(
 			db,
 			`${TASK_SELECT} WHERE t.assignee_id = ?2 AND ${visible(v, TASK_VISIBLE)} ORDER BY t.status = 'open' DESC, CASE WHEN t.status = 'open' THEN t.due_date END, t.completed_at DESC LIMIT 60`,
@@ -43,8 +43,37 @@ export const load: PageServerLoad = async ({ params, locals: { env, viewer: v } 
 		boardTasks(db, v.id, { assignee: row.id }),
 		memberPasskeys(db, row.id),
 		sectionData(db, 'board').catch(() => null),
-		topicForSection(db, 'board').catch(() => null)
+		topicForSection(db, 'board').catch(() => null),
+		all<{ meeting_id: number; meeting_title: string; meeting_date: string; body: string }>(
+			db,
+			`SELECT m.id AS meeting_id, m.title AS meeting_title, m.date AS meeting_date, u.body
+			 FROM meeting_updates u
+			 JOIN meetings m ON m.id = u.meeting_id
+			 WHERE u.member_id = ?2 AND ${visible(v, MEETING_VISIBLE)}
+			 ORDER BY m.date DESC, u.updated_at DESC LIMIT 20`,
+			v.id,
+			row.id
+		).catch(() => []),
+		all<{ id: number; title: string; date: string; agenda: string; notes: string }>(
+			db,
+			`SELECT m.id, m.title, m.date, m.agenda, m.notes
+			 FROM meetings m
+			 WHERE (m.agenda LIKE ?2 OR m.notes LIKE ?2) AND ${visible(v, MEETING_VISIBLE)}
+			 ORDER BY m.date DESC, m.id DESC LIMIT 25`,
+			v.id,
+			`%(/people/${row.id})%`
+		).catch(() => [])
 	]);
+	const mentionToken = `(/people/${row.id})`;
+	const meetingMentions: { meeting_id: number; meeting_title: string; meeting_date: string; line: string }[] = [];
+	for (const mt of mentionedMeetings) {
+		for (const raw of `${mt.agenda}\n${mt.notes}`.split(/\r?\n/)) {
+			const line = raw.trim();
+			if (line && line.includes(mentionToken)) {
+				meetingMentions.push({ meeting_id: mt.id, meeting_title: mt.title, meeting_date: mt.date, line });
+			}
+		}
+	}
 	const boardCards = Array.isArray(boardSection?.data?.members) ? (boardSection.data.members as Record<string, unknown>[]) : [];
 	const onBoard = boardCards.some((m) => Number(m.member) === row.id || (!m.member && String(m.name ?? '') === row.name));
 	// Email and stats are for execs and the person themself.
@@ -65,8 +94,10 @@ export const load: PageServerLoad = async ({ params, locals: { env, viewer: v } 
 		open: tasks.filter((t) => t.status === 'open'),
 		closed: tasks.filter((t) => t.status !== 'open'),
 		meetings: meetings.map(({ id, title, date, status }) => ({ id, title, date, status })),
-		memberships: memberships.map(({ name, is_lead, team_title }) => ({ name, is_lead, team_title })),
-		shared: allShared.filter((t) => t.team_kind !== 'exec' || exec)
+		memberships: memberships.map(({ id, name, is_lead, team_title }) => ({ id, name, is_lead, team_title })),
+		shared: allShared.filter((t) => t.team_kind !== 'exec' || exec),
+		writtenUpdates,
+		meetingMentions: meetingMentions.slice(0, 30)
 	};
 };
 

@@ -6,6 +6,7 @@ import app from '../.svelte-kit/cloudflare/_worker.js';
 import { scheduled } from './lib/server/reminders';
 import { rebuildWebsiteQuietly, syncCommunityStatsQuietly } from './lib/server/website';
 import { syncGroupQuietly } from './lib/server/google-group';
+import { syncHubEmbeddingsQuietly } from './lib/server/embeddings';
 import { receiveEmail } from './lib/server/inbox';
 import type { Env } from './lib/types';
 
@@ -18,6 +19,7 @@ export default {
 		await syncGroupQuietly(env);
 		await syncCommunityStatsQuietly(env);
 		await rebuildWebsiteQuietly(env);
+		await syncHubEmbeddingsQuietly(env);
 	},
 	async email(message: ForwardableEmailMessage, env: Env) {
 		try {

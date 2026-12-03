@@ -65,6 +65,9 @@
 		actionPeople = [],
 		defaultDue = '',
 		inPresent = false,
+		readOnly = false,
+		bulletStyle = 'check',
+		appendLabel = '',
 		onChange,
 		onSaveNow,
 		onActionCreated
@@ -78,7 +81,10 @@
 		actionPeople?: { id: number; name: string }[];
 		defaultDue?: string;
 		inPresent?: boolean;
-		onChange: (nextMarkdown: string, immediate?: boolean) => void;
+		readOnly?: boolean;
+		bulletStyle?: 'check' | 'bullet';
+		appendLabel?: string;
+		onChange?: (nextMarkdown: string, immediate?: boolean) => void;
 		onSaveNow?: () => void;
 		onActionCreated?: () => void;
 	} = $props();
@@ -109,7 +115,7 @@
 	function emitChange(immediate = false) {
 		const md = serializeBlocksToMarkdown(blocks);
 		lastSynced = md;
-		onChange(md, immediate);
+		onChange?.(md, immediate);
 	}
 
 	function autoSize(el: HTMLTextAreaElement | null) {
@@ -156,13 +162,15 @@
 			return;
 		}
 		const before = block.text.slice(0, pos);
-		const match = before.match(/(?:^|\s)\/([^\s/]*)$/);
+		// Supports multi-word semantic queries like `/technical architecture` while closing on `/ `.
+		const match = before.match(/(?:^|\s)\/([^\s/\n][^/\n]{0,38})?$/);
 		if (match) {
-			const offset = before.lastIndexOf('/' + match[1]);
+			const q = match[1] ?? '';
+			const offset = before.lastIndexOf('/' + q);
 			slashBlockId = block.id;
 			slashStart = offset;
 			slashEnd = pos;
-			slashQuery = match[1];
+			slashQuery = q;
 			slashLine = before.slice(0, offset).trim();
 			slashOpen = true;
 		} else {
@@ -428,6 +436,7 @@
 	}
 
 	function onBlockDisplayClick(b: DocBlock, e: MouseEvent) {
+		if (readOnly) return;
 		// Let clicks on actual Hub/web links navigate normally!
 		if ((e.target as HTMLElement | null)?.closest('a')) return;
 		focusBlock(b.id, 'end');
@@ -456,23 +465,28 @@
 				<button type="button" class="doc-divider-del" title="Remove divider" onclick={() => removeDivider(i)}>×</button>
 			</div>
 		{:else if b.kind === 'check'}
-			<div class="doc-row doc-check-row" class:done={b.checked}>
-				<input
-					type="checkbox"
-					class="doc-checkbox"
-					checked={b.checked}
-					aria-label="Toggle agenda item"
-					onchange={() => toggleCheck(i)}
-				/>
+			<div class="doc-row doc-check-row" class:done={bulletStyle === 'check' && b.checked}>
+				{#if bulletStyle === 'check'}
+					<input
+						type="checkbox"
+						class="doc-checkbox"
+						checked={b.checked}
+						disabled={readOnly}
+						aria-label="Toggle agenda item"
+						onchange={() => toggleCheck(i)}
+					/>
+				{:else}
+					<span class="doc-bullet" aria-hidden="true">•</span>
+				{/if}
 				<div class="doc-cell">
-					{#if focusedId === b.id}
+					{#if !readOnly && focusedId === b.id}
 						<textarea
 							use:registerInput={b.id}
 							rows={1}
 							class="doc-input"
-							class:done-text={b.checked}
+							class:done-text={bulletStyle === 'check' && b.checked}
 							value={b.text}
-							placeholder="Agenda item… (type / for commands)"
+							placeholder="Type item… (/ for commands)"
 							oninput={(e) => handleInput(i, e)}
 							onkeydown={(e) => handleKeydown(i, e)}
 							onpaste={(e) => handlePaste(i, e)}
@@ -483,11 +497,11 @@
 						></textarea>
 					{:else}
 						<!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
-						<div class="doc-display" class:done-text={b.checked} class:is-empty={!b.text.trim()} onclick={(e) => onBlockDisplayClick(b, e)}>
+						<div class="doc-display" class:done-text={bulletStyle === 'check' && b.checked} class:is-empty={!b.text.trim()} onclick={(e) => onBlockDisplayClick(b, e)}>
 							{#if b.text.trim()}
 								{@html renderInline(b.text)}
-							{:else}
-								<span class="doc-placeholder">Agenda item… (type / for commands)</span>
+							{:else if !readOnly}
+								<span class="doc-placeholder">Type item… (/ for commands)</span>
 							{/if}
 						</div>
 					{/if}
@@ -587,9 +601,11 @@
 	{/each}
 
 	<!-- Clickable bottom area so clicking below the last line adds/focuses a new item, like Google Docs. -->
-	<button type="button" class="doc-append-zone" onclick={appendAndFocusBottom}>
-		{mode === 'during' ? '+ Add blue meeting note (or press Enter under any item · / for commands)' : '+ Add agenda item (or type / for commands)'}
-	</button>
+	{#if !readOnly}
+		<button type="button" class="doc-append-zone" onclick={appendAndFocusBottom}>
+			{appendLabel || (mode === 'during' ? '+ Add blue meeting note (or press Enter under any item · / for commands)' : '+ Add agenda item (or type / for commands)')}
+		</button>
+	{/if}
 </div>
 
 <SlashMenu
@@ -632,6 +648,14 @@
 	.doc-cell {
 		flex: 1 1 auto;
 		min-width: 0;
+	}
+	.doc-bullet {
+		flex: 0 0 auto;
+		width: 1em;
+		text-align: center;
+		color: var(--muted);
+		font-weight: 700;
+		user-select: none;
 	}
 	.doc-checkbox {
 		appearance: none;

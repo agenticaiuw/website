@@ -3,6 +3,7 @@
 	import Choice from '$lib/components/Choice.svelte';
 	import Empty from '$lib/components/Empty.svelte';
 	import Field from '$lib/components/Field.svelte';
+	import Markdown from '$lib/components/Markdown.svelte';
 	import PageHead from '$lib/components/PageHead.svelte';
 	import PasskeyPanel from '$lib/components/PasskeyPanel.svelte';
 	import Stat from '$lib/components/Stat.svelte';
@@ -57,6 +58,33 @@
 		{#if data.shared.length > 0}
 			<h2 class="section-title">Team board tasks</h2>
 			<BoardTaskList tasks={data.shared} viewer={v} today={data.today} {back} />
+		{/if}
+		{#if data.writtenUpdates.length > 0}
+			<h2 class="section-title">Written updates</h2>
+			<div class="stack">
+				{#each data.writtenUpdates as u (u.meeting_id)}
+					<div class="card stack" style="gap: 8px;">
+						<p style="margin: 0; font-weight: 600;">
+							<a href="/meetings/{u.meeting_id}#updates">{u.meeting_title}</a>
+							<span class="muted"> · {formatDate(u.meeting_date, data.today)}</span>
+						</p>
+						<Markdown text={u.body} />
+					</div>
+				{/each}
+			</div>
+		{/if}
+		{#if data.meetingMentions.length > 0}
+			<h2 class="section-title">Mentioned &amp; quoted in meetings</h2>
+			<div class="stack">
+				{#each data.meetingMentions as mn}
+					<div class="card stack" style="gap: 6px;">
+						<p style="margin: 0; font-size: 0.84rem;" class="muted">
+							<a href="/meetings/{mn.meeting_id}#agenda">{mn.meeting_title}</a> · {formatDate(mn.meeting_date, data.today)}
+						</p>
+						<Markdown text={mn.line} />
+					</div>
+				{/each}
+			</div>
 		{/if}
 	</section>
 	<aside>

@@ -86,7 +86,8 @@
 		kb: 'Handbook',
 		task: 'Task',
 		board: 'Unassigned',
-		meeting: 'Meeting'
+		meeting: 'Meeting',
+		update: 'Update'
 	};
 
 	function openActionForm() {
@@ -431,6 +432,9 @@
 	function selectOption(opt: CombinedOption) {
 		if (opt.type === 'cmd') {
 			opt.cmd.run();
+		} else if (opt.item.kind === 'person' && mode === 'during') {
+			// In During mode, mentioning a person formats cleanly as `[Name](/people/id): ` so you can type what they said.
+			onInsert(`[${opt.item.title}](${opt.item.href}): `);
 		} else {
 			onInsert(`[${opt.item.title}](${opt.item.href}) `);
 		}
