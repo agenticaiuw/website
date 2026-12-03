@@ -24,6 +24,11 @@ function inline(escaped: string) {
 
 const emphasis = (s: string) => s.replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
 
+/** Safely renders inline Markdown (links, **bold**, `code`) for a single line without block wrappers. */
+export function renderInline(src: string): string {
+	return inline(esc(src));
+}
+
 export function renderMarkdown(src: string, options?: { checklistBullets?: boolean }): string {
 	const checklistBullets = options?.checklistBullets ?? false;
 	const out: string[] = [];
