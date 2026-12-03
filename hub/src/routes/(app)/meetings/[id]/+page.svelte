@@ -33,10 +33,8 @@
 	const joint = $derived(m.kind === 'meeting' && meetingTeams(m).length > 1);
 	const netId = $derived(netIds(roster));
 	const people = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`;
-	// Everyone who came should leave with a task from the meeting.
-	const here = $derived(roster.filter((r) => (r.status === 'present' || r.status === 'late') && !data.actions.some((t) => t.assignee_id === r.id)));
 	const actionPeople = $derived(roster.length ? roster : data.people);
-	const hasBeforeAside = $derived(data.editable || data.actions.length > 0 || data.unassignedTasks.length > 0);
+	const hasBeforeAside = $derived(data.unassignedTasks.length > 0);
 
 	const TABS = [
 		['meeting', 'meeting-tab', 'meeting-main-panel', 'Meeting'],
@@ -191,45 +189,6 @@
 				</div>
 				{#if hasBeforeAside}
 					<aside class="stack">
-						<!-- Action items sit right beside the agenda so you can assign tasks while going through items. -->
-						<details class="actions-panel" id="actions" open={data.started || data.actions.length > 0 || data.editable}>
-							<summary class="actions-head">
-								<div class="actions-title-row">
-									<span class="actions-icon" aria-hidden="true">→</span>
-									<h3 class="actions-title" id="actions-title">Action items</h3>
-								</div>
-								{#if data.actions.length}
-									<span class="actions-count">{data.actions.filter((t) => t.status === 'done').length}/{data.actions.length} done</span>
-								{/if}
-							</summary>
-							<div class="actions-body">
-								{#if data.actions.length > 0}
-									<TaskList tasks={data.actions} {today} viewer={v} show={['assignee']} back="/meetings/{m.id}#actions" />
-								{:else if !data.editable}
-									<p class="hint" style="margin: 0;">No action items yet.</p>
-								{/if}
-								{#if data.editable}
-									<form method="post" action="/meetings/{m.id}/actions" class="action-form" class:actions-add-box={data.actions.length > 0}>
-										<div class="action-rows" data-rows>
-											<div class="action-row action-row-compact" data-row>
-												<input name="title" placeholder="What needs to happen" maxlength={200} aria-label="Action item" />
-												<MemberSelect name="assignee" members={actionPeople} blank="Who" />
-												<input type="date" name="due" value={data.defaultDue} aria-label="Due date" />
-											</div>
-										</div>
-										<div class="form-actions">
-											<button type="button" class="btn ghost" use:addRow>+ Another</button>
-											<button class="btn primary">Add action items</button>
-										</div>
-									</form>
-									{#if here.length}
-										<p class="hint" style="margin: 0;">
-											Here without an action item: {#each here as r, i}{#if i}{', '}{/if}<a href="/people/{r.id}">{r.name}</a>{/each}
-										</p>
-									{/if}
-								{/if}
-							</div>
-						</details>
 						{#if data.unassignedTasks.length > 0}
 							<div class="stack" style="gap: 10px;">
 								<h2 class="section-title" style="margin: 0;">
