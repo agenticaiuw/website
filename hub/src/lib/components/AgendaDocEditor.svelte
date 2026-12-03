@@ -58,13 +58,17 @@
 	/** Render inline Markdown to HTML with non-editable clickable links so editing and viewing look 100% identical. */
 	function renderRichHtml(md: string): string {
 		if (!md) return '';
-		return renderInline(md).replace(/<a /g, '<a contenteditable="false" ');
+		// Add a zero-width space after every non-editable <a> so Safari/WebKit always places the caret
+		// immediately after a trailing link instead of jumping to the far right edge of the block.
+		return renderInline(md)
+			.replace(/<a /g, '<a contenteditable="false" ')
+			.replace(/<\/a>/g, '</a>\u200b');
 	}
 
 	/** Serialize a contenteditable block's DOM nodes back to clean inline Markdown. */
 	function nodeToMarkdown(node: Node): string {
 		if (node.nodeType === Node.TEXT_NODE) {
-			return (node.textContent ?? '').replace(/\u00a0/g, ' ');
+			return (node.textContent ?? '').replace(/\u200b/g, '').replace(/\u00a0/g, ' ');
 		}
 		if (node.nodeType !== Node.ELEMENT_NODE) return '';
 		const el = node as HTMLElement;
