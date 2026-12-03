@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import Backlinks from '$lib/components/Backlinks.svelte';
@@ -15,6 +16,7 @@
 	const sub = $derived([r.organization && r.name, r.kind, r.region].filter(Boolean).join(' · '));
 
 	let editing = $state(false);
+	let saving = $state(false);
 	$effect(() => {
 		if (page.url.searchParams.get('edit') === '1') editing = true;
 	});
@@ -157,14 +159,21 @@
 			method="post"
 			action="?/save"
 			class="card stack"
-			onsubmit={() => {
-				editing = false;
+			use:enhance={() => {
+				saving = true;
+				return async ({ result, update }) => {
+					saving = false;
+					await update();
+					if (result.type === 'success' || (result.type === 'redirect' && !result.location.includes('edit=1'))) {
+						editing = false;
+					}
+				};
 			}}
 		>
 			<Fields options={data.options} row={r} />
 			<div style="display: flex; gap: 10px;">
-				<button class="btn primary">Save</button>
-				<button type="button" class="btn ghost" onclick={() => (editing = false)}>Cancel</button>
+				<button class="btn primary" disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
+				<button type="button" class="btn ghost" disabled={saving} onclick={() => (editing = false)}>Cancel</button>
 			</div>
 		</form>
 	{:else}
