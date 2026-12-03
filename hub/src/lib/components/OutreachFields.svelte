@@ -18,8 +18,8 @@
 </script>
 
 <div class="field-pair">
-	<Field label="Organization"><input name="organization" maxlength={200} value={v('organization')} /></Field>
-	<Field label="Contact name"><input name="name" maxlength={200} value={v('name')} /></Field>
+	<Field label="Title"><input name="organization" maxlength={200} placeholder="Grant, department, company, or contact" value={v('organization')} /></Field>
+	<Field label="Contact person"><input name="name" maxlength={200} placeholder="Optional person name" value={v('name')} /></Field>
 </div>
 <div class="field-pair">
 	<Field label="Status"><input name="status" list="outreach-statuses" maxlength={80} placeholder="e.g. Applied, Approved, Met" value={v('status')} /></Field>

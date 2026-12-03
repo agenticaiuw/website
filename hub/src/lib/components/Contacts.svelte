@@ -176,7 +176,7 @@
 								onchange={(e) => toggleAll(e.currentTarget.checked)}
 							/>
 						</th>
-						<th>Grant / Organization</th>
+						<th>Name</th>
 						<th>Status</th>
 						<th class="wide-only">Outcome</th>
 						<th class="wide-only">Kind</th>
