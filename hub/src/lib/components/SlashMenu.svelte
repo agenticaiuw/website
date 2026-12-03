@@ -15,6 +15,8 @@
 		open = false,
 		query = '',
 		meetingId,
+		meetingTitle = '',
+		currentLine = '',
 		teamId,
 		canCreateAction = false,
 		actionPeople = [],
@@ -27,6 +29,8 @@
 		open: boolean;
 		query: string;
 		meetingId: number;
+		meetingTitle?: string;
+		currentLine?: string;
 		teamId: number;
 		canCreateAction?: boolean;
 		actionPeople?: { id: number; name: string }[];
@@ -38,7 +42,7 @@
 	} = $props();
 
 	let activeIdx = $state(0);
-	let subView = $state<'menu' | 'action' | 'board' | 'link'>('menu');
+	let subView = $state<'menu' | 'action' | 'board' | 'carry' | 'link'>('menu');
 	let linkKind = $state<HubLinkItem['kind'] | 'all'>('all');
 	let linkQuery = $state('');
 	let remoteItems = $state<HubLinkItem[]>([]);
@@ -59,6 +63,16 @@
 	let boardSaving = $state(false);
 	let boardError = $state('');
 	let boardTitleEl: HTMLInputElement | null = $state(null);
+
+	// Add to another meeting's agenda state
+	let carryText = $state('');
+	let carrySearch = $state('');
+	let carryMeetingId = $state('');
+	let carryMeetings = $state<HubLinkItem[]>([]);
+	let carrySaving = $state(false);
+	let carryError = $state('');
+	let carryInputEl: HTMLInputElement | null = $state(null);
+
 	let linkSearchEl: HTMLInputElement | null = $state(null);
 
 	const KIND_LABELS: Record<HubLinkItem['kind'], string> = {
@@ -87,6 +101,36 @@
 		tick().then(() => boardTitleEl?.focus());
 	}
 
+	async function fetchCarryMeetings(q: string) {
+		try {
+			const res = await fetch(`/hub-links?q=${encodeURIComponent(q)}&kind=meeting`, {
+				headers: { accept: 'application/json' }
+			});
+			if (res.ok) {
+				const data = (await res.json()) as { items: HubLinkItem[] };
+				const filtered = (data.items ?? []).filter((item) => item.id !== String(meetingId));
+				carryMeetings = filtered;
+				if (!carryMeetingId || !filtered.some((m) => m.id === carryMeetingId)) {
+					carryMeetingId = filtered[0]?.id ?? '';
+				}
+			}
+		} catch {
+			// Ignore transient search errors.
+		}
+	}
+
+	function openCarryForm() {
+		subView = 'carry';
+		carryText = currentLine
+			.replace(/^\s*(?:>|[-*•]\s*(?:\[[ xX]\]\s*)?)+/, '')
+			.trim();
+		carrySearch = '';
+		carryMeetingId = '';
+		carryError = '';
+		fetchCarryMeetings('');
+		tick().then(() => carryInputEl?.focus());
+	}
+
 	function openLinkPicker(kind: HubLinkItem['kind'] | 'all') {
 		subView = 'link';
 		linkKind = kind;
@@ -98,6 +142,14 @@
 
 	const builtins = $derived.by((): BuiltinCmd[] => {
 		const list: BuiltinCmd[] = [];
+		list.push({
+			id: 'carry',
+			label: "Add to another meeting's agenda",
+			hint: "Send this item directly to another meeting's agenda (e.g. All-Lead Sunday) and link it",
+			badge: 'Meeting',
+			keywords: ['meeting', 'agenda', 'send', 'carry', 'forward', 'next', 'all-lead', 'sunday', 'link'],
+			run: openCarryForm
+		});
 		if (canCreateAction) {
 			list.push({
 				id: 'action',
@@ -287,6 +339,46 @@
 			fetchTimer = setTimeout(() => fetchLinks(q, k), 100);
 		}
 	});
+
+	$effect(() => {
+		if (subView === 'carry' && open) {
+			const q = carrySearch.trim();
+			if (fetchTimer) clearTimeout(fetchTimer);
+			fetchTimer = setTimeout(() => fetchCarryMeetings(q), 100);
+		}
+	});
+
+	async function submitCarryToMeeting(e: SubmitEvent) {
+		e.preventDefault();
+		if (carrySaving) return;
+		const text = carryText.trim();
+		const target = carryMeetings.find((m) => m.id === carryMeetingId);
+		if (!text || !target) {
+			carryError = !text ? 'Enter the agenda item text.' : 'Pick a target meeting.';
+			return;
+		}
+		carrySaving = true;
+		carryError = '';
+		try {
+			const backlink = meetingTitle ? ` (from [${meetingTitle}](/meetings/${meetingId}))` : '';
+			const fd = new FormData();
+			fd.set('title', `${text}${backlink}`.slice(0, 400));
+			const res = await fetch(`/meetings/${target.id}/agenda`, {
+				method: 'POST',
+				body: fd,
+				headers: { accept: 'application/json' }
+			});
+			if (!res.ok) {
+				carryError = 'Could not add to that meeting agenda.';
+				return;
+			}
+			onInsert(`→ added to [${target.title} (${target.subtitle})](${target.href})`);
+		} catch {
+			carryError = 'Could not add to that meeting agenda.';
+		} finally {
+			carrySaving = false;
+		}
+	}
 
 	function selectOption(opt: CombinedOption) {
 		if (opt.type === 'cmd') {
@@ -505,6 +597,45 @@
 					<button type="button" class="btn small ghost" onclick={() => (subView = 'menu')}>Back</button>
 				</div>
 			</form>
+		{:else if subView === 'carry'}
+			<form class="slash-form" onsubmit={submitCarryToMeeting}>
+				<div class="slash-head">
+					<span class="slash-head-label">Add to another meeting's agenda</span>
+					<button type="button" class="link-btn small" onclick={onClose}>Cancel</button>
+				</div>
+				{#if carryError}<p class="bad" style="margin: 0; font-size: 0.85rem;">{carryError}</p>{/if}
+				<input
+					bind:this={carryInputEl}
+					bind:value={carryText}
+					placeholder="Agenda item to add to that meeting"
+					maxlength={320}
+					aria-label="Agenda item text"
+					onkeydown={(e) => e.key === 'Escape' && onClose()}
+				/>
+				<div class="slash-form-grid slash-form-grid-2">
+					<input
+						bind:value={carrySearch}
+						placeholder="Filter meetings (e.g. All Leads, Sunday…)"
+						aria-label="Filter target meetings"
+						onkeydown={(e) => e.key === 'Escape' && onClose()}
+					/>
+					<select bind:value={carryMeetingId} aria-label="Target meeting">
+						{#if carryMeetings.length === 0}
+							<option value="">Loading meetings…</option>
+						{:else}
+							{#each carryMeetings as mt (mt.id)}
+								<option value={mt.id}>{mt.title} ({mt.subtitle})</option>
+							{/each}
+						{/if}
+					</select>
+				</div>
+				<div class="slash-form-actions">
+					<button class="btn small primary" disabled={carrySaving || !carryMeetingId}>
+						{carrySaving ? 'Adding…' : 'Add to meeting agenda'}
+					</button>
+					<button type="button" class="btn small ghost" onclick={() => (subView = 'menu')}>Back</button>
+				</div>
+			</form>
 		{:else if subView === 'link'}
 			<div class="slash-form">
 				<div class="slash-head">
@@ -553,11 +684,16 @@
 
 <style>
 	.slash-palette {
-		margin-top: 8px;
-		border-radius: 12px;
-		border: 1px solid color-mix(in srgb, var(--blue, #60a5fa) 35%, var(--line));
+		position: fixed;
+		bottom: 24px;
+		left: 50%;
+		transform: translateX(-50%);
+		width: min(680px, calc(100vw - 32px));
+		z-index: 10050;
+		border-radius: 14px;
+		border: 1px solid color-mix(in srgb, var(--blue, #60a5fa) 45%, var(--line));
 		background: var(--surface);
-		box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+		box-shadow: 0 18px 48px rgba(0, 0, 0, 0.65);
 		overflow: hidden;
 		font-size: 0.92rem;
 		line-height: 1.4;

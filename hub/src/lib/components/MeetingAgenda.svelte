@@ -120,6 +120,7 @@
 	// Slash command palette state (shared by normal + Presentation agenda editors).
 	let slashOpen = $state(false);
 	let slashQuery = $state('');
+	let slashLine = $state('');
 	let slashStart = $state(0);
 	let slashEnd = $state(0);
 	let slashMenuRef: SlashMenu | null = $state(null);
@@ -142,6 +143,7 @@
 			slashStart = lineStart + slashOffset;
 			slashEnd = pos;
 			slashQuery = match[1];
+			slashLine = lineBefore.slice(0, slashOffset).trim();
 			slashOpen = true;
 		} else {
 			slashOpen = false;
@@ -712,6 +714,8 @@
 				open={slashOpen && !presenting}
 				query={slashQuery}
 				meetingId={m.id}
+				meetingTitle={m.title}
+				currentLine={slashLine}
 				teamId={m.team_id}
 				canCreateAction={canEditUpdates}
 				{actionPeople}
@@ -793,6 +797,8 @@
 						open={slashOpen && presenting}
 						query={slashQuery}
 						meetingId={m.id}
+						meetingTitle={m.title}
+						currentLine={slashLine}
 						teamId={m.team_id}
 						canCreateAction={canEditUpdates}
 						{actionPeople}

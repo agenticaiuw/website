@@ -24,12 +24,17 @@ export const POST: RequestHandler = async ({ params, request, locals: { env, vie
 	const db = env.DB;
 	const raw = form.agenda ?? form.body;
 	if (typeof raw !== 'string') {
-		// A title on its own is one more line for the agenda (the MCP's add_meeting_agenda): what's there stays.
-		const title = str(form.title, 200);
-		if (!title) redirect(303, `${path}?error=missing#agenda`);
+		// A title on its own is one more line for the agenda (the MCP's add_meeting_agenda or slash command): what's there stays.
+		const wantsJson = request.headers.get('accept')?.includes('application/json');
+		const title = str(form.title, 400);
+		if (!title) {
+			if (wantsJson) return json({ error: 'missing' }, { status: 400 });
+			redirect(303, `${path}?error=missing#agenda`);
+		}
 		const minutes = id(form.duration);
 		const line = `- ${title}${minutes ? ` (~${minutes} min)` : ''}`;
 		await run(db, 'UPDATE meetings SET agenda = ? WHERE id = ?', [m.agenda.trim(), line].filter(Boolean).join('\n').slice(0, 50_000), m.id);
+		if (wantsJson) return json({ ok: true, line, href: path });
 		redirect(303, `${path}?ok=saved#agenda`);
 	}
 	const [checklist, decisions] = await Promise.all([

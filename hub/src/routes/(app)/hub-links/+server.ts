@@ -1,4 +1,5 @@
 import { json } from '@sveltejs/kit';
+import { todayIn } from '$lib/dates';
 import { isExec } from '$lib/perm';
 import { all } from '$lib/server/db';
 import { pagesFor as kbPagesFor } from '$lib/server/knowledge';
@@ -94,13 +95,21 @@ export const GET: RequestHandler = async ({ url, locals: { env, viewer: v } }) =
 					q
 						? `SELECT id, title, date FROM meetings
 						   WHERE lower(title) LIKE ?
-						   ${exec ? '' : 'AND (team_id IN (SELECT value FROM json_each(?)) OR kind = \'event\')'}
-						   ORDER BY date DESC, id DESC LIMIT 8`
+						   ${exec ? '' : "AND (team_id IN (SELECT value FROM json_each(?)) OR kind = 'event')"}
+						   ORDER BY CASE WHEN date >= ? THEN 0 ELSE 1 END,
+						            CASE WHEN date >= ? THEN date END ASC,
+						            date DESC, id DESC
+						   LIMIT 12`
 						: `SELECT id, title, date FROM meetings
-						   ${exec ? '' : 'WHERE (team_id IN (SELECT value FROM json_each(?)) OR kind = \'event\')'}
-						   ORDER BY date DESC, id DESC LIMIT 8`,
+						   ${exec ? '' : "WHERE (team_id IN (SELECT value FROM json_each(?)) OR kind = 'event')"}
+						   ORDER BY CASE WHEN date >= ? THEN 0 ELSE 1 END,
+						            CASE WHEN date >= ? THEN date END ASC,
+						            date DESC, id DESC
+						   LIMIT 12`,
 					...(q ? [like] : []),
-					...(exec ? [] : [JSON.stringify(teamIds)])
+					...(exec ? [] : [JSON.stringify(teamIds)]),
+					todayIn(env.TIMEZONE),
+					todayIn(env.TIMEZONE)
 				).catch(() => [])
 			: Promise.resolve([])
 	]);
