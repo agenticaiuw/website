@@ -12,11 +12,12 @@
 	type ViewMode = 'outcomes' | 'grants' | 'all';
 	let viewMode = $state<ViewMode>('outcomes');
 
-	const isGrant = (r: Outreach) => r.kind.toLowerCase() === 'grant' || !!r.amount.trim();
-	const hasOutcome = (r: Outreach) =>
+	type ContactRow = ContactsSection['rows'][number];
+	const isGrant = (r: ContactRow) => (r.kind ?? '').toLowerCase() === 'grant' || !!(r.amount ?? '').trim();
+	const hasOutcome = (r: ContactRow) =>
 		isGrant(r) ||
-		!!r.outcome.trim() ||
-		['confirmed', 'approved', 'applied', 'in progress', 'waiting', 'denied', 'redirected', 'no response', 'met'].includes(r.status.toLowerCase());
+		!!(r.outcome ?? '').trim() ||
+		['confirmed', 'approved', 'applied', 'in progress', 'waiting', 'denied', 'redirected', 'no response', 'met'].includes((r.status ?? '').toLowerCase());
 
 	const grantRows = $derived(data.rows.filter(isGrant));
 	const outcomeRows = $derived(data.rows.filter(hasOutcome));
@@ -29,7 +30,7 @@
 	});
 
 	function statusTone(status: string): string {
-		const s = status.toLowerCase();
+		const s = (status ?? '').toLowerCase();
 		if (s.includes('confirm') || s.includes('approv') || s.includes('won') || s.includes('funded')) return 'good';
 		if (s.includes('denied') || s.includes('said no') || s.includes('reject')) return 'bad';
 		if (s.includes('applied') || s.includes('progress') || s.includes('met')) return 'blue';

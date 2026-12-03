@@ -189,7 +189,19 @@ export async function contactsSection(db: D1Database, url: URL) {
 		filter,
 		options,
 		total: total ?? 0,
-		rows: rows.map((r) => ({ id: r.id, name: r.name, organization: r.organization, kind: r.kind, email: r.email, owner: r.owner, status: r.status, priority: r.priority }))
+		rows: rows.map((r) => ({
+			id: r.id,
+			name: r.name,
+			organization: r.organization,
+			kind: r.kind,
+			email: r.email,
+			owner: r.owner,
+			status: r.status,
+			priority: r.priority,
+			amount: r.amount,
+			outcome: r.outcome,
+			notes: r.notes
+		}))
 	};
 }
 
