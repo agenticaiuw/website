@@ -118,7 +118,7 @@
 		e.preventDefault();
 		if (aiRunning || !aiPrompt.trim()) return;
 		aiRunning = true;
-		aiStatus = 'Connecting to Hub AI…';
+		aiStatus = 'Badge is thinking…';
 		aiError = '';
 		aiReply = '';
 		aiSteps = [];
@@ -133,7 +133,7 @@
 				body: JSON.stringify({ prompt: aiPrompt.trim(), context: ctxParts.join('\n\n') })
 			});
 			if (!res.ok || !res.body) {
-				aiError = `Could not run Hub AI (${res.status}).`;
+				aiError = `Could not reach Badge (${res.status}).`;
 				return;
 			}
 			const reader = res.body.getReader();
@@ -158,11 +158,11 @@
 						if (ev.type === 'status' && ev.text) aiStatus = ev.text;
 						else if (ev.type === 'step' && ev.step) aiSteps = [...aiSteps, ev.step];
 						else if (ev.type === 'done') {
-							aiReply = ev.reply ?? 'Done.';
+							aiReply = ev.reply ?? 'Done!';
 							aiStatus = '';
 							onActionCreated?.();
 						} else if (ev.type === 'error') {
-							aiError = ev.message || 'Hub AI failed.';
+							aiError = ev.message || 'Badge hit an error.';
 							aiStatus = '';
 						}
 					} catch {
@@ -171,7 +171,7 @@
 				}
 			}
 		} catch {
-			aiError = 'Could not reach Hub AI.';
+			aiError = 'Could not reach Badge.';
 		} finally {
 			aiRunning = false;
 			aiStatus = '';
@@ -263,7 +263,7 @@
 		linkKind = kind;
 		linkQuery = '';
 		linkSelected = {};
-		activeIdx = 0;
+		activeIdx = -1;
 		fetchLinks('', kind);
 		tick().then(() => linkSearchEl?.focus());
 	}
@@ -272,10 +272,10 @@
 		const list: BuiltinCmd[] = [];
 		list.push({
 			id: 'ai',
-			label: 'Run Hub AI / MCP action…',
-			hint: 'Tell the Hub to create subteams, tasks, KB edits, contacts, etc. directly via MCP',
-			badge: 'AI · MCP',
-			keywords: ['ai', 'mcp', 'bot', 'discord', 'do', 'create', 'subteam', 'assistant', 'run'],
+			label: 'Ask Badge…',
+			hint: 'Tell Badge to create subteams, tasks, KB edits, contacts, or answer questions via MCP',
+			badge: 'Badge',
+			keywords: ['badge', 'badger', 'ai', 'mcp', 'bot', 'discord', 'do', 'create', 'subteam', 'assistant', 'run'],
 			run: openAiForm
 		});
 		if (meetingId > 0) {
@@ -506,8 +506,8 @@
 			return;
 		}
 		if (subView === 'menu') {
-			activeIdx = 0;
 			const q = query.trim();
+			activeIdx = q.length >= 2 && filteredBuiltins.length === 0 ? -1 : 0;
 			if (fetchTimer) clearTimeout(fetchTimer);
 			if (q.length >= 1) {
 				fetchTimer = setTimeout(() => fetchLinks(q, 'all', false), 90);
@@ -522,6 +522,7 @@
 		if (subView === 'link' && open) {
 			const q = linkQuery.trim();
 			const k = linkKind;
+			activeIdx = -1;
 			if (fetchTimer) clearTimeout(fetchTimer);
 			fetchTimer = setTimeout(() => fetchLinks(q, k, false), 90);
 		}
@@ -678,17 +679,23 @@
 		if (combinedOptions.length === 0) return false;
 		if (e.key === 'ArrowDown') {
 			e.preventDefault();
-			activeIdx = (activeIdx + 1) % combinedOptions.length;
+			activeIdx = activeIdx < 0 ? 0 : (activeIdx + 1) % combinedOptions.length;
 			return true;
 		}
 		if (e.key === 'ArrowUp') {
 			e.preventDefault();
-			activeIdx = (activeIdx - 1 + combinedOptions.length) % combinedOptions.length;
+			activeIdx = activeIdx <= 0 ? combinedOptions.length - 1 : activeIdx - 1;
 			return true;
 		}
 		if (e.key === 'Enter' || e.key === 'Tab') {
 			e.preventDefault();
-			selectOption(combinedOptions[activeIdx] ?? combinedOptions[0]);
+			const q = query.trim();
+			if (e.key === 'Enter' && activeIdx < 0 && q.length >= 2 && semanticRanFor !== q) {
+				fetchLinks(q, 'all', true);
+				return true;
+			}
+			const chosen = activeIdx >= 0 ? combinedOptions[activeIdx] : combinedOptions[0];
+			if (chosen) selectOption(chosen);
 			return true;
 		}
 		return false;
@@ -700,13 +707,19 @@
 			onClose();
 		} else if (e.key === 'ArrowDown' && combinedOptions.length) {
 			e.preventDefault();
-			activeIdx = (activeIdx + 1) % combinedOptions.length;
+			activeIdx = activeIdx < 0 ? 0 : (activeIdx + 1) % combinedOptions.length;
 		} else if (e.key === 'ArrowUp' && combinedOptions.length) {
 			e.preventDefault();
-			activeIdx = (activeIdx - 1 + combinedOptions.length) % combinedOptions.length;
-		} else if (e.key === 'Enter' && combinedOptions.length) {
+			activeIdx = activeIdx <= 0 ? combinedOptions.length - 1 : activeIdx - 1;
+		} else if (e.key === 'Enter') {
 			e.preventDefault();
-			selectOption(combinedOptions[activeIdx] ?? combinedOptions[0]);
+			const q = linkQuery.trim();
+			if (activeIdx < 0 && q.length >= 2 && semanticRanFor !== q) {
+				fetchLinks(q, linkKind, true);
+				return;
+			}
+			const chosen = activeIdx >= 0 ? combinedOptions[activeIdx] : combinedOptions[0];
+			if (chosen) selectOption(chosen);
 		}
 	}
 </script>
@@ -769,7 +782,9 @@
 		{:else if subView === 'ai'}
 			<form class="slash-form" onsubmit={submitAiCommand}>
 				<div class="slash-head">
-					<span class="slash-head-label">Run Hub AI / MCP action</span>
+					<span class="slash-head-label" style="display: inline-flex; align-items: center; gap: 6px;">
+						<img src="/badge.svg" alt="" width="16" height="15" />Ask Badge
+					</span>
 					<button type="button" class="link-btn small" onclick={onClose}>Close</button>
 				</div>
 				{#if currentLine}
@@ -781,7 +796,7 @@
 					bind:value={aiPrompt}
 					placeholder="e.g. Create 3 subteams Browser, Mobile, and Desktop in Product Design"
 					maxlength={800}
-					aria-label="Instruction for Hub AI"
+					aria-label="Instruction for Badge"
 					onkeydown={(e) => e.key === 'Escape' && onClose()}
 				/>
 				{#if aiStatus}

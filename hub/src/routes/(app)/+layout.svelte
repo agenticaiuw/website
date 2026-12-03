@@ -306,16 +306,16 @@
 	<aside class="sidebar">
 		<div class="brand-row">
 			<a href="/" class="brand">
-				<img src="/favicon.svg" alt="" width="28" height="28" />
+				<img src="/badge.svg" alt="" width="30" height="28" />
 				<span class="brand-text">The <span class="brand-hub">Hub</span></span>
 			</a>
 			<a href="https://agenticaiuw.com" class="site-back-btn" title="Back to agenticaiuw.com">Website ↗</a>
 		</div>
-		<button type="button" class="sidebar-cmdk-btn" onclick={() => (cmdkOpen = true)} aria-label="Search Hub or ask AI">
+		<button type="button" class="sidebar-cmdk-btn" onclick={() => (cmdkOpen = true)} aria-label="Search Hub or ask Badge">
 			<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 				<circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
 			</svg>
-			<span>Search / AI</span>
+			<span>Search / Badge</span>
 			<kbd>⌘K</kbd>
 		</button>
 		<nav class="nav" aria-label="Main">

@@ -9,7 +9,7 @@
 	let mode = $state<'search' | 'ai'>('search');
 	let query = $state('');
 	let items = $state<HubLinkItem[]>([]);
-	let activeIdx = $state(0);
+	let activeIdx = $state(-1);
 	let loading = $state(false);
 	let semanticRanFor = $state('');
 	let fetchTimer: ReturnType<typeof setTimeout> | null = null;
@@ -39,15 +39,13 @@
 
 	type Row =
 		| { type: 'item'; item: HubLinkItem }
-		| { type: 'semantic'; q: string }
-		| { type: 'ai'; q: string };
+		| { type: 'semantic'; q: string };
 
 	const rows = $derived.by((): Row[] => {
 		const out: Row[] = items.map((item) => ({ type: 'item', item }));
 		const q = query.trim();
-		if (q.length >= 2) {
-			if (semanticRanFor !== q) out.push({ type: 'semantic', q });
-			out.push({ type: 'ai', q });
+		if (q.length >= 2 && semanticRanFor !== q) {
+			out.push({ type: 'semantic', q });
 		}
 		return out;
 	});
@@ -64,7 +62,7 @@
 				items = data.items ?? [];
 				if (semantic) {
 					semanticRanFor = q;
-					activeIdx = 0;
+					activeIdx = items.length > 0 ? 0 : -1;
 				}
 			}
 		} catch {
@@ -79,7 +77,7 @@
 		if (!prompt || aiRunning) return;
 		mode = 'ai';
 		aiRunning = true;
-		aiStatus = 'Connecting to Hub AI…';
+		aiStatus = 'Badge is thinking…';
 		aiError = '';
 		aiReply = '';
 		aiSteps = [];
@@ -90,7 +88,7 @@
 				body: JSON.stringify({ prompt })
 			});
 			if (!res.ok || !res.body) {
-				aiError = `Could not run Hub AI (${res.status}).`;
+				aiError = `Could not reach Badge (${res.status}).`;
 				return;
 			}
 			const reader = res.body.getReader();
@@ -115,10 +113,10 @@
 						if (ev.type === 'status' && ev.text) aiStatus = ev.text;
 						else if (ev.type === 'step' && ev.step) aiSteps = [...aiSteps, ev.step];
 						else if (ev.type === 'done') {
-							aiReply = ev.reply ?? 'Done.';
+							aiReply = ev.reply ?? 'Done!';
 							aiStatus = '';
 						} else if (ev.type === 'error') {
-							aiError = ev.message || 'Hub AI failed.';
+							aiError = ev.message || 'Badge hit an error.';
 							aiStatus = '';
 						}
 					} catch {
@@ -127,7 +125,7 @@
 				}
 			}
 		} catch {
-			aiError = 'Could not reach Hub AI.';
+			aiError = 'Could not reach Badge.';
 		} finally {
 			aiRunning = false;
 			aiStatus = '';
@@ -144,14 +142,12 @@
 			goto(row.item.href);
 		} else if (row.type === 'semantic') {
 			runSearch(row.q, true);
-		} else if (row.type === 'ai') {
-			runAi(row.q);
 		}
 	}
 
 	$effect(() => {
 		if (open) {
-			activeIdx = 0;
+			activeIdx = -1;
 			tick().then(() => inputEl?.focus());
 			if (mode === 'search' && !query.trim() && items.length === 0) {
 				runSearch('', false);
@@ -162,7 +158,7 @@
 	$effect(() => {
 		if (!open || mode !== 'search') return;
 		const q = query.trim();
-		activeIdx = 0;
+		activeIdx = -1;
 		if (fetchTimer) clearTimeout(fetchTimer);
 		fetchTimer = setTimeout(() => runSearch(q, false), 90);
 	});
@@ -173,6 +169,13 @@
 			close();
 			return;
 		}
+		if (e.key === 'Tab') {
+			e.preventDefault();
+			mode = mode === 'search' ? 'ai' : 'search';
+			activeIdx = -1;
+			tick().then(() => inputEl?.focus());
+			return;
+		}
 		if (mode === 'ai') {
 			if (e.key === 'Enter' && !e.shiftKey) {
 				e.preventDefault();
@@ -180,26 +183,21 @@
 			}
 			return;
 		}
-		if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && query.trim()) {
-			e.preventDefault();
-			runAi();
-			return;
-		}
 		if (e.key === 'ArrowDown' && rows.length) {
 			e.preventDefault();
-			activeIdx = (activeIdx + 1) % rows.length;
+			activeIdx = activeIdx < 0 ? 0 : (activeIdx + 1) % rows.length;
 		} else if (e.key === 'ArrowUp' && rows.length) {
 			e.preventDefault();
-			activeIdx = (activeIdx - 1 + rows.length) % rows.length;
+			activeIdx = activeIdx <= 0 ? rows.length - 1 : activeIdx - 1;
 		} else if (e.key === 'Enter') {
 			e.preventDefault();
 			const q = query.trim();
-			// If nothing matched keyword search yet, Enter immediately runs EmbeddingGemma semantic search!
-			if (items.length === 0 && q.length >= 2 && semanticRanFor !== q) {
+			// Unless the user explicitly arrow-keyed to a result, Enter runs semantic search!
+			if (activeIdx < 0 && q.length >= 2 && semanticRanFor !== q) {
 				runSearch(q, true);
 				return;
 			}
-			const chosen = rows[activeIdx] ?? rows[0];
+			const chosen = activeIdx >= 0 ? rows[activeIdx] : rows[0];
 			if (chosen) activate(chosen);
 		}
 	}
@@ -219,14 +217,14 @@
 {#if open}
 	<!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
 	<div class="cmdk-backdrop" onclick={(e) => e.target === e.currentTarget && close()}>
-		<div class="cmdk-modal" role="dialog" aria-modal="true" aria-label="Search Hub or ask AI">
+		<div class="cmdk-modal" role="dialog" aria-modal="true" aria-label="Search Hub or ask Badge">
 			<div class="cmdk-top">
 				<div class="seg cmdk-tabs" role="tablist">
-					<button type="button" class:active={mode === 'search'} onclick={() => { mode = 'search'; tick().then(() => inputEl?.focus()); }}>
+					<button type="button" class:active={mode === 'search'} onclick={() => { mode = 'search'; activeIdx = -1; tick().then(() => inputEl?.focus()); }}>
 						Search
 					</button>
 					<button type="button" class:active={mode === 'ai'} onclick={() => { mode = 'ai'; tick().then(() => inputEl?.focus()); }}>
-						Ask AI · MCP
+						<img src="/badge.svg" alt="" width="16" height="15" style="vertical-align: -2px; margin-right: 4px;" />Ask Badge
 					</button>
 				</div>
 				<button type="button" class="link-btn small" onclick={close}>Esc</button>
@@ -237,13 +235,13 @@
 					bind:this={inputEl}
 					bind:value={query}
 					placeholder={mode === 'ai'
-						? 'Ask anything about the club or tell the Hub to do something (e.g. create subteams, tasks)…'
-						: 'Search everything in the Hub… (Enter for semantic search · ⌘↵ for AI)'}
+						? 'Ask Badge anything or tell Badge to do something (Tab to switch to Search)…'
+						: 'Search everything in the Hub… (Enter for semantic search · Tab for Badge)'}
 					onkeydown={handleInputKeydown}
 				/>
 				{#if mode === 'ai'}
 					<button type="button" class="btn small primary" disabled={aiRunning || !query.trim()} onclick={() => runAi()}>
-						{aiRunning ? 'Running…' : 'Run'}
+						{aiRunning ? 'Running…' : 'Ask'}
 					</button>
 				{/if}
 			</div>
@@ -267,16 +265,12 @@
 									<span class="cmdk-item-title">
 										{row.type === 'item'
 											? row.item.title
-											: row.type === 'semantic'
-												? `Semantic search for “${row.q}”`
-												: `Ask Hub AI / MCP: “${row.q}”`}
+											: `Semantic search for “${row.q}”`}
 									</span>
 									<span class="cmdk-item-sub">
 										{row.type === 'item'
 											? row.item.subtitle
-											: row.type === 'semantic'
-												? 'Search by meaning across the whole Hub using Google EmbeddingGemma'
-												: 'Answer questions or execute Hub MCP tools directly'}
+											: 'Press Enter to search by meaning across the Hub with Google EmbeddingGemma'}
 									</span>
 								</div>
 								<span class="cmdk-badge">
@@ -284,9 +278,7 @@
 										? row.item.semantic
 											? `${KIND_LABELS[row.item.kind]} · AI`
 											: KIND_LABELS[row.item.kind]
-										: row.type === 'semantic'
-											? 'Enter ↵'
-											: '⌘↵'}
+										: 'Enter ↵'}
 								</span>
 							</button>
 						{/each}
