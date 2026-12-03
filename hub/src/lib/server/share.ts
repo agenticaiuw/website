@@ -105,7 +105,8 @@ export function renderOgHtml(opts: {
 	return new Response(lines.join('\n'), {
 		headers: {
 			'Content-Type': 'text/html; charset=utf-8',
-			'Cache-Control': 'public, max-age=120'
+			'Cache-Control': 'private, no-store',
+			Vary: 'User-Agent, Cookie'
 		}
 	});
 }
