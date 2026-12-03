@@ -183,6 +183,8 @@
 						viewerId={v.id}
 						canEditUpdates={data.editable}
 						mayWriteUpdate={data.mayUpdate}
+						requestsUpdates={data.requestsUpdates}
+						{roster}
 						{actionPeople}
 						defaultDue={data.defaultDue}
 					/>

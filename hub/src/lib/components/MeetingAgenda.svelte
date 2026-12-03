@@ -17,6 +17,8 @@
 		viewerId = 0,
 		canEditUpdates = false,
 		mayWriteUpdate = false,
+		requestsUpdates = false,
+		roster = [],
 		actionPeople = [],
 		defaultDue = '',
 		children
@@ -33,6 +35,8 @@
 		viewerId?: number;
 		canEditUpdates?: boolean;
 		mayWriteUpdate?: boolean;
+		requestsUpdates?: boolean;
+		roster?: { id: number; name: string }[];
 		actionPeople?: { id: number; name: string }[];
 		defaultDue?: string;
 		children?: Snippet;
@@ -88,6 +92,19 @@
 	});
 	const displayedAgenda = $derived(agendaOverride ?? fullAgenda);
 	const displayedUpdates = $derived(updatesOverride ?? updates);
+	// For meetings that request written updates, include every expected roster member (blank until they write).
+	const updateCards = $derived.by(() => {
+		const byId = new Map(displayedUpdates.map((u) => [u.member_id, u]));
+		const out: { member_id: number; name: string; body: string }[] = [...displayedUpdates];
+		if (requestsUpdates) {
+			for (const r of roster) {
+				if (byId.has(r.id)) continue;
+				if (r.id === m.host_id || r.id === m.cohost_id) continue;
+				out.push({ member_id: r.id, name: r.name, body: '' });
+			}
+		}
+		return out;
+	});
 
 	let presenting = $state(false);
 	let presentDirty = $state(false);
@@ -184,7 +201,12 @@
 	function handleUpdateChange(memberId: number, nextBody: string, immediate = false) {
 		const current = displayedUpdates.slice();
 		const idx = current.findIndex((u) => u.member_id === memberId);
-		if (idx !== -1) current[idx] = { ...current[idx], body: nextBody };
+		if (idx !== -1) {
+			current[idx] = { ...current[idx], body: nextBody };
+		} else if (nextBody.trim()) {
+			const name = roster.find((r) => r.id === memberId)?.name ?? actionPeople.find((p) => p.id === memberId)?.name ?? 'Member';
+			current.push({ member_id: memberId, name, body: nextBody });
+		}
 		updatesOverride = current;
 
 		const prev = updateTimers.get(memberId);
@@ -295,18 +317,15 @@
 </script>
 
 {#snippet writtenUpdatesBlock(inPresent: boolean)}
-	{#if displayedUpdates.length > 0 || (mayWriteUpdate && !inPresent)}
+	{#if updateCards.length > 0}
 		<div class="agenda-updates" class:present-updates={inPresent} id={inPresent ? undefined : 'updates'}>
 			<div class="agenda-updates-head" id={inPresent ? undefined : 'write-update'}>
 				<h3 class="agenda-updates-title">Written updates</h3>
-				{#if !inPresent && mayWriteUpdate && !myUpdate}
-					<button type="button" class="link-btn small" onclick={startMyNewUpdate}>+ Add your update</button>
-				{/if}
 			</div>
-			{#each displayedUpdates as u (u.member_id)}
+			{#each updateCards as u (u.member_id)}
 				<div class="agenda-update-item">
 					<p class="update-who">
-						<a href="/people/{u.member_id}">{u.name}</a>
+						<a href="/people/{u.member_id}" target="_blank" rel="noopener noreferrer">{u.name}</a>
 					</p>
 					<AgendaDocEditor
 						value={u.body}
@@ -320,7 +339,7 @@
 						{inPresent}
 						readOnly={!canEditUpdate(u.member_id)}
 						bulletStyle="bullet"
-						appendLabel={mode === 'during' ? '+ Add blue note below…' : '+ Add line…'}
+						appendLabel={u.body.trim() ? (mode === 'during' ? '+ Add blue note…' : '+ Add line…') : ' '}
 						onChange={(next, immediate) => handleUpdateChange(u.member_id, next, immediate)}
 						onSaveNow={() => persistUpdate(u.member_id, u.body)}
 						onActionCreated={() => {

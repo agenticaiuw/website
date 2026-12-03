@@ -106,11 +106,20 @@
 	// Sync external value changes (e.g. meeting switch or initial load) without clobbering active typing.
 	$effect(() => {
 		if (value !== lastSynced) {
-			const parsed = parseMarkdownToBlocks(value);
-			blocks = parsed.length ? parsed : [{ id: uid(), kind: 'check', checked: false, text: '' }];
+			blocks = parseMarkdownToBlocks(value);
 			lastSynced = value;
 		}
 	});
+
+	function handleBlockBlur(id: string) {
+		if (slashOpen) return;
+		focusedId = null;
+		// Prune empty non-divider blocks on blur so cards stay clean and blank without stray placeholder bullets.
+		const next = blocks.filter((b) => b.kind === 'divider' || b.text.trim() !== '');
+		if (next.length !== blocks.length) {
+			blocks = next;
+		}
+	}
 
 	function emitChange(immediate = false) {
 		const md = serializeBlocksToMarkdown(blocks);
@@ -491,9 +500,7 @@
 							onkeydown={(e) => handleKeydown(i, e)}
 							onpaste={(e) => handlePaste(i, e)}
 							onclick={(e) => detectSlash(b, e.currentTarget)}
-							onblur={() => {
-								if (!slashOpen) focusedId = null;
-							}}
+							onblur={() => handleBlockBlur(b.id)}
 						></textarea>
 					{:else}
 						<!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
@@ -521,9 +528,7 @@
 							onkeydown={(e) => handleKeydown(i, e)}
 							onpaste={(e) => handlePaste(i, e)}
 							onclick={(e) => detectSlash(b, e.currentTarget)}
-							onblur={() => {
-								if (!slashOpen) focusedId = null;
-							}}
+							onblur={() => handleBlockBlur(b.id)}
 						></textarea>
 					{:else}
 						<!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
@@ -551,9 +556,7 @@
 							onkeydown={(e) => handleKeydown(i, e)}
 							onpaste={(e) => handlePaste(i, e)}
 							onclick={(e) => detectSlash(b, e.currentTarget)}
-							onblur={() => {
-								if (!slashOpen) focusedId = null;
-							}}
+							onblur={() => handleBlockBlur(b.id)}
 						></textarea>
 					{:else}
 						<!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
@@ -581,9 +584,7 @@
 							onkeydown={(e) => handleKeydown(i, e)}
 							onpaste={(e) => handlePaste(i, e)}
 							onclick={(e) => detectSlash(b, e.currentTarget)}
-							onblur={() => {
-								if (!slashOpen) focusedId = null;
-							}}
+							onblur={() => handleBlockBlur(b.id)}
 						></textarea>
 					{:else}
 						<!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->

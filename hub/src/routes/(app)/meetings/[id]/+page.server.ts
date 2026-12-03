@@ -199,6 +199,7 @@ export const load: PageServerLoad = async ({ params, url, locals: { env, viewer:
 		},
 		summary,
 		updates,
+		requestsUpdates,
 		// Everyone expected (except the host/co-host, who writes the agenda) who hasn't written an update yet.
 		noUpdate:
 			requestsUpdates && m.kind === 'meeting'
