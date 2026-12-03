@@ -4,6 +4,7 @@ import { isExec } from '$lib/perm';
 import { all } from '$lib/server/db';
 import { semanticSearchHub, syncHubEmbeddings, type EmbedKind } from '$lib/server/embeddings';
 import { pagesFor as kbPagesFor } from '$lib/server/knowledge';
+import { SECTIONS } from '$lib/server/site/schema';
 import type { RequestHandler } from './$types';
 
 export type HubLinkItem = {
@@ -28,7 +29,7 @@ export const GET: RequestHandler = async ({ url, locals: { env, viewer: v } }) =
 
 	const want = (k: HubLinkItem['kind']) => kind === 'all' || kind === k;
 
-	const [people, teams, subteams, kbPages, tasks, boardTasks, meetings, emails, contacts, files, semanticHits] = await Promise.all([
+	const [people, teams, subteams, kbPages, siteVarRows, tasks, boardTasks, meetings, emails, contacts, files, semanticHits] = await Promise.all([
 		want('person')
 			? all<{ id: number; name: string; email: string }>(
 					db,
@@ -70,6 +71,12 @@ export const GET: RequestHandler = async ({ url, locals: { env, viewer: v } }) =
 							.slice(0, 8)
 					)
 					.catch(() => [])
+			: Promise.resolve([]),
+		want('kb') && q
+			? all<{ section: string; slug: string; title: string }>(
+					db,
+					`SELECT f.section, p.slug, p.title FROM kb_website_fields f JOIN kb_pages p ON p.id = f.page_id WHERE p.removed_at = ''`
+				).catch(() => [])
 			: Promise.resolve([]),
 		want('task')
 			? all<{ id: number; title: string; assignee: string; due_date: string }>(
@@ -196,6 +203,23 @@ export const GET: RequestHandler = async ({ url, locals: { env, viewer: v } }) =
 	for (const p of people) push({ kind: 'person', id: String(p.id), title: p.name, subtitle: p.email, href: `/people/${p.id}` });
 	for (const t of teams) push({ kind: 'team', id: String(t.id), title: t.name, subtitle: t.kind === 'exec' ? 'Exec team' : 'Team', href: `/teams/${t.id}` });
 	for (const s of subteams) push({ kind: 'subteam', id: String(s.id), title: `${s.team_name} · ${s.name}`, subtitle: `Subteam of ${s.team_name}`, href: `/teams/${s.team_id}/subteams/${s.id}` });
+	if (q && siteVarRows.length) {
+		const mapBySec = new Map(siteVarRows.map((r) => [r.section, r]));
+		for (const sec of SECTIONS) {
+			const mapped = mapBySec.get(sec.key);
+			if (!mapped) continue;
+			const fieldText = sec.fields.map((f) => `${f.k} ${f.label}`).join(' ').toLowerCase();
+			if (sec.key.includes(q) || sec.title.toLowerCase().includes(q) || sec.where.toLowerCase().includes(q) || fieldText.includes(q)) {
+				push({
+					kind: 'kb',
+					id: `site:${sec.key}`,
+					title: `${sec.title} (Website variable)`,
+					subtitle: `${sec.fields.map((f) => f.label).slice(0, 4).join(' · ')} · on ${mapped.title}`,
+					href: `/handbook/${mapped.slug}?edit#${sec.key}`
+				});
+			}
+		}
+	}
 	for (const k of kbPages) {
 		const isTeamDoc = k.team_id != null;
 		const title = isTeamDoc && !/(document|doc|page)$/i.test(k.title.trim()) ? `${k.title} Team Document` : k.title;

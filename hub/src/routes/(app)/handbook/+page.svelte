@@ -53,6 +53,20 @@
 {/if}
 
 {#if !editingLayout}
+{#if data.websiteVars?.length}
+	<section class="card kb-area" aria-label="Website and club variables">
+		<h2 class="section-title">Website &amp; club variables</h2>
+		<p class="hint kb-area-desc">Shared facts and copy shown across agenticaiuw.com and live <code>&#123;&#123;variables&#125;&#125;</code> in the Knowledge Base. Edit any block directly on its KB page.</p>
+		<ul class="kb-list">
+			{#each data.websiteVars as v (v.key)}
+				<li>
+					<a href={canRunBusiness(data.viewer) ? v.editHref : v.href}>{v.title}</a>
+					<span class="hint">{v.fields} · on {v.pageTitle}</span>
+				</li>
+			{/each}
+		</ul>
+	</section>
+{/if}
 {#if data.archive.length}
 	<details class="card disclose kb-area" id="archive" open={page.url.hash === '#archive'}>
 		<summary>File archive</summary>

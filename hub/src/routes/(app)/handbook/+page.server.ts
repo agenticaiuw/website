@@ -6,12 +6,13 @@ import { id, readForm, str } from '$lib/server/form';
 import { saveLayout } from '$lib/server/kb-layout';
 import { buildStructureDocument, latestStructureCommit, loadKbConfig } from '$lib/server/kb-structure';
 import { createPage, pagesFor, type Audience } from '$lib/server/knowledge';
+import { SECTIONS } from '$lib/server/site/schema';
 import { sectionData } from '$lib/server/site/store';
 import { isExec } from '$lib/perm';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals: { env, viewer: v } }) => {
-	const [readable, files, metadata, config, teamsSite] = await Promise.all([
+	const [readable, files, metadata, config, teamsSite, fieldMappings] = await Promise.all([
 		pagesFor(env.DB, v),
 		visibleFiles(env.DB, v),
 		all<{ id: number; published: number; edited_at: string | null }>(
@@ -22,8 +23,25 @@ export const load: PageServerLoad = async ({ locals: { env, viewer: v } }) => {
 			FROM kb_pages p WHERE p.removed_at=''`
 		),
 		loadKbConfig(env.DB),
-		sectionData(env.DB, 'teams')
+		sectionData(env.DB, 'teams'),
+		all<{ section: string; slug: string; title: string }>(
+			env.DB,
+			`SELECT f.section, p.slug, p.title FROM kb_website_fields f JOIN kb_pages p ON p.id = f.page_id WHERE p.removed_at = ''`
+		).catch(() => [])
 	]);
+	const mappingBySection = new Map(fieldMappings.map((m) => [m.section, m]));
+	const websiteVars = SECTIONS.filter((s) => mappingBySection.has(s.key)).map((s) => {
+		const m = mappingBySection.get(s.key)!;
+		return {
+			key: s.key,
+			title: s.title,
+			where: s.where,
+			fields: s.fields.map((f) => f.label).slice(0, 6).join(' · '),
+			pageTitle: m.title,
+			href: `/handbook/${m.slug}#${s.key}`,
+			editHref: `/handbook/${m.slug}?edit#${s.key}`
+		};
+	});
 	const publishedTeamIds = new Set(
 		(Array.isArray(teamsSite.data.items) ? (teamsSite.data.items as Record<string, unknown>[]) : [])
 			.map((i) => Number(i?.team))
@@ -57,6 +75,7 @@ export const load: PageServerLoad = async ({ locals: { env, viewer: v } }) => {
 		zone: env.TIMEZONE,
 		terminology: config.terminology,
 		areas,
+		websiteVars,
 		structure,
 		structureBase: structureHead?.id ?? 0,
 		archive: files
