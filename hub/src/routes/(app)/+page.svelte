@@ -61,10 +61,18 @@
 			<h2 class="section-title">Waiting on others <span class="count">{waiting}</span></h2>
 			<TaskList tasks={data.assignedByMe} {today} viewer={v} show={['assignee', 'team', 'meeting']} back="/" groups={data.groups} />
 		{/if}
+		{#if data.recentDone.length > 0}
+			<h2 class="section-title">Recently completed <span class="count">{data.recentDone.length}</span></h2>
+			<TaskList tasks={data.recentDone} {today} viewer={v} show={['team', 'meeting']} back="/" />
+		{/if}
 	</section>
 	<aside>
 		<h2 class="section-title">Coming up</h2>
 		<MeetingList meetings={data.upcoming} {today} updateDue={data.updateDue} />
+		{#if data.recentMeetings.length > 0}
+			<h2 class="section-title" style="margin-top: 22px;">Recent meetings</h2>
+			<MeetingList meetings={data.recentMeetings} {today} />
+		{/if}
 		<p class="hours-line">
 			{#if v.available_hours == null}Your weekly hours aren’t set.{:else}You’re available <b>{v.available_hours} h</b> a week.{/if}
 			<button type="button" class="link-btn" aria-haspopup="dialog" aria-controls="edit-availability" use:opensDialog={'edit-availability'}>

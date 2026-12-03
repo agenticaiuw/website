@@ -154,18 +154,6 @@
 					</div>
 				{/if}
 			</div>
-			{#if !stats && t.status === 'open'}
-				{@const started = !!t.board_in_progress}
-				{#if canCompleteTask(viewer, t)}
-					<form method="post" action="/tasks/{t.id}/board-move" class="inline stage-form">
-						<input type="hidden" name="back" value={back} />
-						<input type="hidden" name="status" value={started ? 'open' : 'in_progress'} />
-						<button class="stage{started ? ' on' : ''}" title={started ? 'Back to to do' : 'Mark in progress'}>{started ? 'In progress' : 'Start'}</button>
-					</form>
-				{:else if started}
-					<span class="stage on">In progress</span>
-				{/if}
-			{/if}
 			{#if open}<Due task={open} {today} />{/if}
 			{#if removable && by === 'assignee' && canManageTask(viewer, t)}
 				<form
@@ -205,7 +193,6 @@
 					{#if activeSelected.length > 0}
 						<div class="task-bulk-actions">
 							<button type="button" class="btn small primary" disabled={bulkBusy} onclick={() => runBulk('done')}>Mark done</button>
-							<button type="button" class="btn small" disabled={bulkBusy} onclick={() => runBulk('in_progress')}>In progress</button>
 							{#if canManageAnySelected}
 								<div class="task-bulk-due">
 									<input type="date" bind:value={bulkDue} aria-label="New due date" disabled={bulkBusy} />

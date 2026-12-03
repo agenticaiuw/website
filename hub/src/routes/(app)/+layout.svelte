@@ -2,6 +2,7 @@
 	import { onMount, type Snippet } from 'svelte';
 	import { afterNavigate, goto, invalidateAll, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
+	import CommandPalette from '$lib/components/CommandPalette.svelte';
 	import GlobalSlashHost from '$lib/components/GlobalSlashHost.svelte';
 	import Notice from '$lib/components/Notice.svelte';
 	import { ERRORS, FLASH } from '$lib/flash';
@@ -73,6 +74,7 @@
 	const openWork = $derived(data.openWork);
 
 	// X-style "More" flyout that expands to the right of the sidebar (fixed so sidebar overflow never clips it).
+	let cmdkOpen = $state(false);
 	let moreOpen = $state(false);
 	let moreBtn = $state<HTMLButtonElement | null>(null);
 	let morePop = $state<HTMLDivElement | null>(null);
@@ -309,6 +311,13 @@
 			</a>
 			<a href="https://agenticaiuw.com" class="site-back-btn" title="Back to agenticaiuw.com">Website ↗</a>
 		</div>
+		<button type="button" class="sidebar-cmdk-btn" onclick={() => (cmdkOpen = true)} aria-label="Search Hub or ask AI">
+			<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+				<circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
+			</svg>
+			<span>Search / AI</span>
+			<kbd>⌘K</kbd>
+		</button>
 		<nav class="nav" aria-label="Main">
 			{#each links as [key, href, label]}
 				<a {href} aria-current={active === key || (key === 'handbook' && active === 'site') ? 'page' : undefined}>
@@ -515,5 +524,38 @@
 			{/key}
 		</div>
 		<GlobalSlashHost />
+		<CommandPalette bind:open={cmdkOpen} />
 	</main>
 </div>
+
+<style>
+	.sidebar-cmdk-btn {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		width: calc(100% - 20px);
+		margin: 0 10px 10px;
+		padding: 7px 10px;
+		border-radius: 9px;
+		border: 1px solid var(--line);
+		background: color-mix(in srgb, var(--surface-2) 65%, var(--bg));
+		color: var(--muted);
+		font: 500 0.84rem/1.2 var(--sans);
+		cursor: pointer;
+		transition: border-color 0.14s ease, color 0.14s ease, background-color 0.14s ease;
+	}
+	.sidebar-cmdk-btn:hover {
+		border-color: color-mix(in srgb, var(--blue, #60a5fa) 45%, var(--line));
+		color: var(--fg);
+		background: var(--raised);
+	}
+	.sidebar-cmdk-btn kbd {
+		margin-left: auto;
+		font: 600 0.7rem/1.1 var(--sans);
+		padding: 2px 5px;
+		border-radius: 5px;
+		background: var(--surface);
+		border: 1px solid var(--line);
+		color: var(--muted);
+	}
+</style>

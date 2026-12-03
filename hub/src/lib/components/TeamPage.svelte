@@ -350,7 +350,9 @@
 		</nav>
 
 		{#if tab === 'docs'}
-			{#if data.onTeam && (data.upcoming.length > 0 || openTasks.length > 0)}
+			{@const recentDone = data.legacy.filter((t) => t.status === 'done').slice(0, 5)}
+			{@const recentMeetings = data.past.slice(0, 4)}
+			{#if data.onTeam && (data.upcoming.length > 0 || openTasks.length > 0 || recentDone.length > 0 || recentMeetings.length > 0)}
 				<div class="team-next">
 					{#if data.upcoming.length > 0}
 						<section>
@@ -372,6 +374,18 @@
 							</ul>
 						</section>
 					{/each}
+					{#if recentDone.length > 0}
+						<section>
+							<h2 class="section-title">Recently completed <span class="count">{recentDone.length}</span></h2>
+							<TaskList tasks={recentDone} today={data.today} viewer={v} show={['assignee', 'meeting']} back={data.back} />
+						</section>
+					{/if}
+					{#if recentMeetings.length > 0}
+						<section>
+							<h2 class="section-title">Recent meetings</h2>
+							<MeetingList meetings={recentMeetings} today={data.today} />
+						</section>
+					{/if}
 				</div>
 			{/if}
 			<div class="stack">
@@ -473,7 +487,9 @@
 					</section>
 				{/if}
 
-				<SubteamCards root={data.root} subteams={data.subteams} members={data.members} subRoster={data.subRoster} editable={data.editable} />
+				{#if team.kind !== 'exec'}
+					<SubteamCards root={data.root} subteams={data.subteams} members={data.members} subRoster={data.subRoster} editable={data.editable} />
+				{/if}
 
 				{#if data.about?.commits.length}
 					<CommitHistory

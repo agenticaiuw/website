@@ -2,11 +2,10 @@
 
 export const BOARD_STATUSES = [
 	['open', 'To do'],
-	['in_progress', 'In progress'],
 	['done', 'Done'],
 	['dropped', 'Dropped']
 ] as const;
-export type BoardStatus = (typeof BOARD_STATUSES)[number][0];
+export type BoardStatus = 'open' | 'in_progress' | 'done' | 'dropped';
 export type BoardTask = {
 	id: string;
 	team_id: number;
@@ -27,7 +26,7 @@ export type BoardTask = {
 
 export const boardTaskHref = (id: string) => `/board-tasks/${id}`;
 
-/** Where one person's own task sits on the board: To do, In progress, Done or Dropped. */
+/** Where one person's own task sits on the board: To do, Done or Dropped. */
 export function individualStage(task: { status: 'open' | 'done' | 'dropped'; board_in_progress?: number | null }): BoardStatus {
-	return task.status === 'open' && task.board_in_progress ? 'in_progress' : task.status;
+	return task.status;
 }

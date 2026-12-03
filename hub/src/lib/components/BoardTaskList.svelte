@@ -48,16 +48,6 @@
 				</div>
 			</div>
 			{#if claim}<PostButton action="{href}/claim" label="Take it" cls="stage" {back} />{/if}
-			{#if active && movable}
-				{@render move(
-					t,
-					t.status === 'in_progress' ? 'open' : 'in_progress',
-					`stage${t.status === 'in_progress' ? ' on' : ''}`,
-					t.status === 'in_progress' ? 'In progress' : 'Start',
-					t.status === 'in_progress' ? 'Back to to do' : 'Mark in progress'
-				)}
-			{/if}
-			{#if active && !movable && t.status === 'in_progress'}<span class="stage on">In progress</span>{/if}
 			<Due task={{ due_date: t.due_date, status: active ? 'open' : t.status === 'done' ? 'done' : 'dropped' }} {today} />
 		</li>
 	{/each}

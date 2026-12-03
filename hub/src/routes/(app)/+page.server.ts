@@ -12,7 +12,7 @@ export const load: PageServerLoad = async ({ locals: { env, viewer: v } }) => {
 	const db = env.DB;
 	const { date: today, time: nowTime } = clubNow(env.TIMEZONE);
 
-	const [mine, assignedByMe, upcoming, clubOverdue, shared, checkIns] = await Promise.all([
+	const [mine, assignedByMe, upcoming, clubOverdue, shared, checkIns, recentDone, recentMeetings] = await Promise.all([
 		all<TaskRow>(db, `${TASK_SELECT} WHERE t.assignee_id = ? AND t.status = 'open' ORDER BY t.due_date, t.id`, v.id),
 		canAssign(v)
 			? all<TaskRow>(db, `${TASK_SELECT} WHERE t.assigned_by = ? AND t.assignee_id != ? AND t.status = 'open' ORDER BY t.due_date, t.id LIMIT 300`, v.id, v.id)
@@ -29,7 +29,16 @@ export const load: PageServerLoad = async ({ locals: { env, viewer: v } }) => {
 		),
 		isExec(v) ? first<{ n: number; people: number }>(db, "SELECT COUNT(*) AS n, COUNT(DISTINCT assignee_id) AS people FROM tasks WHERE status = 'open' AND due_date < ?", today) : Promise.resolve(null),
 		boardTasks(db, v.id, { assignee: v.id, status: 'open' }),
-		openCheckIns(db, v, env.TIMEZONE)
+		openCheckIns(db, v, env.TIMEZONE),
+		all<TaskRow>(db, `${TASK_SELECT} WHERE t.assignee_id = ? AND t.status = 'done' ORDER BY t.completed_at DESC, t.updated_at DESC LIMIT 5`, v.id),
+		all<MeetingRow>(
+			db,
+			`${MEETING_SELECT} WHERE ${visible(v, MEETING_VISIBLE)} AND NOT (${notOver('m', '?2', '?3')})
+			 ORDER BY m.date DESC, m.time DESC LIMIT 5`,
+			v.id,
+			today,
+			nowTime
+		)
 	]);
 
 	// Meetings this week the viewer is expected at and hasn't written an update for.
@@ -57,6 +66,8 @@ export const load: PageServerLoad = async ({ locals: { env, viewer: v } }) => {
 		upcoming,
 		clubOverdue,
 		shared,
-		checkIns
+		checkIns,
+		recentDone,
+		recentMeetings
 	};
 };
