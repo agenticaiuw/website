@@ -105,7 +105,7 @@
 
 	function openAiForm() {
 		subView = 'ai';
-		aiPrompt = currentLine.replace(/^\s*(?:>|[-*•]\s*(?:\[[ xX]\]\s*)?)+/, '').trim();
+		aiPrompt = '';
 		aiReply = '';
 		aiSteps = [];
 		aiError = '';
@@ -120,11 +120,14 @@
 		aiReply = '';
 		aiSteps = [];
 		try {
-			const ctx = meetingTitle ? `Meeting: ${meetingTitle} (id ${meetingId})` : '';
+			const ctxParts = [
+				meetingTitle ? `Meeting: ${meetingTitle} (id ${meetingId})` : '',
+				currentLine ? `Current bullet / note:\n${currentLine}` : ''
+			].filter(Boolean);
 			const res = await fetch('/hub-assistant', {
 				method: 'POST',
 				headers: { 'content-type': 'application/json', accept: 'application/json' },
-				body: JSON.stringify({ prompt: aiPrompt.trim(), context: ctx })
+				body: JSON.stringify({ prompt: aiPrompt.trim(), context: ctxParts.join('\n\n') })
 			});
 			const data = (await res.json().catch(() => ({}))) as {
 				ok?: boolean;
@@ -740,6 +743,9 @@
 					<span class="slash-head-label">Run Hub AI / MCP action</span>
 					<button type="button" class="link-btn small" onclick={onClose}>Close</button>
 				</div>
+				{#if currentLine}
+					<p class="slash-ai-ctx">Using current note: “{currentLine.replace(/\s+/g, ' ').slice(0, 140)}{currentLine.length > 140 ? '…' : ''}”</p>
+				{/if}
 				{#if aiError}<p class="bad" style="margin: 0; font-size: 0.85rem;">{aiError}</p>{/if}
 				<input
 					bind:this={aiInputEl}
@@ -1120,6 +1126,15 @@
 		flex: 0 0 auto;
 		accent-color: var(--accent, #e53935);
 		cursor: pointer;
+	}
+	.slash-ai-ctx {
+		margin: 0;
+		font-size: 0.78rem;
+		color: var(--muted);
+		padding: 6px 9px;
+		border-radius: 7px;
+		background: color-mix(in srgb, var(--blue, #60a5fa) 10%, var(--surface-2));
+		border: 1px solid color-mix(in srgb, var(--blue, #60a5fa) 22%, var(--line));
 	}
 	.slash-ai-steps {
 		display: flex;

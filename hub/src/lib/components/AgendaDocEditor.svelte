@@ -243,9 +243,19 @@
 			slashStart = offset;
 			slashEnd = pos;
 			slashQuery = q;
-			const fullBefore = el.textContent ?? '';
-			const slashIdx = fullBefore.lastIndexOf('/' + q);
-			slashLine = (slashIdx >= 0 ? fullBefore.slice(0, slashIdx) : '').trim();
+			// Capture the full Markdown of this block (including links like [Product Design](/teams/7)) + its parent bullet if it's a note!
+			const idx = blocks.findIndex((x) => x.id === blockId);
+			const thisMd = domToMarkdown(el).replace(new RegExp(`\\/${q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`), '').trim();
+			let parentLine = '';
+			if (idx > 0 && blocks[idx]?.kind === 'note') {
+				for (let j = idx - 1; j >= 0; j--) {
+					if (blocks[j].kind !== 'note' && blocks[j].kind !== 'divider') {
+						parentLine = blocks[j].text.trim();
+						break;
+					}
+				}
+			}
+			slashLine = parentLine ? `${parentLine}\n${thisMd}` : thisMd;
 			slashOpen = true;
 		} else {
 			slashOpen = false;

@@ -62,7 +62,7 @@ export const POST: RequestHandler = async (event) => {
 		error(400, 'Invalid JSON body.');
 	}
 	const prompt = String(body.prompt ?? '').trim().slice(0, 1000);
-	const context = String(body.context ?? '').trim().slice(0, 600);
+	const context = String(body.context ?? '').trim().slice(0, 1800);
 	if (!prompt) return json({ error: 'Enter an instruction.' }, { status: 400 });
 
 	const dispatch: McpDispatch = async (path, fields = {}) => {
