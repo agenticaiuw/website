@@ -36,15 +36,34 @@
 		return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 	}
 
-	// Inline email & file link pickers
+	// Inline email & file link pickers (with multi-select)
 	let pickerKind = $state<'email' | 'file' | null>(null);
 	let pickerQuery = $state('');
 	let pickerItems = $state<HubLinkItem[]>([]);
 	let pickerLoading = $state(false);
+	let pickerSelected = $state<Record<string, string>>({});
+	let pickerLastIdx = $state<number | null>(null);
+	let linking = $state(false);
 	let pickerTimer: ReturnType<typeof setTimeout> | null = null;
 	let uploadInput: HTMLInputElement | null = $state(null);
 	let uploading = $state(false);
 	let uploadError = $state('');
+
+	const linkedEmailIds = $derived(new Set(data.linkedEmails.map((e) => String(e.id))));
+	const linkedFileKeys = $derived(new Set(data.linkedFiles.map((f) => f.key)));
+	const selectedCount = $derived(Object.keys(pickerSelected).length);
+	const selectableVisible = $derived(
+		pickerItems.filter((item) =>
+			pickerKind === 'email' ? !linkedEmailIds.has(item.id) : !linkedFileKeys.has(item.id)
+		)
+	);
+	const allVisibleSelected = $derived(
+		selectableVisible.length > 0 && selectableVisible.every((item) => item.id in pickerSelected)
+	);
+
+	function isAlreadyLinked(item: HubLinkItem): boolean {
+		return pickerKind === 'email' ? linkedEmailIds.has(item.id) : linkedFileKeys.has(item.id);
+	}
 
 	async function fetchPicker(kind: 'email' | 'file', q: string) {
 		pickerLoading = true;
@@ -55,6 +74,7 @@
 			if (res.ok) {
 				const body = (await res.json()) as { items?: HubLinkItem[] };
 				pickerItems = body.items ?? [];
+				pickerLastIdx = null;
 			}
 		} finally {
 			pickerLoading = false;
@@ -64,10 +84,13 @@
 	function openPicker(kind: 'email' | 'file') {
 		if (pickerKind === kind) {
 			pickerKind = null;
+			pickerSelected = {};
 			return;
 		}
 		pickerKind = kind;
 		pickerQuery = '';
+		pickerSelected = {};
+		pickerLastIdx = null;
 		void fetchPicker(kind, '');
 	}
 
@@ -79,15 +102,53 @@
 		pickerTimer = setTimeout(() => void fetchPicker(k, q), 100);
 	});
 
-	async function linkItem(kind: 'email' | 'file', refId: string, label: string) {
-		const fd = new FormData();
-		fd.set('kind', kind);
-		fd.set('ref_id', refId);
-		fd.set('label', label);
-		await fetch('?/link', { method: 'POST', body: fd, headers: { accept: 'application/json' } });
-		pickerKind = null;
-		pickerQuery = '';
-		await invalidateAll();
+	function togglePickerItem(item: HubLinkItem, idx: number, shiftKey = false) {
+		if (isAlreadyLinked(item)) return;
+		const next = { ...pickerSelected };
+		const checking = !(item.id in next);
+		if (shiftKey && pickerLastIdx !== null) {
+			const [start, end] = idx < pickerLastIdx ? [idx, pickerLastIdx] : [pickerLastIdx, idx];
+			for (let i = start; i <= end; i++) {
+				const rowItem = pickerItems[i];
+				if (!rowItem || isAlreadyLinked(rowItem)) continue;
+				if (checking) next[rowItem.id] = rowItem.title;
+				else delete next[rowItem.id];
+			}
+		} else if (checking) {
+			next[item.id] = item.title;
+		} else {
+			delete next[item.id];
+		}
+		pickerSelected = next;
+		pickerLastIdx = idx;
+	}
+
+	function toggleAllVisible() {
+		const next = { ...pickerSelected };
+		if (allVisibleSelected) {
+			for (const item of selectableVisible) delete next[item.id];
+		} else {
+			for (const item of selectableVisible) next[item.id] = item.title;
+		}
+		pickerSelected = next;
+	}
+
+	async function linkSelected() {
+		if (!pickerKind || !selectedCount || linking) return;
+		linking = true;
+		try {
+			const items = Object.entries(pickerSelected).map(([ref_id, label]) => ({ ref_id, label }));
+			const fd = new FormData();
+			fd.set('kind', pickerKind);
+			fd.set('items', JSON.stringify(items));
+			await fetch('?/link', { method: 'POST', body: fd, headers: { accept: 'application/json' } });
+			pickerKind = null;
+			pickerQuery = '';
+			pickerSelected = {};
+			await invalidateAll();
+		} finally {
+			linking = false;
+		}
 	}
 
 	async function uploadAndLink(files: FileList | null) {
@@ -235,12 +296,38 @@
 				{:else if pickerItems.length === 0}
 					<p class="muted small" style="margin: 0;">No matching emails.</p>
 				{:else}
+					<div class="outreach-picker-bar">
+						<button type="button" class="link-btn small" onclick={toggleAllVisible} disabled={selectableVisible.length === 0}>
+							{allVisibleSelected ? 'Deselect visible' : `Select all (${selectableVisible.length})`}
+						</button>
+						<div style="display: flex; align-items: center; gap: 8px;">
+							{#if selectedCount > 0}
+								<button type="button" class="link-btn small muted" onclick={() => (pickerSelected = {})}>Clear</button>
+							{/if}
+							<button type="button" class="btn small primary" disabled={!selectedCount || linking} onclick={linkSelected}>
+								{linking ? 'Linking…' : selectedCount ? `Link selected (${selectedCount})` : 'Select emails'}
+							</button>
+						</div>
+					</div>
 					<ul class="outreach-picker-list">
-						{#each pickerItems as item (item.id)}
+						{#each pickerItems as item, idx (item.id)}
+							{@const linked = isAlreadyLinked(item)}
+							{@const checked = item.id in pickerSelected}
 							<li>
-								<button type="button" class="outreach-picker-item" onclick={() => linkItem('email', item.id, item.title)}>
-									<span><strong>{item.title}</strong></span>
-									<span class="muted small">{item.subtitle}</span>
+								<button
+									type="button"
+									class="outreach-picker-item"
+									class:selected={checked}
+									class:linked
+									disabled={linked}
+									onclick={(e) => togglePickerItem(item, idx, e.shiftKey)}
+								>
+									<input type="checkbox" {checked} disabled={linked} tabindex={-1} aria-hidden="true" />
+									<span class="outreach-picker-text">
+										<strong>{item.title}</strong>
+										<span class="muted small">{item.subtitle}</span>
+									</span>
+									{#if linked}<span class="tag small">Linked</span>{/if}
 								</button>
 							</li>
 						{/each}
@@ -260,7 +347,7 @@
 							</span>
 						</a>
 						{#if email.link_id}
-							<form method="post" action="?/unlink">
+							<form method="post" action="?/unlink" use:enhance>
 								<input type="hidden" name="link_id" value={email.link_id} />
 								<button class="link-btn small muted" title="Unlink email">Remove</button>
 							</form>
@@ -301,12 +388,38 @@
 				{:else if pickerItems.length === 0}
 					<p class="muted small" style="margin: 0;">No matching files.</p>
 				{:else}
+					<div class="outreach-picker-bar">
+						<button type="button" class="link-btn small" onclick={toggleAllVisible} disabled={selectableVisible.length === 0}>
+							{allVisibleSelected ? 'Deselect visible' : `Select all (${selectableVisible.length})`}
+						</button>
+						<div style="display: flex; align-items: center; gap: 8px;">
+							{#if selectedCount > 0}
+								<button type="button" class="link-btn small muted" onclick={() => (pickerSelected = {})}>Clear</button>
+							{/if}
+							<button type="button" class="btn small primary" disabled={!selectedCount || linking} onclick={linkSelected}>
+								{linking ? 'Linking…' : selectedCount ? `Link selected (${selectedCount})` : 'Select files'}
+							</button>
+						</div>
+					</div>
 					<ul class="outreach-picker-list">
-						{#each pickerItems as item (item.id)}
+						{#each pickerItems as item, idx (item.id)}
+							{@const linked = isAlreadyLinked(item)}
+							{@const checked = item.id in pickerSelected}
 							<li>
-								<button type="button" class="outreach-picker-item" onclick={() => linkItem('file', item.id, item.title)}>
-									<span><strong>{item.title}</strong></span>
-									<span class="muted small">{item.subtitle}</span>
+								<button
+									type="button"
+									class="outreach-picker-item"
+									class:selected={checked}
+									class:linked
+									disabled={linked}
+									onclick={(e) => togglePickerItem(item, idx, e.shiftKey)}
+								>
+									<input type="checkbox" {checked} disabled={linked} tabindex={-1} aria-hidden="true" />
+									<span class="outreach-picker-text">
+										<strong>{item.title}</strong>
+										<span class="muted small">{item.subtitle}</span>
+									</span>
+									{#if linked}<span class="tag small">Linked</span>{/if}
 								</button>
 							</li>
 						{/each}
@@ -324,7 +437,7 @@
 							<span class="muted small">{formatSize(f.size)}</span>
 						</a>
 						{#if f.link_id}
-							<form method="post" action="?/unlink">
+							<form method="post" action="?/unlink" use:enhance>
 								<input type="hidden" name="link_id" value={f.link_id} />
 								<button class="link-btn small muted" title="Unlink file">Remove</button>
 							</form>
@@ -432,12 +545,20 @@
 		border: 1px solid var(--line);
 		background: color-mix(in srgb, var(--surface-2) 55%, var(--bg));
 	}
+	.outreach-picker-bar {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		padding: 2px 2px 4px;
+		border-bottom: 1px solid var(--line);
+	}
 	.outreach-picker-item {
 		width: 100%;
 		display: flex;
-		flex-direction: column;
-		align-items: flex-start;
-		gap: 2px;
+		align-items: center;
+		gap: 10px;
 		text-align: left;
 		padding: 7px 10px;
 		border-radius: 8px;
@@ -446,9 +567,34 @@
 		color: var(--fg);
 		cursor: pointer;
 	}
-	.outreach-picker-item:hover {
+	.outreach-picker-item input[type='checkbox'] {
+		width: auto;
+		margin: 0;
+		flex: none;
+		pointer-events: none;
+		accent-color: var(--accent, #c5050c);
+	}
+	.outreach-picker-text {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		min-width: 0;
+		flex: 1;
+	}
+	.outreach-picker-text strong {
+		overflow-wrap: anywhere;
+	}
+	.outreach-picker-item:hover:not(:disabled) {
 		background: rgba(255, 255, 255, 0.06);
 		border-color: var(--line);
+	}
+	.outreach-picker-item.selected {
+		background: rgba(197, 5, 12, 0.14);
+		border-color: rgba(197, 5, 12, 0.45);
+	}
+	.outreach-picker-item.linked {
+		opacity: 0.55;
+		cursor: default;
 	}
 	.status-pill {
 		font-weight: 600;

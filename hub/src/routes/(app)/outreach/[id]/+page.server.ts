@@ -104,21 +104,41 @@ export const actions: Actions = {
 		if (!row) error(404, 'Not found');
 		const form = await readForm(request);
 		const kind = str(form.kind, 16);
-		const refId = str(form.ref_id, 200).trim();
-		const label = str(form.label, 200).trim();
-		if ((kind !== 'email' && kind !== 'file') || !refId) {
+		if (kind !== 'email' && kind !== 'file') {
 			redirect(303, `/outreach/${row.id}?error=missing`);
 		}
-		await run(
-			env.DB,
-			`INSERT OR IGNORE INTO outreach_links (outreach_id, kind, ref_id, label) VALUES (?, ?, ?, ?)`,
-			row.id,
-			kind,
-			refId,
-			label
-		);
+		const batch: { ref_id: string; label: string }[] = [];
+		if (form.items) {
+			try {
+				const parsed = JSON.parse(String(form.items));
+				if (Array.isArray(parsed)) {
+					for (const it of parsed) {
+						const refId = str(it?.ref_id, 200).trim();
+						if (refId) batch.push({ ref_id: refId, label: str(it?.label, 200).trim() });
+					}
+				}
+			} catch {
+				// ignore malformed json
+			}
+		} else {
+			const refId = str(form.ref_id, 200).trim();
+			if (refId) batch.push({ ref_id: refId, label: str(form.label, 200).trim() });
+		}
+		if (!batch.length) {
+			redirect(303, `/outreach/${row.id}?error=missing`);
+		}
+		for (const item of batch) {
+			await run(
+				env.DB,
+				`INSERT OR IGNORE INTO outreach_links (outreach_id, kind, ref_id, label) VALUES (?, ?, ?, ?)`,
+				row.id,
+				kind,
+				item.ref_id,
+				item.label
+			);
+		}
 		if ((request.headers.get('accept') ?? '').includes('application/json')) {
-			return json({ ok: true });
+			return json({ ok: true, count: batch.length });
 		}
 		redirect(303, `/outreach/${row.id}?ok=saved`);
 	},
