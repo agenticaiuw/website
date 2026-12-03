@@ -254,7 +254,7 @@ export const GET: RequestHandler = async ({ url, locals: { env, viewer: v } }) =
 		}
 		for (const e of emails) {
 			const date = earliestThreadDate(byThread.get(e.id) ?? [], e.last_at);
-			push({ kind: 'email', id: String(e.id), title: e.subject || '(no subject)', subtitle: [e.sender, date].filter(Boolean).join(' · '), href: `/email/${e.id}` });
+			push({ kind: 'email', id: String(e.id), title: e.subject || '(no subject)', subtitle: [e.sender, date ? `Started ${date}` : ''].filter(Boolean).join(' · '), href: `/email/${e.id}` });
 		}
 	}
 	for (const c of contacts) {

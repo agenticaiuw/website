@@ -354,7 +354,7 @@
 						<a href="/email/{email.id}" target="_blank" rel="noopener noreferrer" class="outreach-link-main">
 							<strong>{email.subject || '(no subject)'}</strong>
 							<span class="muted small">
-								{[email.sender, email.first_on ? formatEmailDate(email.first_on) : email.last_at ? formatTimestamp(email.last_at, data.zone) : ''].filter(Boolean).join(' · ')}
+								{[email.sender, email.first_on ? `Started ${formatEmailDate(email.first_on)}` : email.last_at ? formatTimestamp(email.last_at, data.zone) : ''].filter(Boolean).join(' · ')}
 							</span>
 						</a>
 						{#if email.link_id}
