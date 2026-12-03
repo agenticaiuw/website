@@ -2,6 +2,7 @@ import { error, json } from '@sveltejs/kit';
 import { todayIn } from '$lib/dates';
 import { isExec } from '$lib/perm';
 import { all } from '$lib/server/db';
+import { earliestThreadDate } from '$lib/server/email-date';
 import { semanticSearchHub, syncHubEmbeddings, type EmbedKind } from '$lib/server/embeddings';
 import { pagesFor as kbPagesFor } from '$lib/server/knowledge';
 import { SECTIONS } from '$lib/server/site/schema';
@@ -238,9 +239,23 @@ export const GET: RequestHandler = async ({ url, locals: { env, viewer: v } }) =
 	for (const t of tasks) push({ kind: 'task', id: String(t.id), title: t.title, subtitle: `${t.assignee} · due ${t.due_date}`, href: `/tasks/${t.id}` });
 	for (const b of boardTasks) push({ kind: 'board', id: b.id, title: b.title, subtitle: `${b.team_name} · due ${b.due_date}`, href: `/board-tasks/${b.id}` });
 	for (const m of meetings) push({ kind: 'meeting', id: String(m.id), title: m.title, subtitle: m.date, href: `/meetings/${m.id}` });
-	for (const e of emails) {
-		const date = e.last_at ? e.last_at.slice(0, 10) : '';
-		push({ kind: 'email', id: String(e.id), title: e.subject || '(no subject)', subtitle: [e.sender, date].filter(Boolean).join(' · '), href: `/email/${e.id}` });
+	if (emails.length) {
+		const emailMsgs = await all<{ thread_id: number; created_at: string; text: string }>(
+			db,
+			`SELECT thread_id, created_at, text FROM inbox_messages
+			 WHERE thread_id IN (${emails.map(() => '?').join(', ')})`,
+			...emails.map((e) => e.id)
+		).catch(() => []);
+		const byThread = new Map<number, { created_at: string; text: string }[]>();
+		for (const m of emailMsgs) {
+			const list = byThread.get(m.thread_id) ?? [];
+			list.push(m);
+			byThread.set(m.thread_id, list);
+		}
+		for (const e of emails) {
+			const date = earliestThreadDate(byThread.get(e.id) ?? [], e.last_at);
+			push({ kind: 'email', id: String(e.id), title: e.subject || '(no subject)', subtitle: [e.sender, date].filter(Boolean).join(' · '), href: `/email/${e.id}` });
+		}
 	}
 	for (const c of contacts) {
 		const label = c.organization && c.name ? `${c.organization} (${c.name})` : c.organization || c.name;

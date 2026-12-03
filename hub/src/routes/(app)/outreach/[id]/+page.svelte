@@ -36,6 +36,17 @@
 		return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 	}
 
+	function formatEmailDate(ymd: string): string {
+		if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return '';
+		const d = new Date(`${ymd}T12:00:00Z`);
+		return new Intl.DateTimeFormat('en-US', {
+			timeZone: 'UTC',
+			month: 'short',
+			day: 'numeric',
+			year: 'numeric'
+		}).format(d);
+	}
+
 	// Inline email & file link pickers (with multi-select)
 	let pickerKind = $state<'email' | 'file' | null>(null);
 	let pickerQuery = $state('');
@@ -343,7 +354,7 @@
 						<a href="/email/{email.id}" target="_blank" rel="noopener noreferrer" class="outreach-link-main">
 							<strong>{email.subject || '(no subject)'}</strong>
 							<span class="muted small">
-								{[email.sender, email.last_at ? formatTimestamp(email.last_at, data.zone) : ''].filter(Boolean).join(' · ')}
+								{[email.sender, email.first_on ? formatEmailDate(email.first_on) : email.last_at ? formatTimestamp(email.last_at, data.zone) : ''].filter(Boolean).join(' · ')}
 							</span>
 						</a>
 						{#if email.link_id}

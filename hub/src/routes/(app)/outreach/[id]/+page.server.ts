@@ -1,12 +1,13 @@
 import { error, json, redirect } from '@sveltejs/kit';
 import { backlinksFor } from '$lib/server/backlinks';
 import { all, run } from '$lib/server/db';
+import { earliestThreadDate } from '$lib/server/email-date';
 import { id, readForm, str } from '$lib/server/form';
 import { deleteOutreach, linkHref, outreachById, outreachOptions, readOutreach, saveOutreach } from '$lib/server/outreach';
 import { businessOnly } from '$lib/server/perm';
 import type { Actions, PageServerLoad } from './$types';
 
-export type LinkedEmail = { id: number; subject: string; sender: string; last_at: string; link_id: number | null };
+export type LinkedEmail = { id: number; subject: string; sender: string; first_on: string; last_at: string; link_id: number | null };
 export type LinkedFile = { key: string; name: string; media_type: string; size: number; link_id: number | null };
 
 export const load: PageServerLoad = async ({ params, locals: { env, viewer } }) => {
@@ -43,15 +44,22 @@ export const load: PageServerLoad = async ({ params, locals: { env, viewer } }) 
 	const emailIds = [...emailLinkMap.keys()];
 	const fileKeys = [...fileLinkMap.keys()];
 
-	const [emailsRaw, filesRaw] = await Promise.all([
+	const [emailsRaw, emailMsgs, filesRaw] = await Promise.all([
 		emailIds.length
 			? all<{ id: number; subject: string; last_at: string; sender: string }>(
 					env.DB,
 					`SELECT t.id, t.subject, t.last_at,
 					        COALESCE((SELECT COALESCE(NULLIF(m.from_name, ''), m.from_email) FROM inbox_messages m WHERE m.thread_id = t.id ORDER BY m.created_at DESC, m.id DESC LIMIT 1), '') AS sender
 					 FROM inbox_threads t
-					 WHERE t.id IN (${emailIds.map(() => '?').join(', ')})
-					 ORDER BY t.last_at DESC`,
+					 WHERE t.id IN (${emailIds.map(() => '?').join(', ')})`,
+					...emailIds
+				).catch(() => [])
+			: Promise.resolve([]),
+		emailIds.length
+			? all<{ thread_id: number; created_at: string; text: string }>(
+					env.DB,
+					`SELECT thread_id, created_at, text FROM inbox_messages
+					 WHERE thread_id IN (${emailIds.map(() => '?').join(', ')})`,
 					...emailIds
 				).catch(() => [])
 			: Promise.resolve([]),
@@ -66,10 +74,20 @@ export const load: PageServerLoad = async ({ params, locals: { env, viewer } }) 
 			: Promise.resolve([])
 	]);
 
-	const linkedEmails: LinkedEmail[] = emailsRaw.map((e) => ({
-		...e,
-		link_id: emailLinkMap.get(e.id) ?? null
-	}));
+	const msgsByThread = new Map<number, { created_at: string; text: string }[]>();
+	for (const m of emailMsgs) {
+		const list = msgsByThread.get(m.thread_id) ?? [];
+		list.push(m);
+		msgsByThread.set(m.thread_id, list);
+	}
+
+	const linkedEmails: LinkedEmail[] = emailsRaw
+		.map((e) => ({
+			...e,
+			first_on: earliestThreadDate(msgsByThread.get(e.id) ?? [], e.last_at),
+			link_id: emailLinkMap.get(e.id) ?? null
+		}))
+		.sort((a, b) => (b.first_on || b.last_at).localeCompare(a.first_on || a.last_at));
 	const linkedFiles: LinkedFile[] = filesRaw.map((f) => ({
 		...f,
 		link_id: fileLinkMap.get(f.key) ?? null
