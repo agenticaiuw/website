@@ -89,6 +89,32 @@
 	const linkSelectedList = $derived(Object.values(linkSelected));
 
 	let linkSearchEl: HTMLInputElement | null = $state(null);
+	let uploadInputEl: HTMLInputElement | null = $state(null);
+	let uploadingFile = $state(false);
+
+	async function handleUploadFiles(files: FileList | null) {
+		if (!files?.length || uploadingFile) return;
+		uploadingFile = true;
+		try {
+			const fd = new FormData();
+			if (teamId > 0) fd.set('team_id', String(teamId));
+			for (const f of Array.from(files)) fd.append('files', f);
+			const res = await fetch('/files/upload', { method: 'POST', body: fd });
+			if (res.ok) {
+				const data = (await res.json()) as { files?: { name: string; href: string }[] };
+				const links = (data.files ?? []).map((f) => `[${f.name}](${f.href})`).join(' ');
+				if (links) onInsert(`${links} `);
+				else onClose();
+			} else {
+				onClose();
+			}
+		} catch {
+			onClose();
+		} finally {
+			uploadingFile = false;
+			if (uploadInputEl) uploadInputEl.value = '';
+		}
+	}
 
 	const KIND_LABELS: Record<HubLinkItem['kind'], string> = {
 		person: 'Person',
@@ -425,6 +451,14 @@
 				run: () => openLinkPicker('contact')
 			},
 			{
+				id: 'upload-file',
+				label: 'Upload & insert file…',
+				hint: 'Pick any file from your computer (PDF, image, doc) to upload and insert a link',
+				badge: 'Upload',
+				keywords: ['upload', 'attach', 'insert', 'file', 'pdf', 'image', 'photo', 'doc', 'computer'],
+				run: () => uploadInputEl?.click()
+			},
+			{
 				id: 'link-file',
 				label: 'Link a file…',
 				hint: 'Search club & team library files and insert a link',
@@ -723,6 +757,14 @@
 		}
 	}
 </script>
+
+<input
+	bind:this={uploadInputEl}
+	type="file"
+	multiple
+	style="display: none;"
+	onchange={(e) => handleUploadFiles(e.currentTarget.files)}
+/>
 
 {#if open}
 	<div class="slash-palette" role="dialog" aria-label="Slash commands">

@@ -65,6 +65,30 @@
 		tick().then(() => el?.focus());
 	}
 
+	async function uploadAndInsert(el: HTMLTextAreaElement, files: File[]) {
+		if (!files.length) return;
+		const start = el.selectionStart;
+		const end = el.selectionEnd;
+		const placeholder = files.length === 1 ? `[Uploading ${files[0].name}…]` : `[Uploading ${files.length} files…]`;
+		el.value = el.value.slice(0, start) + placeholder + el.value.slice(end);
+		el.dispatchEvent(new Event('input', { bubbles: true }));
+		try {
+			const fd = new FormData();
+			for (const f of files) fd.append('files', f);
+			const res = await fetch('/files/upload', { method: 'POST', body: fd });
+			if (res.ok) {
+				const data = (await res.json()) as { files?: { name: string; href: string }[] };
+				const links = (data.files ?? []).map((f) => `[${f.name}](${f.href})`).join(' ');
+				el.value = el.value.replace(placeholder, links ? `${links} ` : '');
+			} else {
+				el.value = el.value.replace(placeholder, '');
+			}
+		} catch {
+			el.value = el.value.replace(placeholder, '');
+		}
+		el.dispatchEvent(new Event('input', { bubbles: true }));
+	}
+
 	onMount(() => {
 		const onInput = (e: Event) => {
 			if (isEligible(e.target)) detect(e.target);
@@ -79,13 +103,37 @@
 			if (!open || !isEligible(e.target)) return;
 			menuRef?.handleKey(e);
 		};
+		const onPaste = (e: ClipboardEvent) => {
+			if (!isEligible(e.target)) return;
+			const files = Array.from(e.clipboardData?.files ?? []);
+			if (!files.length) return;
+			e.preventDefault();
+			void uploadAndInsert(e.target, files);
+		};
+		const onDragOver = (e: DragEvent) => {
+			if (!isEligible(e.target)) return;
+			if (e.dataTransfer?.types?.includes('Files')) e.preventDefault();
+		};
+		const onDrop = (e: DragEvent) => {
+			if (!isEligible(e.target)) return;
+			const files = Array.from(e.dataTransfer?.files ?? []);
+			if (!files.length) return;
+			e.preventDefault();
+			void uploadAndInsert(e.target, files);
+		};
 		document.addEventListener('input', onInput, true);
 		document.addEventListener('click', onClick, true);
 		document.addEventListener('keydown', onKeydown, true);
+		document.addEventListener('paste', onPaste, true);
+		document.addEventListener('dragover', onDragOver, true);
+		document.addEventListener('drop', onDrop, true);
 		return () => {
 			document.removeEventListener('input', onInput, true);
 			document.removeEventListener('click', onClick, true);
 			document.removeEventListener('keydown', onKeydown, true);
+			document.removeEventListener('paste', onPaste, true);
+			document.removeEventListener('dragover', onDragOver, true);
+			document.removeEventListener('drop', onDrop, true);
 		};
 	});
 </script>
