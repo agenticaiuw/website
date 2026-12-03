@@ -1,5 +1,6 @@
 import { repeatedSource } from '$lib/server/knowledge-duplicates';
 import { error, fail, redirect } from '@sveltejs/kit';
+import { backlinksFor } from '$lib/server/backlinks';
 import { first, nowIso, run } from '$lib/server/db';
 import { id, readForm, str } from '$lib/server/form';
 import { canRead, canEdit, latestVersion, pageBySlug, slugify, versionById, type KbPage } from '$lib/server/knowledge';
@@ -86,7 +87,8 @@ export const load: PageServerLoad = async ({ params, url, locals: { env, viewer:
 		latestBody: editable && !old ? (latest?.body ?? '') : '',
 		// The {{placeholders}}' values, filled in on the page so each fact is read from where it's kept.
 		live: fields.length || editable || hasLive(shown?.body) ? await liveValues(db) : {},
-		commits: await commitLog(db, env.APP_SECRET, page.id)
+		commits: await commitLog(db, env.APP_SECRET, page.id),
+		backlinks: await backlinksFor(db, v, `/handbook/${page.slug}`)
 	};
 };
 

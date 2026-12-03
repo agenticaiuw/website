@@ -2,6 +2,7 @@
 	import { onMount, type Snippet } from 'svelte';
 	import { afterNavigate, goto, invalidateAll, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
+	import GlobalSlashHost from '$lib/components/GlobalSlashHost.svelte';
 	import Notice from '$lib/components/Notice.svelte';
 	import { ERRORS, FLASH } from '$lib/flash';
 	import { canRunBusiness, isExec } from '$lib/perm';
@@ -513,5 +514,6 @@
 				{@render children()}
 			{/key}
 		</div>
+		<GlobalSlashHost />
 	</main>
 </div>

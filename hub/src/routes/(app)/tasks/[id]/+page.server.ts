@@ -1,4 +1,5 @@
 import { error, redirect } from '@sveltejs/kit';
+import { backlinksFor } from '$lib/server/backlinks';
 import { formatDue, isDate, isTime, todayIn } from '$lib/dates';
 import { all, logTask, nowIso, TASK_SELECT, taskById } from '$lib/server/db';
 import { id, list, readForm, str } from '$lib/server/form';
@@ -39,7 +40,8 @@ export const load: PageServerLoad = async ({ params, url, locals: { env, viewer:
 		copies,
 		meeting: meeting && { id: meeting.id, title: meeting.title },
 		// A shared task: with ?all=1 the page is an overview for someone who isn't on it.
-		overview: copies.length > 1 && url.searchParams.get('all') === '1'
+		overview: copies.length > 1 && url.searchParams.get('all') === '1',
+		backlinks: await backlinksFor(env.DB, v, `/tasks/${task.id}`)
 	};
 };
 

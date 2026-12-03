@@ -5,7 +5,7 @@ import type { Env, Viewer } from '$lib/types';
 /** Google's open-source EmbeddingGemma 300M model on Cloudflare Workers AI (768-dim cosine embeddings). */
 export const EMBEDDING_MODEL = '@cf/google/embeddinggemma-300m';
 
-export type EmbedKind = 'kb' | 'person' | 'team' | 'task' | 'board' | 'meeting' | 'update' | 'email';
+export type EmbedKind = 'kb' | 'person' | 'team' | 'subteam' | 'task' | 'board' | 'meeting' | 'update' | 'email' | 'contact' | 'file';
 
 type SourceDoc = {
 	kind: EmbedKind;
@@ -66,7 +66,7 @@ export function cosineSimilarity(a: number[], b: number[]): number {
 }
 
 async function collectHubDocs(db: D1Database): Promise<SourceDoc[]> {
-	const [kbPages, people, teams, tasks, boardTasks, meetings, updates, emails] = await Promise.all([
+	const [kbPages, people, teams, subteams, tasks, boardTasks, meetings, updates, emails, contacts, files] = await Promise.all([
 		all<{ id: number; slug: string; title: string; area: string; audience: string; team_id: number | null; body: string | null }>(
 			db,
 			`SELECT p.id, p.slug, p.title, p.area, p.audience, p.team_id,
@@ -82,6 +82,12 @@ async function collectHubDocs(db: D1Database): Promise<SourceDoc[]> {
 		all<{ id: number; name: string; kind: string; description: string | null }>(
 			db,
 			`SELECT id, name, kind, description FROM teams WHERE archived = 0`
+		).catch(() => []),
+		all<{ id: number; team_id: number; team_name: string; name: string; description: string }>(
+			db,
+			`SELECT s.id, s.team_id, t.name AS team_name, s.name, s.description
+			 FROM subteams s JOIN teams t ON t.id = s.team_id
+			 WHERE s.archived = 0 AND t.archived = 0`
 		).catch(() => []),
 		all<{ id: number; title: string; details: string; assignee: string; due_date: string; team_id: number | null }>(
 			db,
@@ -114,21 +120,33 @@ async function collectHubDocs(db: D1Database): Promise<SourceDoc[]> {
 			        COALESCE((SELECT substr(m.text, 1, 900) FROM inbox_messages m WHERE m.thread_id = t.id ORDER BY m.created_at DESC, m.id DESC LIMIT 1), '') AS snippet
 			 FROM inbox_threads t
 			 ORDER BY t.last_at DESC, t.id DESC LIMIT 100`
+		).catch(() => []),
+		all<{ id: number; name: string; org: string; kind: string; stage: string; amount: string; outcome: string; notes: string }>(
+			db,
+			`SELECT id, name, org, kind, stage, amount, outcome, notes FROM outreach ORDER BY updated_at DESC LIMIT 120`
+		).catch(() => []),
+		all<{ key: string; name: string; team_id: number | null; folder: string; team_name: string | null }>(
+			db,
+			`SELECT f.key, f.name, f.team_id, f.folder, t.name AS team_name
+			 FROM club_files f LEFT JOIN teams t ON t.id = f.team_id
+			 WHERE f.removed_at = '' ORDER BY f.updated_at DESC LIMIT 120`
 		).catch(() => [])
 	]);
 
 	const docs: SourceDoc[] = [];
 
 	for (const k of kbPages) {
+		const isTeamDoc = k.team_id != null;
+		const title = isTeamDoc && !/(document|doc|page)$/i.test(k.title.trim()) ? `${k.title} Team Document` : k.title;
 		docs.push({
 			kind: 'kb',
 			item_id: k.slug,
-			title: k.title,
-			subtitle: 'Knowledge base',
+			title,
+			subtitle: isTeamDoc ? 'Team document · Knowledge base' : `Knowledge base${k.area ? ` · ${k.area}` : ''}`,
 			href: `/handbook/${k.slug}`,
 			team_id: k.team_id,
 			visibility: k.audience === 'execs' ? 'exec' : 'all',
-			text: `Knowledge Base page: ${k.title}. Area: ${k.area}. ${k.body ?? ''}`
+			text: `${isTeamDoc ? 'Team document' : 'Knowledge Base page'}: ${title}. Area: ${k.area}. ${k.body ?? ''}`
 		});
 	}
 	for (const p of people) {
@@ -153,6 +171,18 @@ async function collectHubDocs(db: D1Database): Promise<SourceDoc[]> {
 			team_id: t.id,
 			visibility: t.kind === 'exec' ? 'exec' : 'all',
 			text: `Team: ${t.name} (${t.kind}). ${t.description ?? ''}`
+		});
+	}
+	for (const s of subteams) {
+		docs.push({
+			kind: 'subteam',
+			item_id: String(s.id),
+			title: `${s.team_name} · ${s.name}`,
+			subtitle: `Subteam of ${s.team_name}`,
+			href: `/teams/${s.team_id}/subteams/${s.id}`,
+			team_id: s.team_id,
+			visibility: 'all',
+			text: `Subteam: ${s.name} under ${s.team_name}. ${s.description}`
 		});
 	}
 	for (const t of tasks) {
@@ -214,6 +244,30 @@ async function collectHubDocs(db: D1Database): Promise<SourceDoc[]> {
 			team_id: null,
 			visibility: 'exec',
 			text: `Email thread: ${e.subject}. From: ${e.sender}. Date: ${date}. ${e.snippet}`
+		});
+	}
+	for (const c of contacts) {
+		docs.push({
+			kind: 'contact',
+			item_id: String(c.id),
+			title: c.org ? `${c.name} (${c.org})` : c.name,
+			subtitle: [c.kind, c.stage, c.amount].filter(Boolean).join(' · '),
+			href: `/outreach/${c.id}`,
+			team_id: null,
+			visibility: 'exec',
+			text: `Contact / Grant: ${c.name} at ${c.org}. Kind: ${c.kind}. Stage: ${c.stage}. Amount: ${c.amount}. Outcome: ${c.outcome}. ${c.notes}`
+		});
+	}
+	for (const f of files) {
+		docs.push({
+			kind: 'file',
+			item_id: f.key,
+			title: f.name,
+			subtitle: [f.team_name || 'Club file', f.folder].filter(Boolean).join(' · '),
+			href: `/files/${encodeURIComponent(f.key)}`,
+			team_id: f.team_id,
+			visibility: f.team_id == null ? 'all' : 'team',
+			text: `File: ${f.name}. Team: ${f.team_name ?? 'Club'}. Folder: ${f.folder}`
 		});
 	}
 

@@ -3,6 +3,7 @@
 	import { browser } from '$app/environment';
 	import { page } from '$app/state';
 	import { surveyPath } from '$lib/club-needs';
+	import Backlinks from '$lib/components/Backlinks.svelte';
 	import CommitHistory from '$lib/components/CommitHistory.svelte';
 	import Empty from '$lib/components/Empty.svelte';
 	import Field from '$lib/components/Field.svelte';
@@ -358,6 +359,8 @@
 {/if}
 {#if !editing}{@render blocks(false)}{/if}
 {#if data.social && !editing}<KnowledgeSocial data={data.social} />{/if}
+
+{#if !editing}<Backlinks items={data.backlinks} />{/if}
 
 {#if data.commits.length && !editing}
 	<CommitHistory commits={data.commits} zone={data.zone} {here} currentId={shown?.id ?? null} latestId={data.latestId} />

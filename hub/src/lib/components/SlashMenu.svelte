@@ -14,10 +14,10 @@
 	let {
 		open = false,
 		query = '',
-		meetingId,
+		meetingId = 0,
 		meetingTitle = '',
 		currentLine = '',
-		teamId,
+		teamId = 0,
 		canCreateAction = false,
 		actionPeople = [],
 		defaultDue = '',
@@ -28,10 +28,10 @@
 	}: {
 		open: boolean;
 		query: string;
-		meetingId: number;
+		meetingId?: number;
 		meetingTitle?: string;
 		currentLine?: string;
-		teamId: number;
+		teamId?: number;
 		canCreateAction?: boolean;
 		actionPeople?: { id: number; name: string }[];
 		defaultDue?: string;
@@ -42,12 +42,21 @@
 	} = $props();
 
 	let activeIdx = $state(0);
-	let subView = $state<'menu' | 'action' | 'board' | 'carry' | 'link'>('menu');
+	let subView = $state<'menu' | 'action' | 'board' | 'carry' | 'ai' | 'link'>('menu');
 	let linkKind = $state<HubLinkItem['kind'] | 'all'>('all');
 	let linkQuery = $state('');
 	let remoteItems = $state<HubLinkItem[]>([]);
 	let loadingLinks = $state(false);
+	let semanticRanFor = $state('');
 	let fetchTimer: ReturnType<typeof setTimeout> | null = null;
+
+	// Hub AI / MCP action state
+	let aiPrompt = $state('');
+	let aiRunning = $state(false);
+	let aiReply = $state('');
+	let aiSteps = $state<{ tool: string; ok: boolean; summary: string }[]>([]);
+	let aiError = $state('');
+	let aiInputEl: HTMLInputElement | null = $state(null);
 
 	// Quick-create Action Item state
 	let actionTitle = $state('');
@@ -83,13 +92,59 @@
 	const KIND_LABELS: Record<HubLinkItem['kind'], string> = {
 		person: 'Person',
 		team: 'Team',
-		kb: 'Handbook',
+		subteam: 'Subteam',
+		kb: 'Document',
 		task: 'Task',
 		board: 'Unassigned',
 		meeting: 'Meeting',
 		update: 'Update',
-		email: 'Email'
+		email: 'Email',
+		contact: 'Contact',
+		file: 'File'
 	};
+
+	function openAiForm() {
+		subView = 'ai';
+		aiPrompt = currentLine.replace(/^\s*(?:>|[-*•]\s*(?:\[[ xX]\]\s*)?)+/, '').trim();
+		aiReply = '';
+		aiSteps = [];
+		aiError = '';
+		tick().then(() => aiInputEl?.focus());
+	}
+
+	async function submitAiCommand(e: SubmitEvent) {
+		e.preventDefault();
+		if (aiRunning || !aiPrompt.trim()) return;
+		aiRunning = true;
+		aiError = '';
+		aiReply = '';
+		aiSteps = [];
+		try {
+			const ctx = meetingTitle ? `Meeting: ${meetingTitle} (id ${meetingId})` : '';
+			const res = await fetch('/hub-assistant', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json', accept: 'application/json' },
+				body: JSON.stringify({ prompt: aiPrompt.trim(), context: ctx })
+			});
+			const data = (await res.json().catch(() => ({}))) as {
+				ok?: boolean;
+				error?: string;
+				reply?: string;
+				steps?: { tool: string; ok: boolean; summary: string }[];
+			};
+			if (!res.ok || data.error) {
+				aiError = data.error || 'Could not run Hub AI action.';
+				return;
+			}
+			aiReply = data.reply ?? 'Done.';
+			aiSteps = data.steps ?? [];
+			onActionCreated?.();
+		} catch {
+			aiError = 'Could not reach Hub AI.';
+		} finally {
+			aiRunning = false;
+		}
+	}
 
 	function openActionForm() {
 		subView = 'action';
@@ -184,14 +239,24 @@
 	const builtins = $derived.by((): BuiltinCmd[] => {
 		const list: BuiltinCmd[] = [];
 		list.push({
-			id: 'carry',
-			label: "Add to other meetings' agendas",
-			hint: 'Pick one or multiple meetings (e.g. All-Lead or Sunday team meetings) and add this item',
-			badge: 'Meeting',
-			keywords: ['meeting', 'agenda', 'send', 'carry', 'forward', 'next', 'all-lead', 'sunday', 'link', 'bulk'],
-			run: openCarryForm
+			id: 'ai',
+			label: 'Run Hub AI / MCP action…',
+			hint: 'Tell the Hub to create subteams, tasks, KB edits, contacts, etc. directly via MCP',
+			badge: 'AI · MCP',
+			keywords: ['ai', 'mcp', 'bot', 'discord', 'do', 'create', 'subteam', 'assistant', 'run'],
+			run: openAiForm
 		});
-		if (canCreateAction) {
+		if (meetingId > 0) {
+			list.push({
+				id: 'carry',
+				label: "Add to other meetings' agendas",
+				hint: 'Pick one or multiple meetings (e.g. All-Lead or Sunday team meetings) and add this item',
+				badge: 'Meeting',
+				keywords: ['meeting', 'agenda', 'send', 'carry', 'forward', 'next', 'all-lead', 'sunday', 'link', 'bulk'],
+				run: openCarryForm
+			});
+		}
+		if (canCreateAction && meetingId > 0) {
 			list.push({
 				id: 'action',
 				label: 'Create action item',
@@ -310,6 +375,30 @@
 				badge: 'Link',
 				keywords: ['email', 'mail', 'inbox', 'thread', 'message'],
 				run: () => openLinkPicker('email')
+			},
+			{
+				id: 'link-subteam',
+				label: 'Link a subteam…',
+				hint: 'Insert a link to any team subteam',
+				badge: 'Link',
+				keywords: ['subteam', 'group'],
+				run: () => openLinkPicker('subteam')
+			},
+			{
+				id: 'link-contact',
+				label: 'Link a contact or grant…',
+				hint: 'Search outreach contacts & grants and insert a link',
+				badge: 'Link',
+				keywords: ['contact', 'grant', 'sponsor', 'outreach'],
+				run: () => openLinkPicker('contact')
+			},
+			{
+				id: 'link-file',
+				label: 'Link a file…',
+				hint: 'Search club & team library files and insert a link',
+				badge: 'Link',
+				keywords: ['file', 'library', 'pdf', 'doc', 'upload'],
+				run: () => openLinkPicker('file')
 			}
 		);
 		return list;
@@ -328,30 +417,45 @@
 
 	type CombinedOption =
 		| { type: 'cmd'; cmd: BuiltinCmd }
-		| { type: 'link'; item: HubLinkItem };
+		| { type: 'link'; item: HubLinkItem }
+		| { type: 'semantic'; q: string };
 
 	const combinedOptions = $derived.by((): CombinedOption[] => {
 		if (subView === 'link') {
-			return remoteItems.map((item) => ({ type: 'link', item }));
+			const opts: CombinedOption[] = remoteItems.map((item) => ({ type: 'link', item }));
+			const q = linkQuery.trim();
+			if (q.length >= 2 && semanticRanFor !== `${linkKind}:${q}`) {
+				opts.push({ type: 'semantic', q });
+			}
+			return opts;
 		}
 		const opts: CombinedOption[] = filteredBuiltins.map((cmd) => ({ type: 'cmd', cmd }));
-		if (query.trim().length >= 1) {
+		const q = query.trim();
+		if (q.length >= 1) {
 			for (const item of remoteItems.slice(0, 8)) {
 				opts.push({ type: 'link', item });
+			}
+			if (q.length >= 2 && semanticRanFor !== `all:${q}`) {
+				opts.push({ type: 'semantic', q });
 			}
 		}
 		return opts;
 	});
 
-	async function fetchLinks(q: string, kind: HubLinkItem['kind'] | 'all') {
+	async function fetchLinks(q: string, kind: HubLinkItem['kind'] | 'all', semantic = false) {
 		loadingLinks = true;
 		try {
-			const res = await fetch(`/hub-links?q=${encodeURIComponent(q)}&kind=${encodeURIComponent(kind)}`, {
-				headers: { accept: 'application/json' }
-			});
+			const res = await fetch(
+				`/hub-links?q=${encodeURIComponent(q)}&kind=${encodeURIComponent(kind)}${semantic ? '&semantic=1' : ''}`,
+				{ headers: { accept: 'application/json' } }
+			);
 			if (res.ok) {
 				const data = (await res.json()) as { items: HubLinkItem[] };
 				remoteItems = data.items ?? [];
+				if (semantic) {
+					semanticRanFor = `${kind}:${q}`;
+					activeIdx = 0;
+				}
 			}
 		} catch {
 			// Ignore transient search errors.
@@ -366,6 +470,7 @@
 			subView = 'menu';
 			activeIdx = 0;
 			remoteItems = [];
+			semanticRanFor = '';
 			return;
 		}
 		if (subView === 'menu') {
@@ -373,9 +478,10 @@
 			const q = query.trim();
 			if (fetchTimer) clearTimeout(fetchTimer);
 			if (q.length >= 1) {
-				fetchTimer = setTimeout(() => fetchLinks(q, 'all'), 100);
+				fetchTimer = setTimeout(() => fetchLinks(q, 'all', false), 90);
 			} else {
 				remoteItems = [];
+				semanticRanFor = '';
 			}
 		}
 	});
@@ -385,7 +491,7 @@
 			const q = linkQuery.trim();
 			const k = linkKind;
 			if (fetchTimer) clearTimeout(fetchTimer);
-			fetchTimer = setTimeout(() => fetchLinks(q, k), 100);
+			fetchTimer = setTimeout(() => fetchLinks(q, k, false), 90);
 		}
 	});
 
@@ -441,6 +547,8 @@
 	function selectOption(opt: CombinedOption) {
 		if (opt.type === 'cmd') {
 			opt.cmd.run();
+		} else if (opt.type === 'semantic') {
+			fetchLinks(opt.q, subView === 'link' ? linkKind : 'all', true);
 		} else if (opt.item.kind === 'person' && mode === 'during') {
 			// In During mode, mentioning a person formats cleanly as `[Name](/people/id): ` so you can type what they said.
 			onInsert(`[${opt.item.title}](${opt.item.href}): `);
@@ -598,14 +706,71 @@
 							}}
 						>
 							<div class="slash-item-main">
-								<span class="slash-item-title">{opt.type === 'cmd' ? opt.cmd.label : opt.item.title}</span>
-								<span class="slash-item-hint">{opt.type === 'cmd' ? opt.cmd.hint : opt.item.subtitle}</span>
+								<span class="slash-item-title">
+									{opt.type === 'cmd'
+										? opt.cmd.label
+										: opt.type === 'semantic'
+											? `Semantic search for “${opt.q}”`
+											: opt.item.title}
+								</span>
+								<span class="slash-item-hint">
+									{opt.type === 'cmd'
+										? opt.cmd.hint
+										: opt.type === 'semantic'
+											? 'Press Enter to search across KB, meetings, tasks & emails with Google EmbeddingGemma'
+											: opt.item.subtitle}
+								</span>
 							</div>
-							<span class="slash-badge">{opt.type === 'cmd' ? opt.cmd.badge : KIND_LABELS[opt.item.kind]}</span>
+							<span class="slash-badge">
+								{opt.type === 'cmd'
+									? opt.cmd.badge
+									: opt.type === 'semantic'
+										? 'Enter ↵'
+										: opt.item.semantic
+											? `${KIND_LABELS[opt.item.kind]} · AI`
+											: KIND_LABELS[opt.item.kind]}
+							</span>
 						</button>
 					{/each}
 				{/if}
 			</div>
+		{:else if subView === 'ai'}
+			<form class="slash-form" onsubmit={submitAiCommand}>
+				<div class="slash-head">
+					<span class="slash-head-label">Run Hub AI / MCP action</span>
+					<button type="button" class="link-btn small" onclick={onClose}>Close</button>
+				</div>
+				{#if aiError}<p class="bad" style="margin: 0; font-size: 0.85rem;">{aiError}</p>{/if}
+				<input
+					bind:this={aiInputEl}
+					bind:value={aiPrompt}
+					placeholder="e.g. Create 3 subteams Browser, Mobile, and Desktop in Product Design"
+					maxlength={800}
+					aria-label="Instruction for Hub AI"
+					onkeydown={(e) => e.key === 'Escape' && onClose()}
+				/>
+				{#if aiSteps.length > 0}
+					<div class="slash-ai-steps">
+						{#each aiSteps as s}
+							<div class="slash-ai-step" class:ok={s.ok} class:err={!s.ok}>
+								<span>{s.ok ? '✓' : '✕'} <code>{s.tool}</code></span>
+							</div>
+						{/each}
+					</div>
+				{/if}
+				{#if aiReply}
+					<p class="slash-ai-reply">{aiReply}</p>
+				{/if}
+				<div class="slash-form-actions">
+					<button class="btn small primary" disabled={aiRunning || !aiPrompt.trim()}>
+						{aiRunning ? 'Running MCP tools…' : aiReply ? 'Run again' : 'Run action'}
+					</button>
+					{#if aiReply}
+						<button type="button" class="btn small" onclick={() => onInsert(aiReply)}>Insert into note</button>
+					{/if}
+					<button type="button" class="btn small ghost" onclick={() => (subView = 'menu')}>Back</button>
+				</div>
+			</form>
 		{:else if subView === 'action'}
 			<form class="slash-form" onsubmit={submitAction}>
 				<div class="slash-head">
@@ -955,5 +1120,32 @@
 		flex: 0 0 auto;
 		accent-color: var(--accent, #e53935);
 		cursor: pointer;
+	}
+	.slash-ai-steps {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+	}
+	.slash-ai-step {
+		font-size: 0.76rem;
+		padding: 3px 8px;
+		border-radius: 999px;
+		background: color-mix(in srgb, var(--good, #34d399) 14%, var(--surface));
+		color: var(--good, #34d399);
+		border: 1px solid color-mix(in srgb, var(--good, #34d399) 30%, var(--line));
+	}
+	.slash-ai-step.err {
+		background: color-mix(in srgb, var(--bad, #f87171) 14%, var(--surface));
+		color: var(--bad, #f87171);
+		border-color: color-mix(in srgb, var(--bad, #f87171) 30%, var(--line));
+	}
+	.slash-ai-reply {
+		margin: 0;
+		padding: 8px 10px;
+		border-radius: 8px;
+		background: color-mix(in srgb, var(--surface-2) 70%, var(--bg));
+		border: 1px solid var(--line);
+		font-size: 0.88rem;
+		color: var(--fg);
 	}
 </style>

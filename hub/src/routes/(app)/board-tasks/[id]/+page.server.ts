@@ -1,4 +1,5 @@
 import { error } from '@sveltejs/kit';
+import { backlinksFor } from '$lib/server/backlinks';
 import { boardTask } from '$lib/server/board';
 import { canAssignOnBoard, seen } from '$lib/server/board-tasks';
 import { todayIn } from '$lib/dates';
@@ -44,6 +45,7 @@ export const load: PageServerLoad = async ({ params, locals: { env, viewer: v } 
 		assignedPeople: new Set(people.map((p) => p.id)),
 		assignedSubteams: new Set(groups.map((g) => g.id)),
 		assignedPeopleList: people,
-		assignedSubteamsList: groups
+		assignedSubteamsList: groups,
+		backlinks: await backlinksFor(db, v, `/board-tasks/${task.id}`)
 	};
 };

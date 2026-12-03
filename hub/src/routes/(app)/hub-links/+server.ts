@@ -7,7 +7,7 @@ import { pagesFor as kbPagesFor } from '$lib/server/knowledge';
 import type { RequestHandler } from './$types';
 
 export type HubLinkItem = {
-	kind: 'person' | 'team' | 'kb' | 'task' | 'board' | 'meeting' | 'update' | 'email';
+	kind: 'person' | 'team' | 'subteam' | 'kb' | 'task' | 'board' | 'meeting' | 'update' | 'email' | 'contact' | 'file';
 	id: string;
 	title: string;
 	subtitle: string;
@@ -15,10 +15,11 @@ export type HubLinkItem = {
 	semantic?: boolean;
 };
 
-/** Fast authenticated keyword + Google EmbeddingGemma semantic search across Hub objects. */
+/** Fast authenticated keyword search across all Hub objects; runs EmbeddingGemma semantic search when ?semantic=1. */
 export const GET: RequestHandler = async ({ url, locals: { env, viewer: v } }) => {
 	const q = (url.searchParams.get('q') ?? '').trim().toLowerCase();
 	const kind = (url.searchParams.get('kind') ?? 'all').trim();
+	const useSemantic = url.searchParams.get('semantic') === '1';
 	const like = `%${q}%`;
 	const db = env.DB;
 	const exec = isExec(v);
@@ -27,7 +28,7 @@ export const GET: RequestHandler = async ({ url, locals: { env, viewer: v } }) =
 
 	const want = (k: HubLinkItem['kind']) => kind === 'all' || kind === k;
 
-	const [people, teams, kbPages, tasks, boardTasks, meetings, emails, semanticHits] = await Promise.all([
+	const [people, teams, subteams, kbPages, tasks, boardTasks, meetings, emails, contacts, files, semanticHits] = await Promise.all([
 		want('person')
 			? all<{ id: number; name: string; email: string }>(
 					db,
@@ -44,6 +45,21 @@ export const GET: RequestHandler = async ({ url, locals: { env, viewer: v } }) =
 						? `SELECT id, name, kind FROM teams WHERE archived = 0 AND lower(name) LIKE ? ORDER BY name LIMIT 8`
 						: `SELECT id, name, kind FROM teams WHERE archived = 0 ORDER BY name LIMIT 8`,
 					...(q ? [like] : [])
+				).catch(() => [])
+			: Promise.resolve([]),
+		want('subteam')
+			? all<{ id: number; team_id: number; team_name: string; name: string }>(
+					db,
+					q
+						? `SELECT s.id, s.team_id, t.name AS team_name, s.name
+						   FROM subteams s JOIN teams t ON t.id = s.team_id
+						   WHERE s.archived = 0 AND t.archived = 0 AND (lower(s.name) LIKE ? OR lower(t.name) LIKE ?)
+						   ORDER BY t.name, s.name LIMIT 8`
+						: `SELECT s.id, s.team_id, t.name AS team_name, s.name
+						   FROM subteams s JOIN teams t ON t.id = s.team_id
+						   WHERE s.archived = 0 AND t.archived = 0
+						   ORDER BY t.name, s.name LIMIT 8`,
+					...(q ? [like, like] : [])
 				).catch(() => [])
 			: Promise.resolve([]),
 		want('kb')
@@ -135,8 +151,37 @@ export const GET: RequestHandler = async ({ url, locals: { env, viewer: v } }) =
 					...(q ? [like] : [])
 				).catch(() => [])
 			: Promise.resolve([]),
-		q.length >= 2 && env.AI
-			? semanticSearchHub(env, v, q, (kind as EmbedKind | 'all') || 'all', 8).catch(() => [])
+		want('contact') && exec
+			? all<{ id: number; name: string; org: string; kind: string; stage: string; amount: string }>(
+					db,
+					q
+						? `SELECT id, name, org, kind, stage, amount FROM outreach
+						   WHERE lower(name) LIKE ?1 OR lower(org) LIKE ?1 OR lower(notes) LIKE ?1
+						   ORDER BY updated_at DESC LIMIT 8`
+						: `SELECT id, name, org, kind, stage, amount FROM outreach ORDER BY updated_at DESC LIMIT 8`,
+					...(q ? [like] : [])
+				).catch(() => [])
+			: Promise.resolve([]),
+		want('file')
+			? all<{ key: string; name: string; folder: string; team_name: string | null }>(
+					db,
+					q
+						? `SELECT f.key, f.name, f.folder, t.name AS team_name
+						   FROM club_files f LEFT JOIN teams t ON t.id = f.team_id
+						   WHERE f.removed_at = '' AND (lower(f.name) LIKE ?1 OR lower(f.folder) LIKE ?1)
+						   ${exec ? '' : 'AND (f.team_id IS NULL OR f.team_id IN (SELECT value FROM json_each(?2)))'}
+						   ORDER BY f.updated_at DESC LIMIT 8`
+						: `SELECT f.key, f.name, f.folder, t.name AS team_name
+						   FROM club_files f LEFT JOIN teams t ON t.id = f.team_id
+						   WHERE f.removed_at = ''
+						   ${exec ? '' : 'AND (f.team_id IS NULL OR f.team_id IN (SELECT value FROM json_each(?1)))'}
+						   ORDER BY f.updated_at DESC LIMIT 8`,
+					...(q ? [like] : []),
+					...(exec ? [] : [JSON.stringify(teamIds)])
+				).catch(() => [])
+			: Promise.resolve([]),
+		useSemantic && q.length >= 2 && env.AI
+			? semanticSearchHub(env, v, q, (kind as EmbedKind | 'all') || 'all', 10).catch(() => [])
 			: Promise.resolve([])
 	]);
 
@@ -150,13 +195,30 @@ export const GET: RequestHandler = async ({ url, locals: { env, viewer: v } }) =
 
 	for (const p of people) push({ kind: 'person', id: String(p.id), title: p.name, subtitle: p.email, href: `/people/${p.id}` });
 	for (const t of teams) push({ kind: 'team', id: String(t.id), title: t.name, subtitle: t.kind === 'exec' ? 'Exec team' : 'Team', href: `/teams/${t.id}` });
-	for (const k of kbPages) push({ kind: 'kb', id: k.slug, title: k.title, subtitle: 'Knowledge base', href: `/handbook/${k.slug}` });
+	for (const s of subteams) push({ kind: 'subteam', id: String(s.id), title: `${s.team_name} · ${s.name}`, subtitle: `Subteam of ${s.team_name}`, href: `/teams/${s.team_id}/subteams/${s.id}` });
+	for (const k of kbPages) {
+		const isTeamDoc = k.team_id != null;
+		const title = isTeamDoc && !/(document|doc|page)$/i.test(k.title.trim()) ? `${k.title} Team Document` : k.title;
+		push({
+			kind: 'kb',
+			id: k.slug,
+			title,
+			subtitle: isTeamDoc ? 'Team document · Knowledge base' : `Knowledge base${k.area ? ` · ${k.area}` : ''}`,
+			href: `/handbook/${k.slug}`
+		});
+	}
 	for (const t of tasks) push({ kind: 'task', id: String(t.id), title: t.title, subtitle: `${t.assignee} · due ${t.due_date}`, href: `/tasks/${t.id}` });
 	for (const b of boardTasks) push({ kind: 'board', id: b.id, title: b.title, subtitle: `${b.team_name} · due ${b.due_date}`, href: `/board-tasks/${b.id}` });
 	for (const m of meetings) push({ kind: 'meeting', id: String(m.id), title: m.title, subtitle: m.date, href: `/meetings/${m.id}` });
 	for (const e of emails) {
 		const date = e.last_at ? e.last_at.slice(0, 10) : '';
 		push({ kind: 'email', id: String(e.id), title: e.subject || '(no subject)', subtitle: [e.sender, date].filter(Boolean).join(' · '), href: `/email/${e.id}` });
+	}
+	for (const c of contacts) {
+		push({ kind: 'contact', id: String(c.id), title: c.org ? `${c.name} (${c.org})` : c.name, subtitle: [c.kind, c.stage, c.amount].filter(Boolean).join(' · '), href: `/outreach/${c.id}` });
+	}
+	for (const f of files) {
+		push({ kind: 'file', id: f.key, title: f.name, subtitle: [f.team_name || 'Club file', f.folder].filter(Boolean).join(' · '), href: `/files/${encodeURIComponent(f.key)}` });
 	}
 	for (const s of semanticHits) {
 		push({ kind: s.kind, id: s.id, title: s.title, subtitle: s.subtitle, href: s.href, semantic: true });

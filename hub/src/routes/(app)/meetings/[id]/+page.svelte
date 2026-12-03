@@ -4,6 +4,7 @@
 	import { page } from '$app/state';
 	import { addRow, allPresent, attendanceAutosave, backdropClose, opensDialog } from '$lib/actions.js';
 	import AttendanceHistory from '$lib/components/AttendanceHistory.svelte';
+	import Backlinks from '$lib/components/Backlinks.svelte';
 	import BoardTaskList from '$lib/components/BoardTaskList.svelte';
 	import CheckIn from '$lib/components/CheckIn.svelte';
 	import Empty from '$lib/components/Empty.svelte';
@@ -203,6 +204,9 @@
 				{/if}
 			</div>
 		{/key}
+
+		<!-- BACKLINKS -->
+		<Backlinks items={data.backlinks} />
 
 		<!-- PAST MEETINGS -->
 		{#if data.pastSeries.length > 0}

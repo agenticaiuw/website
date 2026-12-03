@@ -662,32 +662,33 @@
 		appearance: none;
 		-webkit-appearance: none;
 		flex: 0 0 auto;
-		width: 1.08em;
-		height: 1.08em;
+		width: 1.05em;
+		height: 1.05em;
 		margin-top: 0.28em;
-		border-radius: 0.28em;
-		border: 1.5px solid color-mix(in srgb, var(--muted) 75%, var(--fg));
+		border-radius: 50%;
+		border: 1.5px solid color-mix(in srgb, var(--muted) 55%, var(--line));
 		background: transparent;
 		cursor: pointer;
 		position: relative;
-		transition: background-color 0.14s ease, border-color 0.14s ease;
+		transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.12s ease;
 	}
 	.doc-checkbox:hover {
 		border-color: var(--fg);
+		background: color-mix(in srgb, var(--fg) 6%, transparent);
 	}
 	.doc-checkbox:checked {
-		background: var(--accent, #e53935);
-		border-color: var(--accent, #e53935);
+		background: color-mix(in srgb, var(--good, #34d399) 22%, var(--surface));
+		border-color: color-mix(in srgb, var(--good, #34d399) 65%, var(--line));
 	}
 	.doc-checkbox:checked::after {
 		content: '';
 		position: absolute;
 		left: 0.31em;
-		top: 0.11em;
-		width: 0.28em;
-		height: 0.56em;
-		border: solid #fff;
-		border-width: 0 2px 2px 0;
+		top: 0.13em;
+		width: 0.25em;
+		height: 0.5em;
+		border: solid var(--good, #34d399);
+		border-width: 0 1.8px 1.8px 0;
 		transform: rotate(42deg);
 	}
 	.doc-input,
@@ -731,7 +732,9 @@
 	}
 	.done-text {
 		text-decoration: line-through;
+		text-decoration-color: color-mix(in srgb, var(--muted) 55%, transparent);
 		color: var(--muted);
+		opacity: 0.68;
 	}
 	.doc-placeholder {
 		color: var(--muted);

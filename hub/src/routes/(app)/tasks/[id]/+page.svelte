@@ -2,6 +2,7 @@
 	import { surveyPath, responseHref } from '$lib/club-needs';
 	import { canRunBusiness } from '$lib/perm';
 	import { BOARD_STATUSES, individualStage } from '$lib/board';
+	import Backlinks from '$lib/components/Backlinks.svelte';
 	import Markdown from '$lib/components/Markdown.svelte';
 	import MoveCard from '$lib/components/MoveCard.svelte';
 	import PageHead from '$lib/components/PageHead.svelte';
@@ -155,3 +156,4 @@
 		</section>
 	{/if}
 </div>
+<Backlinks items={data.backlinks} />

@@ -1,5 +1,6 @@
 import { error, redirect } from '@sveltejs/kit';
 import { addDays, daysBetween, formatDate, isDate, todayIn } from '$lib/dates';
+import { backlinksFor } from '$lib/server/backlinks';
 import { boardTasks } from '$lib/server/board';
 import { meetingTeams, requestsWrittenUpdates } from '$lib/meeting-teams';
 import { canEditMeeting, canTakeAttendance, isExec } from '$lib/perm';
@@ -200,6 +201,7 @@ export const load: PageServerLoad = async ({ params, url, locals: { env, viewer:
 		summary,
 		updates,
 		requestsUpdates,
+		backlinks: await backlinksFor(db, v, `/meetings/${m.id}`, m.id),
 		// Everyone expected (except the host/co-host, who writes the agenda) who hasn't written an update yet.
 		noUpdate:
 			requestsUpdates && m.kind === 'meeting'

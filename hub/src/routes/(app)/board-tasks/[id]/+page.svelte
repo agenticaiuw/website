@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { BOARD_STATUSES, boardTaskHref } from '$lib/board';
+	import Backlinks from '$lib/components/Backlinks.svelte';
 	import BoardTaskForm from '$lib/components/BoardTaskForm.svelte';
 	import Empty from '$lib/components/Empty.svelte';
 	import Field from '$lib/components/Field.svelte';
@@ -89,3 +90,4 @@
 		</form>
 	</section>
 </div>
+<Backlinks items={data.backlinks} />
