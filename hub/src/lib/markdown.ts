@@ -24,7 +24,8 @@ function inline(escaped: string) {
 
 const emphasis = (s: string) => s.replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
 
-export function renderMarkdown(src: string): string {
+export function renderMarkdown(src: string, options?: { checklistBullets?: boolean }): string {
+	const checklistBullets = options?.checklistBullets ?? false;
 	const out: string[] = [];
 	let list: 'ul' | 'ol' | null = null;
 	let para: string[] = [];
@@ -45,12 +46,17 @@ export function renderMarkdown(src: string): string {
 		}
 	};
 
-	for (const raw of esc(src).split(/\r?\n/)) {
-		const line = raw.trimEnd();
+	const lines = esc(src).split(/\r?\n/);
+	for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
+		const line = lines[lineIndex].trimEnd();
 		let m: RegExpMatchArray | null;
 		if (!line.trim()) {
 			flush();
 			closeList();
+		} else if (/^\s*---+\s*$/.test(line)) {
+			flush();
+			closeList();
+			out.push('<hr>');
 		} else if ((m = line.match(/^(#{1,3})\s+(.+)$/))) {
 			flush();
 			closeList();
@@ -67,10 +73,22 @@ export function renderMarkdown(src: string): string {
 		} else if ((m = line.match(/^\s*[-*•]\s+\[( |x|X)\]\s+(.*)$/))) {
 			openList('ul');
 			const done = m[1].toLowerCase() === 'x';
-			out.push(`<li class="check${done ? ' done' : ''}"><span aria-hidden="true">${done ? '☑' : '☐'}</span> ${inline(m[2])}</li>`);
+			if (checklistBullets) {
+				out.push(
+					`<li class="check agenda-check${done ? ' done' : ''}"><label class="agenda-check-row"><input type="checkbox" class="agenda-check-box" data-line-index="${lineIndex}"${done ? ' checked' : ''} /><span class="agenda-check-text">${inline(m[2])}</span></label></li>`
+				);
+			} else {
+				out.push(`<li class="check${done ? ' done' : ''}"><span aria-hidden="true">${done ? '☑' : '☐'}</span> ${inline(m[2])}</li>`);
+			}
 		} else if ((m = line.match(/^\s*[-*•]\s+(.*)$/))) {
 			openList('ul');
-			out.push(`<li>${inline(m[1])}</li>`);
+			if (checklistBullets) {
+				out.push(
+					`<li class="check agenda-check"><label class="agenda-check-row"><input type="checkbox" class="agenda-check-box" data-line-index="${lineIndex}" /><span class="agenda-check-text">${inline(m[1])}</span></label></li>`
+				);
+			} else {
+				out.push(`<li>${inline(m[1])}</li>`);
+			}
 		} else if ((m = line.match(/^\s*\d+[.)]\s+(.*)$/))) {
 			openList('ol');
 			out.push(`<li>${inline(m[1])}</li>`);

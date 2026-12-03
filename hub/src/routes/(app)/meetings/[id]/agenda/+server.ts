@@ -1,4 +1,4 @@
-import { error, redirect } from '@sveltejs/kit';
+import { error, json, redirect } from '@sveltejs/kit';
 import { all, nowIso, run } from '$lib/server/db';
 import { id, readForm, str } from '$lib/server/form';
 import { loadMeeting } from '$lib/server/meeting-access';
@@ -50,5 +50,6 @@ export const POST: RequestHandler = async ({ params, request, locals: { env, vie
 		writes.push({ sql: "UPDATE meetings SET notes = '' WHERE id = ?", params: [m.id] });
 	}
 	await db.batch(writes.map((w) => db.prepare(w.sql).bind(...w.params)));
+	if (request.headers.get('accept')?.includes('application/json')) return json({ ok: true });
 	redirect(303, `${path}?ok=saved#agenda`);
 };

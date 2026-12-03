@@ -1,0 +1,667 @@
+<script lang="ts">
+	import { tick } from 'svelte';
+	import type { HubLinkItem } from '../../routes/(app)/hub-links/+server';
+
+	type BuiltinCmd = {
+		id: string;
+		label: string;
+		hint: string;
+		badge: string;
+		keywords: string[];
+		run: () => void;
+	};
+
+	let {
+		open = false,
+		query = '',
+		meetingId,
+		teamId,
+		canCreateAction = false,
+		actionPeople = [],
+		defaultDue = '',
+		mode = 'before',
+		onInsert,
+		onClose,
+		onActionCreated
+	}: {
+		open: boolean;
+		query: string;
+		meetingId: number;
+		teamId: number;
+		canCreateAction?: boolean;
+		actionPeople?: { id: number; name: string }[];
+		defaultDue?: string;
+		mode?: 'before' | 'during';
+		onInsert: (text: string) => void;
+		onClose: () => void;
+		onActionCreated?: () => void;
+	} = $props();
+
+	let activeIdx = $state(0);
+	let subView = $state<'menu' | 'action' | 'board' | 'link'>('menu');
+	let linkKind = $state<HubLinkItem['kind'] | 'all'>('all');
+	let linkQuery = $state('');
+	let remoteItems = $state<HubLinkItem[]>([]);
+	let loadingLinks = $state(false);
+	let fetchTimer: ReturnType<typeof setTimeout> | null = null;
+
+	// Quick-create Action Item state
+	let actionTitle = $state('');
+	let actionAssignee = $state('');
+	let actionDue = $state('');
+	let actionSaving = $state(false);
+	let actionError = $state('');
+	let actionTitleEl: HTMLInputElement | null = $state(null);
+
+	// Quick-create Unassigned Board Task state
+	let boardTitle = $state('');
+	let boardDue = $state('');
+	let boardSaving = $state(false);
+	let boardError = $state('');
+	let boardTitleEl: HTMLInputElement | null = $state(null);
+	let linkSearchEl: HTMLInputElement | null = $state(null);
+
+	const KIND_LABELS: Record<HubLinkItem['kind'], string> = {
+		person: 'Person',
+		team: 'Team',
+		kb: 'Handbook',
+		task: 'Task',
+		board: 'Unassigned',
+		meeting: 'Meeting'
+	};
+
+	function openActionForm() {
+		subView = 'action';
+		actionTitle = '';
+		actionAssignee = actionPeople[0] ? String(actionPeople[0].id) : '';
+		actionDue = defaultDue;
+		actionError = '';
+		tick().then(() => actionTitleEl?.focus());
+	}
+
+	function openBoardForm() {
+		subView = 'board';
+		boardTitle = '';
+		boardDue = defaultDue;
+		boardError = '';
+		tick().then(() => boardTitleEl?.focus());
+	}
+
+	function openLinkPicker(kind: HubLinkItem['kind'] | 'all') {
+		subView = 'link';
+		linkKind = kind;
+		linkQuery = '';
+		activeIdx = 0;
+		fetchLinks('', kind);
+		tick().then(() => linkSearchEl?.focus());
+	}
+
+	const builtins = $derived.by((): BuiltinCmd[] => {
+		const list: BuiltinCmd[] = [];
+		if (canCreateAction) {
+			list.push({
+				id: 'action',
+				label: 'Create action item',
+				hint: 'Assign a task from this meeting and insert a link',
+				badge: 'Action',
+				keywords: ['action', 'task', 'assign', 'todo', 'ai'],
+				run: openActionForm
+			});
+		}
+		if (teamId > 0) {
+			list.push({
+				id: 'board',
+				label: 'Create unassigned team task',
+				hint: 'Add a task to the team board and insert a link',
+				badge: 'Board',
+				keywords: ['unassigned', 'board', 'team task', 'backlog'],
+				run: openBoardForm
+			});
+		}
+		list.push(
+			{
+				id: 'check',
+				label: 'Checklist item',
+				hint: 'Insert a checkable agenda item (- [ ] )',
+				badge: 'Format',
+				keywords: ['check', 'checklist', 'checkbox', 'bullet', 'todo'],
+				run: () => onInsert('- [ ] ')
+			},
+			{
+				id: 'note',
+				label: 'Blue meeting note',
+				hint: 'Insert a during-meeting blue note (> )',
+				badge: 'Format',
+				keywords: ['note', 'blue', 'during', 'quote'],
+				run: () => onInsert('> ')
+			},
+			{
+				id: 'decision',
+				label: 'Decision',
+				hint: 'Record a highlighted meeting decision',
+				badge: 'Format',
+				keywords: ['decision', 'decided', 'agree'],
+				run: () => onInsert('> **Decision:** ')
+			},
+			{
+				id: 'heading',
+				label: 'Section heading',
+				hint: 'Insert a Markdown heading (### )',
+				badge: 'Format',
+				keywords: ['heading', 'h3', 'section', 'title'],
+				run: () => onInsert('### ')
+			},
+			{
+				id: 'time',
+				label: 'Timestamp',
+				hint: 'Insert current date & time',
+				badge: 'Insert',
+				keywords: ['time', 'now', 'date', 'today', 'timestamp'],
+				run: () => {
+					const stamp = new Date().toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+					onInsert(`*${stamp}* `);
+				}
+			},
+			{
+				id: 'divider',
+				label: 'Divider',
+				hint: 'Insert a horizontal separator (---)',
+				badge: 'Format',
+				keywords: ['divider', 'hr', 'line', 'separator'],
+				run: () => onInsert('\n---\n')
+			},
+			{
+				id: 'link-person',
+				label: 'Link a person…',
+				hint: 'Search club members and insert a profile link',
+				badge: 'Link',
+				keywords: ['person', 'member', 'people', 'mention', '@', 'who'],
+				run: () => openLinkPicker('person')
+			},
+			{
+				id: 'link-team',
+				label: 'Link a team…',
+				hint: 'Insert a link to any team page',
+				badge: 'Link',
+				keywords: ['team', 'subteam', 'group'],
+				run: () => openLinkPicker('team')
+			},
+			{
+				id: 'link-kb',
+				label: 'Link a handbook page…',
+				hint: 'Search Knowledge Base docs and insert a link',
+				badge: 'Link',
+				keywords: ['kb', 'knowledge', 'handbook', 'doc', 'page', 'wiki'],
+				run: () => openLinkPicker('kb')
+			},
+			{
+				id: 'link-task',
+				label: 'Link an existing task…',
+				hint: 'Search open tasks and insert a link',
+				badge: 'Link',
+				keywords: ['link task', 'task', 'existing'],
+				run: () => openLinkPicker('task')
+			},
+			{
+				id: 'link-meeting',
+				label: 'Link a meeting…',
+				hint: 'Insert a link to another meeting',
+				badge: 'Link',
+				keywords: ['meeting', 'calendar', 'event'],
+				run: () => openLinkPicker('meeting')
+			}
+		);
+		return list;
+	});
+
+	const filteredBuiltins = $derived.by(() => {
+		const q = query.trim().toLowerCase();
+		if (!q) return builtins;
+		return builtins.filter(
+			(c) =>
+				c.label.toLowerCase().includes(q) ||
+				c.hint.toLowerCase().includes(q) ||
+				c.keywords.some((k) => k.includes(q))
+		);
+	});
+
+	type CombinedOption =
+		| { type: 'cmd'; cmd: BuiltinCmd }
+		| { type: 'link'; item: HubLinkItem };
+
+	const combinedOptions = $derived.by((): CombinedOption[] => {
+		if (subView === 'link') {
+			return remoteItems.map((item) => ({ type: 'link', item }));
+		}
+		const opts: CombinedOption[] = filteredBuiltins.map((cmd) => ({ type: 'cmd', cmd }));
+		if (query.trim().length >= 1) {
+			for (const item of remoteItems.slice(0, 8)) {
+				opts.push({ type: 'link', item });
+			}
+		}
+		return opts;
+	});
+
+	async function fetchLinks(q: string, kind: HubLinkItem['kind'] | 'all') {
+		loadingLinks = true;
+		try {
+			const res = await fetch(`/hub-links?q=${encodeURIComponent(q)}&kind=${encodeURIComponent(kind)}`, {
+				headers: { accept: 'application/json' }
+			});
+			if (res.ok) {
+				const data = (await res.json()) as { items: HubLinkItem[] };
+				remoteItems = data.items ?? [];
+			}
+		} catch {
+			// Ignore transient search errors.
+		} finally {
+			loadingLinks = false;
+		}
+	}
+
+	// Reset state whenever palette opens/closes or query changes.
+	$effect(() => {
+		if (!open) {
+			subView = 'menu';
+			activeIdx = 0;
+			remoteItems = [];
+			return;
+		}
+		if (subView === 'menu') {
+			activeIdx = 0;
+			const q = query.trim();
+			if (fetchTimer) clearTimeout(fetchTimer);
+			if (q.length >= 1) {
+				fetchTimer = setTimeout(() => fetchLinks(q, 'all'), 100);
+			} else {
+				remoteItems = [];
+			}
+		}
+	});
+
+	$effect(() => {
+		if (subView === 'link' && open) {
+			const q = linkQuery.trim();
+			const k = linkKind;
+			if (fetchTimer) clearTimeout(fetchTimer);
+			fetchTimer = setTimeout(() => fetchLinks(q, k), 100);
+		}
+	});
+
+	function selectOption(opt: CombinedOption) {
+		if (opt.type === 'cmd') {
+			opt.cmd.run();
+		} else {
+			onInsert(`[${opt.item.title}](${opt.item.href}) `);
+		}
+	}
+
+	async function submitAction(e: SubmitEvent) {
+		e.preventDefault();
+		if (actionSaving) return;
+		if (!actionTitle.trim() || !actionAssignee) {
+			actionError = 'Enter a title and pick an assignee.';
+			return;
+		}
+		actionSaving = true;
+		actionError = '';
+		try {
+			const fd = new FormData();
+			fd.set('title', actionTitle.trim());
+			fd.set('assignee', actionAssignee);
+			fd.set('due', actionDue || defaultDue);
+			const res = await fetch(`/meetings/${meetingId}/actions`, {
+				method: 'POST',
+				body: fd,
+				headers: { accept: 'application/json' }
+			});
+			if (!res.ok) {
+				actionError = 'Could not create action item.';
+				return;
+			}
+			const data = (await res.json()) as {
+				tasks?: { id: number; title: string; assignee_name: string; due_date: string; href: string }[];
+			};
+			const t = data.tasks?.[0];
+			onActionCreated?.();
+			if (t) {
+				const prefix = mode === 'during' ? '' : '';
+				onInsert(`${prefix}**Action item:** [${t.title}](${t.href}) — ${t.assignee_name} (due ${t.due_date})`);
+			} else {
+				onClose();
+			}
+		} catch {
+			actionError = 'Could not create action item.';
+		} finally {
+			actionSaving = false;
+		}
+	}
+
+	async function submitBoardTask(e: SubmitEvent) {
+		e.preventDefault();
+		if (boardSaving) return;
+		if (!boardTitle.trim()) {
+			boardError = 'Enter a task title.';
+			return;
+		}
+		boardSaving = true;
+		boardError = '';
+		try {
+			const fd = new FormData();
+			fd.set('title', boardTitle.trim());
+			fd.set('due', boardDue || defaultDue);
+			fd.set('unassigned', '1');
+			const res = await fetch(`/teams/${teamId}/board`, {
+				method: 'POST',
+				body: fd,
+				headers: { accept: 'application/json' }
+			});
+			if (!res.ok) {
+				boardError = 'Could not create unassigned task.';
+				return;
+			}
+			const data = (await res.json()) as { id?: string; title?: string; href?: string; due_date?: string };
+			onActionCreated?.();
+			if (data.href && data.title) {
+				onInsert(`**Unassigned task:** [${data.title}](${data.href}) (due ${data.due_date ?? boardDue})`);
+			} else {
+				onClose();
+			}
+		} catch {
+			boardError = 'Could not create unassigned task.';
+		} finally {
+			boardSaving = false;
+		}
+	}
+
+	/** Called by parent textarea keydown while menu is open in 'menu' mode. Returns true if handled. */
+	export function handleKey(e: KeyboardEvent): boolean {
+		if (!open || subView !== 'menu') return false;
+		if (e.key === 'Escape') {
+			e.preventDefault();
+			onClose();
+			return true;
+		}
+		if (combinedOptions.length === 0) return false;
+		if (e.key === 'ArrowDown') {
+			e.preventDefault();
+			activeIdx = (activeIdx + 1) % combinedOptions.length;
+			return true;
+		}
+		if (e.key === 'ArrowUp') {
+			e.preventDefault();
+			activeIdx = (activeIdx - 1 + combinedOptions.length) % combinedOptions.length;
+			return true;
+		}
+		if (e.key === 'Enter' || e.key === 'Tab') {
+			e.preventDefault();
+			selectOption(combinedOptions[activeIdx] ?? combinedOptions[0]);
+			return true;
+		}
+		return false;
+	}
+
+	function handleLinkSearchKey(e: KeyboardEvent) {
+		if (e.key === 'Escape') {
+			e.preventDefault();
+			onClose();
+		} else if (e.key === 'ArrowDown' && combinedOptions.length) {
+			e.preventDefault();
+			activeIdx = (activeIdx + 1) % combinedOptions.length;
+		} else if (e.key === 'ArrowUp' && combinedOptions.length) {
+			e.preventDefault();
+			activeIdx = (activeIdx - 1 + combinedOptions.length) % combinedOptions.length;
+		} else if (e.key === 'Enter' && combinedOptions.length) {
+			e.preventDefault();
+			selectOption(combinedOptions[activeIdx] ?? combinedOptions[0]);
+		}
+	}
+</script>
+
+{#if open}
+	<div class="slash-palette" role="dialog" aria-label="Slash commands">
+		{#if subView === 'menu'}
+			<div class="slash-head">
+				<span class="slash-head-label">
+					{query ? `Commands & Hub links for "/${query}"` : 'Slash commands · type to filter or search the Hub'}
+				</span>
+				<button type="button" class="link-btn small" onclick={onClose}>Esc</button>
+			</div>
+			<div class="slash-list" role="listbox">
+				{#if combinedOptions.length === 0}
+					<p class="slash-empty">{loadingLinks ? 'Searching…' : 'No matching commands or Hub items.'}</p>
+				{:else}
+					{#each combinedOptions as opt, i}
+						<button
+							type="button"
+							class="slash-item"
+							class:active={i === activeIdx}
+							role="option"
+							aria-selected={i === activeIdx}
+							onmouseenter={() => (activeIdx = i)}
+							onmousedown={(e) => {
+								e.preventDefault();
+								selectOption(opt);
+							}}
+						>
+							<div class="slash-item-main">
+								<span class="slash-item-title">{opt.type === 'cmd' ? opt.cmd.label : opt.item.title}</span>
+								<span class="slash-item-hint">{opt.type === 'cmd' ? opt.cmd.hint : opt.item.subtitle}</span>
+							</div>
+							<span class="slash-badge">{opt.type === 'cmd' ? opt.cmd.badge : KIND_LABELS[opt.item.kind]}</span>
+						</button>
+					{/each}
+				{/if}
+			</div>
+		{:else if subView === 'action'}
+			<form class="slash-form" onsubmit={submitAction}>
+				<div class="slash-head">
+					<span class="slash-head-label">Create action item</span>
+					<button type="button" class="link-btn small" onclick={onClose}>Cancel</button>
+				</div>
+				{#if actionError}<p class="bad" style="margin: 0; font-size: 0.85rem;">{actionError}</p>{/if}
+				<div class="slash-form-grid">
+					<input
+						bind:this={actionTitleEl}
+						bind:value={actionTitle}
+						placeholder="What needs to happen?"
+						maxlength={200}
+						aria-label="Action item title"
+						onkeydown={(e) => e.key === 'Escape' && onClose()}
+					/>
+					<select bind:value={actionAssignee} aria-label="Assignee">
+						<option value="">Assign to…</option>
+						{#each actionPeople as p (p.id)}
+							<option value={String(p.id)}>{p.name}</option>
+						{/each}
+					</select>
+					<input type="date" bind:value={actionDue} aria-label="Due date" />
+				</div>
+				<div class="slash-form-actions">
+					<button class="btn small primary" disabled={actionSaving}>{actionSaving ? 'Creating…' : 'Create & insert link'}</button>
+					<button type="button" class="btn small ghost" onclick={() => (subView = 'menu')}>Back</button>
+				</div>
+			</form>
+		{:else if subView === 'board'}
+			<form class="slash-form" onsubmit={submitBoardTask}>
+				<div class="slash-head">
+					<span class="slash-head-label">Create unassigned team task</span>
+					<button type="button" class="link-btn small" onclick={onClose}>Cancel</button>
+				</div>
+				{#if boardError}<p class="bad" style="margin: 0; font-size: 0.85rem;">{boardError}</p>{/if}
+				<div class="slash-form-grid slash-form-grid-2">
+					<input
+						bind:this={boardTitleEl}
+						bind:value={boardTitle}
+						placeholder="Unassigned task title"
+						maxlength={200}
+						aria-label="Task title"
+						onkeydown={(e) => e.key === 'Escape' && onClose()}
+					/>
+					<input type="date" bind:value={boardDue} aria-label="Due date" />
+				</div>
+				<div class="slash-form-actions">
+					<button class="btn small primary" disabled={boardSaving}>{boardSaving ? 'Creating…' : 'Create & insert link'}</button>
+					<button type="button" class="btn small ghost" onclick={() => (subView = 'menu')}>Back</button>
+				</div>
+			</form>
+		{:else if subView === 'link'}
+			<div class="slash-form">
+				<div class="slash-head">
+					<span class="slash-head-label">Link {linkKind === 'all' ? 'Hub item' : KIND_LABELS[linkKind]}</span>
+					<button type="button" class="link-btn small" onclick={() => (subView = 'menu')}>Back</button>
+				</div>
+				<input
+					bind:this={linkSearchEl}
+					bind:value={linkQuery}
+					placeholder="Search by name or title…"
+					aria-label="Search Hub items"
+					onkeydown={handleLinkSearchKey}
+				/>
+				<div class="slash-list" role="listbox">
+					{#if combinedOptions.length === 0}
+						<p class="slash-empty">{loadingLinks ? 'Searching…' : 'No matches found.'}</p>
+					{:else}
+						{#each combinedOptions as opt, i}
+							{#if opt.type === 'link'}
+								<button
+									type="button"
+									class="slash-item"
+									class:active={i === activeIdx}
+									role="option"
+									aria-selected={i === activeIdx}
+									onmouseenter={() => (activeIdx = i)}
+									onmousedown={(e) => {
+										e.preventDefault();
+										selectOption(opt);
+									}}
+								>
+									<div class="slash-item-main">
+										<span class="slash-item-title">{opt.item.title}</span>
+										<span class="slash-item-hint">{opt.item.subtitle}</span>
+									</div>
+									<span class="slash-badge">{KIND_LABELS[opt.item.kind]}</span>
+								</button>
+							{/if}
+						{/each}
+					{/if}
+				</div>
+			</div>
+		{/if}
+	</div>
+{/if}
+
+<style>
+	.slash-palette {
+		margin-top: 8px;
+		border-radius: 12px;
+		border: 1px solid color-mix(in srgb, var(--blue, #60a5fa) 35%, var(--line));
+		background: var(--surface);
+		box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+		overflow: hidden;
+		font-size: 0.92rem;
+		line-height: 1.4;
+	}
+	.slash-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		padding: 8px 12px;
+		border-bottom: 1px solid var(--line);
+		background: color-mix(in srgb, var(--surface-2) 60%, var(--bg));
+	}
+	.slash-head-label {
+		font-size: 0.78rem;
+		font-weight: 600;
+		color: var(--muted);
+	}
+	.slash-list {
+		max-height: 280px;
+		overflow-y: auto;
+		display: flex;
+		flex-direction: column;
+		padding: 4px;
+	}
+	.slash-item {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		width: 100%;
+		text-align: left;
+		padding: 8px 10px;
+		border: 0;
+		border-radius: 8px;
+		background: transparent;
+		color: var(--fg);
+		cursor: pointer;
+	}
+	.slash-item.active,
+	.slash-item:hover {
+		background: color-mix(in srgb, var(--blue, #60a5fa) 16%, var(--raised));
+	}
+	.slash-item-main {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+	}
+	.slash-item-title {
+		font-weight: 600;
+		font-size: 0.9rem;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.slash-item-hint {
+		font-size: 0.78rem;
+		color: var(--muted);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.slash-badge {
+		flex-shrink: 0;
+		font-size: 0.72rem;
+		font-weight: 600;
+		padding: 2px 7px;
+		border-radius: 999px;
+		background: var(--raised);
+		color: var(--muted);
+		border: 1px solid var(--line);
+	}
+	.slash-empty {
+		margin: 0;
+		padding: 12px;
+		font-size: 0.85rem;
+		color: var(--muted);
+	}
+	.slash-form {
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		padding: 10px 12px 12px;
+	}
+	.slash-form > .slash-head {
+		margin: -10px -12px 0;
+	}
+	.slash-form-grid {
+		display: grid;
+		grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 0.9fr);
+		gap: 8px;
+	}
+	.slash-form-grid-2 {
+		grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+	}
+	@media (max-width: 680px) {
+		.slash-form-grid,
+		.slash-form-grid-2 {
+			grid-template-columns: 1fr;
+		}
+	}
+	.slash-form-actions {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+</style>

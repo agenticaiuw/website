@@ -185,6 +185,8 @@
 						viewerId={v.id}
 						canEditUpdates={data.editable}
 						mayWriteUpdate={data.mayUpdate}
+						{actionPeople}
+						defaultDue={data.defaultDue}
 					/>
 				</div>
 				{#if hasBeforeAside}

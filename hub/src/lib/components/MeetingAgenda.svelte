@@ -8,6 +8,7 @@
 	import type { MeetingRow } from '$lib/types';
 	import Field from './Field.svelte';
 	import Markdown from './Markdown.svelte';
+	import SlashMenu from './SlashMenu.svelte';
 
 	let {
 		m,
@@ -20,6 +21,8 @@
 		viewerId = 0,
 		canEditUpdates = false,
 		mayWriteUpdate = false,
+		actionPeople = [],
+		defaultDue = '',
 		children
 	}: {
 		m: MeetingRow;
@@ -34,6 +37,8 @@
 		viewerId?: number;
 		canEditUpdates?: boolean;
 		mayWriteUpdate?: boolean;
+		actionPeople?: { id: number; name: string }[];
+		defaultDue?: string;
 		children?: Snippet;
 	} = $props();
 
@@ -74,11 +79,32 @@
 		return parts.join('\n\n');
 	});
 
+	// Local optimistic/confirmed overrides so saving in Presentation mode or toggling checkboxes
+	// updates instantly without ever forcing a page reload.
+	let agendaOverride = $state<string | null>(null);
+	let updatesOverride = $state<{ member_id: number; name: string; body: string }[] | null>(null);
+	let presentDirty = $state(false);
+	$effect(() => {
+		// Reset overrides if server props actually change after a clean refresh or meeting switch.
+		void m.id;
+		void fullAgenda;
+		agendaOverride = null;
+	});
+	$effect(() => {
+		void m.id;
+		void updates;
+		updatesOverride = null;
+	});
+	const displayedAgenda = $derived(agendaOverride ?? fullAgenda);
+	const displayedUpdates = $derived(updatesOverride ?? updates);
+
 	// The whole document is edited right here in the card, as one text saved in one go.
 	type Kept = { text: string; mode?: 'before' | 'during' };
 	const draftKey = $derived(`meeting:${m.id}:agenda-doc`);
 	const oldDraftKey = $derived(`meeting:${m.id}:agenda`);
 	let editing = $state(false);
+	let normalSaving = $state(false);
+	let normalError = $state('');
 	let presenting = $state(false);
 	let presentEditing = $state(false);
 	let presentSaving = $state(false);
@@ -91,8 +117,61 @@
 	let presentEditorEl: HTMLTextAreaElement | null = $state(null);
 	const rows = $derived(Math.min(40, Math.max(6, draft.split('\n').length + 1)));
 
+	// Slash command palette state (shared by normal + Presentation agenda editors).
+	let slashOpen = $state(false);
+	let slashQuery = $state('');
+	let slashStart = $state(0);
+	let slashEnd = $state(0);
+	let slashMenuRef: SlashMenu | null = $state(null);
+	let presentSlashMenuRef: SlashMenu | null = $state(null);
+
+	function detectSlash(el: HTMLTextAreaElement | null) {
+		if (!el) return;
+		const pos = el.selectionStart;
+		if (pos !== el.selectionEnd) {
+			slashOpen = false;
+			return;
+		}
+		const before = draft.slice(0, pos);
+		const lineStart = before.lastIndexOf('\n') + 1;
+		const lineBefore = before.slice(lineStart);
+		// Match `/` at start of line or after whitespace / `>` / `-`, followed by non-whitespace query.
+		const match = lineBefore.match(/(?:^|[\s>-])\/([^\s/]*)$/);
+		if (match) {
+			const slashOffset = lineBefore.lastIndexOf('/' + match[1]);
+			slashStart = lineStart + slashOffset;
+			slashEnd = pos;
+			slashQuery = match[1];
+			slashOpen = true;
+		} else {
+			slashOpen = false;
+		}
+	}
+
+	function insertFromSlash(inserted: string) {
+		const el = presenting ? presentEditorEl : editorEl;
+		const before = draft.slice(0, slashStart);
+		const after = draft.slice(slashEnd);
+		draft = before + inserted + after;
+		const nextPos = before.length + inserted.length;
+		slashOpen = false;
+		slashQuery = '';
+		tick().then(() => {
+			if (!el) return;
+			el.focus();
+			el.selectionStart = el.selectionEnd = nextPos;
+		});
+	}
+
+	function closeSlash() {
+		slashOpen = false;
+		slashQuery = '';
+		const el = presenting ? presentEditorEl : editorEl;
+		tick().then(() => el?.focus());
+	}
+
 	// Inline editing / during-meeting note-taking for written updates.
-	const myUpdate = $derived(updates.find((u) => u.member_id === viewerId));
+	const myUpdate = $derived(displayedUpdates.find((u) => u.member_id === viewerId));
 	let editingUpdateId = $state<number | null>(null);
 	let updateDraft = $state('');
 	let updateSaving = $state(false);
@@ -145,11 +224,25 @@
 				updateError = 'Could not save update. Try again.';
 				return;
 			}
+			const trimmed = updateDraft.trim();
+			const targetId = memberId > 0 ? memberId : viewerId;
+			const current = displayedUpdates.slice();
+			const idx = current.findIndex((u) => u.member_id === targetId);
+			if (!trimmed) {
+				if (idx !== -1) current.splice(idx, 1);
+			} else if (idx !== -1) {
+				current[idx] = { ...current[idx], body: trimmed };
+			} else {
+				const personName = actionPeople.find((p) => p.id === targetId)?.name ?? 'You';
+				current.push({ member_id: targetId, name: personName, body: trimmed });
+			}
+			updatesOverride = current;
 			editingUpdateId = null;
-			try {
-				await invalidateAll();
-			} catch {
-				location.reload();
+			if (presenting) {
+				presentDirty = true;
+				presentSavedAt = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+			} else {
+				invalidateAll().catch(() => {});
 			}
 		} catch {
 			updateError = 'Could not save update. Try again.';
@@ -230,22 +323,41 @@
 		presenting = true;
 		presentEditing = false;
 		presentError = '';
+		slashOpen = false;
 		document.documentElement.requestFullscreen?.().catch(() => {});
 	}
 
 	function stopPresent() {
 		presenting = false;
 		presentEditing = false;
+		slashOpen = false;
 		if (document.fullscreenElement) {
 			document.exitFullscreen?.().catch(() => {});
+		}
+		if (presentDirty) {
+			presentDirty = false;
+			invalidateAll().catch(() => {});
 		}
 	}
 
 	function startPresentEdit() {
-		if (!editing) draft = fullAgenda;
+		if (!editing) draft = displayedAgenda;
 		presentEditing = true;
 		presentError = '';
+		slashOpen = false;
 		tick().then(() => presentEditorEl?.focus());
+	}
+
+	async function persistAgendaText(text: string): Promise<boolean> {
+		const fd = new FormData();
+		fd.set('agenda', text);
+		fd.set('unified_notes', '1');
+		const res = await fetch(`/meetings/${m.id}/agenda`, {
+			method: 'POST',
+			body: fd,
+			headers: { accept: 'application/json' }
+		});
+		return res.ok;
 	}
 
 	async function savePresentNotes(e?: SubmitEvent) {
@@ -254,22 +366,17 @@
 		presentSaving = true;
 		presentError = '';
 		try {
-			const fd = new FormData();
-			fd.set('agenda', draft);
-			fd.set('unified_notes', '1');
-			const res = await fetch(`/meetings/${m.id}/agenda`, {
-				method: 'POST',
-				body: fd,
-				headers: { accept: 'application/json' }
-			});
-			if (!res.ok) {
+			const ok = await persistAgendaText(draft);
+			if (!ok) {
 				presentError = 'Could not save. Try again.';
 				return;
 			}
+			agendaOverride = draft;
+			presentDirty = true;
 			dropDraft(draftKey);
 			presentSavedAt = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 			presentEditing = false;
-			await invalidateAll();
+			slashOpen = false;
 		} catch {
 			presentError = 'Could not save. Try again.';
 		} finally {
@@ -277,16 +384,68 @@
 		}
 	}
 
+	async function saveNormalAgenda(e?: SubmitEvent) {
+		e?.preventDefault();
+		if (normalSaving) return;
+		normalSaving = true;
+		normalError = '';
+		try {
+			const ok = await persistAgendaText(draft);
+			if (!ok) {
+				normalError = 'Could not save. Try again.';
+				return;
+			}
+			agendaOverride = draft;
+			dropDraft(draftKey);
+			editing = false;
+			slashOpen = false;
+			invalidateAll().catch(() => {});
+		} catch {
+			normalError = 'Could not save. Try again.';
+		} finally {
+			normalSaving = false;
+		}
+	}
+
+	async function toggleAgendaCheck(lineIndex: number, checked: boolean) {
+		const lines = displayedAgenda.split(/\r?\n/);
+		if (lineIndex < 0 || lineIndex >= lines.length) return;
+		const line = lines[lineIndex];
+		const mark = checked ? 'x' : ' ';
+		if (/^(\s*[-*•]\s+)\[( |x|X)\](\s+.*)$/.test(line)) {
+			lines[lineIndex] = line.replace(/^(\s*[-*•]\s+)\[( |x|X)\](\s+.*)$/, `$1[${mark}]$3`);
+		} else if (/^(\s*[-*•]\s+)(.*)$/.test(line)) {
+			lines[lineIndex] = line.replace(/^(\s*[-*•]\s+)(.*)$/, `$1[${mark}] $2`);
+		} else {
+			return;
+		}
+		const next = lines.join('\n');
+		agendaOverride = next;
+		if (presenting) presentDirty = true;
+		try {
+			const ok = await persistAgendaText(next);
+			if (ok && presenting) {
+				presentSavedAt = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+			}
+		} catch {
+			// Keep optimistic state; user can retry or edit directly.
+		}
+	}
+
 	function onPresentKey(e: KeyboardEvent) {
 		if (!presenting) return;
 		const tag = (e.target as HTMLElement | null)?.tagName;
-		const inInput = tag === 'TEXTAREA' || tag === 'INPUT';
+		const inInput = tag === 'TEXTAREA' || tag === 'INPUT' || tag === 'SELECT';
 		if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's' && presentEditing) {
 			e.preventDefault();
 			savePresentNotes();
 			return;
 		}
 		if (e.key === 'Escape') {
+			if (slashOpen) {
+				slashOpen = false;
+				return;
+			}
 			if (presentEditing) presentEditing = false;
 			else stopPresent();
 			return;
@@ -324,12 +483,16 @@
 
 	function startEdit(targetMode?: 'before' | 'during') {
 		if (targetMode) mode = targetMode;
-		draft = fullAgenda;
+		draft = displayedAgenda;
+		normalError = '';
+		slashOpen = false;
 		editing = true;
+		tick().then(() => editorEl?.focus());
 	}
 
 	function stopEdit() {
 		editing = false;
+		slashOpen = false;
 		dropDraft(draftKey);
 	}
 
@@ -342,8 +505,16 @@
 		}
 	}
 
-	/** In During-meeting mode, new lines automatically start with `> ` so they render in meeting-note blue. */
+	/** Routes `/` menu keys first, Cmd/Ctrl+S save, then During-meeting auto-`> ` behavior. */
 	function handleKeydown(e: KeyboardEvent) {
+		const menu = presenting ? presentSlashMenuRef : slashMenuRef;
+		if (slashOpen && menu?.handleKey(e)) return;
+		if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+			e.preventDefault();
+			if (presenting) savePresentNotes();
+			else saveNormalAgenda();
+			return;
+		}
 		applyDuringKeydown(
 			e,
 			e.currentTarget as HTMLTextAreaElement,
@@ -404,7 +575,7 @@
 </script>
 
 {#snippet writtenUpdatesBlock(inPresent: boolean)}
-	{#if updates.length > 0 || (mayWriteUpdate && !inPresent)}
+	{#if displayedUpdates.length > 0 || (mayWriteUpdate && !inPresent)}
 		<div class="agenda-updates" class:present-updates={inPresent} id={inPresent ? undefined : 'updates'}>
 			<div class="agenda-updates-head" id={inPresent ? undefined : 'write-update'}>
 				<h3 class="agenda-updates-title">Written updates</h3>
@@ -442,7 +613,7 @@
 					</div>
 				</form>
 			{/if}
-			{#each updates as u (u.member_id)}
+			{#each displayedUpdates as u (u.member_id)}
 				<div class="agenda-update-item">
 					<div class="update-item-head">
 						<p class="update-who">
@@ -504,24 +675,24 @@
 				<button type="button" class:active={mode === 'during'} class:during-btn={mode === 'during'} aria-pressed={mode === 'during'} onclick={() => switchMode('during')}>During</button>
 			</div>
 			{#if !editing}
-				{#if fullAgenda || updates.length > 0}
+				{#if displayedAgenda || displayedUpdates.length > 0}
 					<button type="button" class="btn small ghost" onclick={startPresent} title="Present agenda fullscreen">Present</button>
 				{/if}
 				<button type="button" class="btn small" class:during-edit-btn={mode === 'during'} onclick={() => startEdit(mode)}>
-					{mode === 'during' ? 'Take notes' : fullAgenda ? 'Edit' : 'Write agenda'}
+					{mode === 'during' ? 'Take notes' : displayedAgenda ? 'Edit' : 'Write agenda'}
 				</button>
 			{/if}
 		</div>
 	</div>
 	{@render writtenUpdatesBlock(false)}
 	{#if editing}
-		<form method="post" action="/meetings/{m.id}/agenda" class="stack doc-editor" onsubmit={() => dropDraft(draftKey)} onhubsubmitted={stopEdit}>
-			<input type="hidden" name="unified_notes" value="1" />
+		<form class="stack doc-editor" onsubmit={saveNormalAgenda}>
+			{#if normalError}<p class="bad" role="alert" style="margin: 0;">{normalError}</p>{/if}
 			<Field
 				label={mode === 'during' ? 'During meeting (new lines style as blue notes)' : 'Before meeting (agenda)'}
 				hint={mode === 'during'
-					? 'Press Enter under any agenda item to add blue meeting notes (> prefix). Switch to Before for normal agenda lines.'
-					: '# Heading, - bullet, **bold**, [link](https://…), > during-meeting note'}
+					? 'Type / for action items, Hub links & commands · Enter adds blue notes (> prefix) · Cmd/Ctrl+S to save'
+					: 'Type / for action items, Hub links & commands · - bullet becomes a checklist · > blue note'}
 			>
 				<textarea
 					bind:this={editorEl}
@@ -531,17 +702,33 @@
 					{rows}
 					bind:value={draft}
 					onkeydown={handleKeydown}
+					oninput={(e) => detectSlash(e.currentTarget)}
+					onclick={(e) => detectSlash(e.currentTarget)}
 					use:growToFit={draft}
 				></textarea>
 			</Field>
+			<SlashMenu
+				bind:this={slashMenuRef}
+				open={slashOpen && !presenting}
+				query={slashQuery}
+				meetingId={m.id}
+				teamId={m.team_id}
+				canCreateAction={canEditUpdates}
+				{actionPeople}
+				{defaultDue}
+				{mode}
+				onInsert={insertFromSlash}
+				onClose={closeSlash}
+				onActionCreated={() => invalidateAll().catch(() => {})}
+			/>
 			<div class="row">
-				<button class="btn primary">Save</button>
-				<button type="button" class="btn ghost" onclick={stopEdit}>Cancel</button>
+				<button class="btn primary" disabled={normalSaving}>{normalSaving ? 'Saving…' : 'Save'}</button>
+				<button type="button" class="btn ghost" disabled={normalSaving} onclick={stopEdit}>Cancel</button>
 			</div>
 		</form>
-	{:else if fullAgenda}
-		<Markdown text={fullAgenda} />
-	{:else if updates.length === 0}
+	{:else if displayedAgenda}
+		<Markdown text={displayedAgenda} checklistBullets={true} onToggleLine={toggleAgendaCheck} />
+	{:else if displayedUpdates.length === 0}
 		<p class="hint" style="margin: 0;">No agenda or notes yet.</p>
 	{/if}
 	{#if !editing}{@render children?.()}{/if}
@@ -568,7 +755,7 @@
 					<button type="button" class="btn small primary" disabled={presentSaving} onclick={() => savePresentNotes()}>
 						{presentSaving ? 'Saving…' : 'Save'}
 					</button>
-					<button type="button" class="btn small ghost" disabled={presentSaving} onclick={() => (presentEditing = false)}>Cancel</button>
+					<button type="button" class="btn small ghost" disabled={presentSaving} onclick={() => { presentEditing = false; slashOpen = false; }}>Cancel</button>
 				{:else}
 					<button type="button" class="btn small" class:during-edit-btn={mode === 'during'} onclick={startPresentEdit}>
 						{mode === 'during' ? 'Take notes' : 'Edit'}
@@ -586,8 +773,8 @@
 				<form class="present-editor-form" onsubmit={savePresentNotes}>
 					<p class="muted" style="font-size: 0.9rem; margin: 0 0 10px;">
 						{mode === 'during'
-							? 'During-meeting mode: press Enter under any item to add blue meeting notes (> prefix). Press Cmd/Ctrl+S to save.'
-							: 'Before-meeting mode: edit agenda Markdown. Press Cmd/Ctrl+S to save.'}
+							? 'During-meeting mode: type / for action items & Hub links · Enter adds blue notes (> prefix) · Cmd/Ctrl+S to save.'
+							: 'Before-meeting mode: type / for action items & Hub links · Cmd/Ctrl+S to save.'}
 					</p>
 					<textarea
 						bind:this={presentEditorEl}
@@ -597,11 +784,27 @@
 						{rows}
 						bind:value={draft}
 						onkeydown={handleKeydown}
+						oninput={(e) => detectSlash(e.currentTarget)}
+						onclick={(e) => detectSlash(e.currentTarget)}
 						use:growToFit={draft}
 					></textarea>
+					<SlashMenu
+						bind:this={presentSlashMenuRef}
+						open={slashOpen && presenting}
+						query={slashQuery}
+						meetingId={m.id}
+						teamId={m.team_id}
+						canCreateAction={canEditUpdates}
+						{actionPeople}
+						{defaultDue}
+						{mode}
+						onInsert={insertFromSlash}
+						onClose={closeSlash}
+						onActionCreated={() => { presentDirty = true; }}
+					/>
 				</form>
 			{:else}
-				<Markdown text={fullAgenda} />
+				<Markdown text={displayedAgenda} checklistBullets={true} onToggleLine={toggleAgendaCheck} />
 			{/if}
 		</div>
 	</div>
