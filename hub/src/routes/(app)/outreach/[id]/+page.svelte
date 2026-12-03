@@ -1,86 +1,463 @@
 <script lang="ts">
+	import { invalidateAll } from '$app/navigation';
+	import { page } from '$app/state';
+	import Backlinks from '$lib/components/Backlinks.svelte';
+	import Markdown from '$lib/components/Markdown.svelte';
+	import Fields from '$lib/components/OutreachFields.svelte';
 	import PageHead from '$lib/components/PageHead.svelte';
 	import PostButton from '$lib/components/PostButton.svelte';
-	import Fields from '$lib/components/OutreachFields.svelte';
+	import { formatTimestamp } from '$lib/dates';
+	import type { HubLinkItem } from '../hub-links/+server';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
 	const r = $derived(data.row);
 	const sub = $derived([r.organization && r.name, r.kind, r.region].filter(Boolean).join(' · '));
 
-	let formEl: HTMLFormElement | null = $state(null);
-	let saveStatus = $state<'idle' | 'saving' | 'saved' | 'error'>('idle');
-	let saveTimer: ReturnType<typeof setTimeout> | null = null;
+	let editing = $state(false);
+	$effect(() => {
+		if (page.url.searchParams.get('edit') === '1') editing = true;
+	});
 
-	async function autosave() {
-		if (!formEl) return;
-		saveStatus = 'saving';
+	function statusTone(status: string): string {
+		const s = (status ?? '').toLowerCase();
+		if (s.includes('confirm') || s.includes('approv') || s.includes('won') || s.includes('funded')) return 'good';
+		if (s.includes('denied') || s.includes('said no') || s.includes('reject')) return 'bad';
+		if (s.includes('applied') || s.includes('progress') || s.includes('met')) return 'blue';
+		if (s.includes('wait') || s.includes('redirect') || s.includes('no response')) return 'warn';
+		return '';
+	}
+
+	function formatSize(bytes: number) {
+		if (bytes < 1024) return `${bytes} B`;
+		if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+		return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+	}
+
+	// Inline email & file link pickers
+	let pickerKind = $state<'email' | 'file' | null>(null);
+	let pickerQuery = $state('');
+	let pickerItems = $state<HubLinkItem[]>([]);
+	let pickerLoading = $state(false);
+	let pickerTimer: ReturnType<typeof setTimeout> | null = null;
+	let uploadInput: HTMLInputElement | null = $state(null);
+	let uploading = $state(false);
+	let uploadError = $state('');
+
+	async function fetchPicker(kind: 'email' | 'file', q: string) {
+		pickerLoading = true;
 		try {
-			const res = await fetch('?/save', {
-				method: 'POST',
-				body: new FormData(formEl),
+			const res = await fetch(`/hub-links?kind=${kind}&q=${encodeURIComponent(q)}`, {
 				headers: { accept: 'application/json' }
 			});
-			saveStatus = res.ok ? 'saved' : 'error';
-		} catch {
-			saveStatus = 'error';
+			if (res.ok) {
+				const body = (await res.json()) as { items?: HubLinkItem[] };
+				pickerItems = body.items ?? [];
+			}
+		} finally {
+			pickerLoading = false;
 		}
 	}
 
-	function scheduleAutosave() {
-		saveStatus = 'idle';
-		if (saveTimer) clearTimeout(saveTimer);
-		saveTimer = setTimeout(() => {
-			void autosave();
-		}, 600);
+	function openPicker(kind: 'email' | 'file') {
+		if (pickerKind === kind) {
+			pickerKind = null;
+			return;
+		}
+		pickerKind = kind;
+		pickerQuery = '';
+		void fetchPicker(kind, '');
 	}
+
+	$effect(() => {
+		if (!pickerKind) return;
+		const k = pickerKind;
+		const q = pickerQuery.trim();
+		if (pickerTimer) clearTimeout(pickerTimer);
+		pickerTimer = setTimeout(() => void fetchPicker(k, q), 100);
+	});
+
+	async function linkItem(kind: 'email' | 'file', refId: string, label: string) {
+		const fd = new FormData();
+		fd.set('kind', kind);
+		fd.set('ref_id', refId);
+		fd.set('label', label);
+		await fetch('?/link', { method: 'POST', body: fd, headers: { accept: 'application/json' } });
+		pickerKind = null;
+		pickerQuery = '';
+		await invalidateAll();
+	}
+
+	async function uploadAndLink(files: FileList | null) {
+		if (!files?.length || uploading) return;
+		uploading = true;
+		uploadError = '';
+		try {
+			const fd = new FormData();
+			for (const f of Array.from(files)) fd.append('files', f);
+			const res = await fetch('/files/upload', { method: 'POST', body: fd });
+			if (!res.ok) {
+				uploadError = `Upload failed (${res.status}).`;
+				return;
+			}
+			const body = (await res.json()) as { files?: { key: string; name: string }[] };
+			for (const f of body.files ?? []) {
+				const lfd = new FormData();
+				lfd.set('kind', 'file');
+				lfd.set('ref_id', f.key);
+				lfd.set('label', f.name);
+				await fetch('?/link', { method: 'POST', body: lfd, headers: { accept: 'application/json' } });
+			}
+			await invalidateAll();
+		} catch {
+			uploadError = 'Could not upload file.';
+		} finally {
+			uploading = false;
+			if (uploadInput) uploadInput.value = '';
+		}
+	}
+
+	const detailFacts = $derived(
+		[
+			r.organization && r.name ? { label: 'Contact', value: r.name } : null,
+			r.kind ? { label: 'Kind', value: r.kind } : null,
+			r.region ? { label: 'Region', value: r.region } : null,
+			r.priority ? { label: 'Priority', value: r.priority } : null,
+			r.owner ? { label: 'Handled by', value: r.owner } : null,
+			r.phone ? { label: 'Phone', value: r.phone } : null,
+			r.purpose ? { label: 'Purpose', value: r.purpose } : null,
+			r.source ? { label: 'Source', value: r.source } : null
+		].filter((x): x is { label: string; value: string } => x !== null)
+	);
 </script>
+
+<input
+	bind:this={uploadInput}
+	type="file"
+	multiple
+	style="display: none;"
+	onchange={(e) => uploadAndLink(e.currentTarget.files)}
+/>
 
 <PageHead eyebrow="Grants & Contacts" title={r.organization || r.name} sub={sub || false}>
 	{#snippet actions()}
-		{#if saveStatus === 'saving'}
-			<span class="muted small" style="align-self: center;">Saving…</span>
-		{:else if saveStatus === 'saved'}
-			<span class="muted small" style="align-self: center;">Saved</span>
-		{:else if saveStatus === 'error'}
-			<span class="bad small" style="align-self: center;">Save failed</span>
-		{/if}
 		<a class="btn ghost" href="/outreach">Back</a>
+		{#if editing}
+			<button type="button" class="btn ghost" onclick={() => (editing = false)}>Cancel</button>
+		{:else}
+			<button type="button" class="btn primary" onclick={() => (editing = true)}>Edit</button>
+		{/if}
 		<PostButton action="?/delete" label="Delete" cls="btn danger" confirm="Delete this contact? This can't be undone." />
 	{/snippet}
 </PageHead>
 
-<div class="outreach-edit-wrap stack">
-	{#if r.email || data.href}
-		<div class="outreach-quick-links">
-			{#if r.email}<a href="mailto:{r.email}">{r.email}</a>{/if}
-			{#if data.href}<a href={data.href} target="_blank" rel="noopener noreferrer">{data.href} ↗</a>{/if}
-		</div>
+<div class="outreach-wrap stack">
+	{#if editing}
+		<form
+			method="post"
+			action="?/save"
+			class="card stack"
+			onsubmit={() => {
+				editing = false;
+			}}
+		>
+			<Fields options={data.options} row={r} />
+			<div style="display: flex; gap: 10px;">
+				<button class="btn primary">Save</button>
+				<button type="button" class="btn ghost" onclick={() => (editing = false)}>Cancel</button>
+			</div>
+		</form>
+	{:else}
+		<section class="card stack">
+			<div class="outreach-badges">
+				{#if r.status}<span class="pill status-pill {statusTone(r.status)}">{r.status}</span>{/if}
+				{#if r.amount}<span class="tag amount-tag">{r.amount}</span>{/if}
+				{#if r.email}<a class="outreach-chip-link" href="mailto:{r.email}">{r.email}</a>{/if}
+				{#if data.href}<a class="outreach-chip-link" href={data.href} target="_blank" rel="noopener noreferrer">{data.href} ↗</a>{/if}
+			</div>
+
+			{#if r.outcome}
+				<div>
+					<h3 class="outreach-label">Outcome</h3>
+					<div class="outreach-prose"><Markdown text={r.outcome} /></div>
+				</div>
+			{/if}
+
+			{#if r.notes}
+				<div>
+					<h3 class="outreach-label">Notes</h3>
+					<div class="outreach-prose"><Markdown text={r.notes} /></div>
+				</div>
+			{:else if !r.outcome}
+				<p class="muted small" style="margin: 0;">No outcome or notes yet. Click <strong>Edit</strong> to add details.</p>
+			{/if}
+
+			{#if detailFacts.length}
+				<dl class="outreach-facts">
+					{#each detailFacts as f (f.label)}
+						<div>
+							<dt>{f.label}</dt>
+							<dd>{f.value}</dd>
+						</div>
+					{/each}
+				</dl>
+			{/if}
+		</section>
 	{/if}
-	<form
-		bind:this={formEl}
-		method="post"
-		action="?/save"
-		class="card stack"
-		oninput={scheduleAutosave}
-		onchange={scheduleAutosave}
-	>
-		<Fields options={data.options} row={r} />
-		<div style="display: flex; align-items: center; gap: 10px;">
-			<button class="btn primary">Save</button>
-			<span class="muted small">Changes also autosave as you type.</span>
-		</div>
-	</form>
+
+	<section class="card stack">
+		<header class="outreach-sec-head">
+			<h2 class="section-title" style="margin: 0;">Linked emails <span class="count">{data.linkedEmails.length}</span></h2>
+			<button type="button" class="btn small" onclick={() => openPicker('email')}>
+				{pickerKind === 'email' ? 'Close' : '+ Link email'}
+			</button>
+		</header>
+
+		{#if pickerKind === 'email'}
+			<div class="outreach-picker stack">
+				<input
+					type="search"
+					bind:value={pickerQuery}
+					placeholder="Search emails by person, subject, or body…"
+					aria-label="Search emails to link"
+				/>
+				{#if pickerLoading}
+					<p class="muted small" style="margin: 0;">Searching emails…</p>
+				{:else if pickerItems.length === 0}
+					<p class="muted small" style="margin: 0;">No matching emails.</p>
+				{:else}
+					<ul class="outreach-picker-list">
+						{#each pickerItems as item (item.id)}
+							<li>
+								<button type="button" class="outreach-picker-item" onclick={() => linkItem('email', item.id, item.title)}>
+									<span><strong>{item.title}</strong></span>
+									<span class="muted small">{item.subtitle}</span>
+								</button>
+							</li>
+						{/each}
+					</ul>
+				{/if}
+			</div>
+		{/if}
+
+		{#if data.linkedEmails.length}
+			<ul class="outreach-link-list">
+				{#each data.linkedEmails as email (email.id)}
+					<li>
+						<a href="/email/{email.id}" target="_blank" rel="noopener noreferrer" class="outreach-link-main">
+							<strong>{email.subject || '(no subject)'}</strong>
+							<span class="muted small">
+								{[email.sender, email.last_at ? formatTimestamp(email.last_at, data.zone) : ''].filter(Boolean).join(' · ')}
+							</span>
+						</a>
+						{#if email.link_id}
+							<form method="post" action="?/unlink">
+								<input type="hidden" name="link_id" value={email.link_id} />
+								<button class="link-btn small muted" title="Unlink email">Remove</button>
+							</form>
+						{/if}
+					</li>
+				{/each}
+			</ul>
+		{:else if pickerKind !== 'email'}
+			<p class="muted small" style="margin: 0;">No linked emails yet.</p>
+		{/if}
+	</section>
+
+	<section class="card stack">
+		<header class="outreach-sec-head">
+			<h2 class="section-title" style="margin: 0;">Files <span class="count">{data.linkedFiles.length}</span></h2>
+			<div style="display: flex; gap: 6px; flex-wrap: wrap;">
+				<button type="button" class="btn small primary" disabled={uploading} onclick={() => uploadInput?.click()}>
+					{uploading ? 'Uploading…' : '+ Upload file'}
+				</button>
+				<button type="button" class="btn small" onclick={() => openPicker('file')}>
+					{pickerKind === 'file' ? 'Close' : '+ Link existing'}
+				</button>
+			</div>
+		</header>
+
+		{#if uploadError}<p class="bad small" style="margin: 0;">{uploadError}</p>{/if}
+
+		{#if pickerKind === 'file'}
+			<div class="outreach-picker stack">
+				<input
+					type="search"
+					bind:value={pickerQuery}
+					placeholder="Search existing club & team files…"
+					aria-label="Search files to link"
+				/>
+				{#if pickerLoading}
+					<p class="muted small" style="margin: 0;">Searching files…</p>
+				{:else if pickerItems.length === 0}
+					<p class="muted small" style="margin: 0;">No matching files.</p>
+				{:else}
+					<ul class="outreach-picker-list">
+						{#each pickerItems as item (item.id)}
+							<li>
+								<button type="button" class="outreach-picker-item" onclick={() => linkItem('file', item.id, item.title)}>
+									<span><strong>{item.title}</strong></span>
+									<span class="muted small">{item.subtitle}</span>
+								</button>
+							</li>
+						{/each}
+					</ul>
+				{/if}
+			</div>
+		{/if}
+
+		{#if data.linkedFiles.length}
+			<ul class="outreach-link-list">
+				{#each data.linkedFiles as f (f.key)}
+					<li>
+						<a href="/files/{encodeURIComponent(f.key)}" target="_blank" rel="noopener noreferrer" class="outreach-link-main">
+							<strong>{f.name}</strong>
+							<span class="muted small">{formatSize(f.size)}</span>
+						</a>
+						{#if f.link_id}
+							<form method="post" action="?/unlink">
+								<input type="hidden" name="link_id" value={f.link_id} />
+								<button class="link-btn small muted" title="Unlink file">Remove</button>
+							</form>
+						{/if}
+					</li>
+				{/each}
+			</ul>
+		{:else if pickerKind !== 'file'}
+			<p class="muted small" style="margin: 0;">No files attached yet.</p>
+		{/if}
+	</section>
+
+	<Backlinks items={data.backlinks} />
 </div>
 
 <style>
-	.outreach-edit-wrap {
-		max-width: 720px;
+	.outreach-wrap {
+		max-width: 780px;
 	}
-	.outreach-quick-links {
+	.outreach-badges {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 8px 16px;
-		font-size: 0.9rem;
+		align-items: center;
+		gap: 8px 12px;
+	}
+	.outreach-chip-link {
+		font-size: 0.88rem;
+		word-break: break-word;
+	}
+	.outreach-label {
+		margin: 0 0 6px;
+		font-size: 0.78rem;
+		text-transform: uppercase;
+		letter-spacing: 0.06em;
+		color: var(--muted);
+	}
+	.outreach-prose :global(p:first-child) {
+		margin-top: 0;
+	}
+	.outreach-prose :global(p:last-child) {
+		margin-bottom: 0;
+	}
+	.outreach-facts {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+		gap: 10px 18px;
+		margin: 4px 0 0;
+		padding-top: 12px;
+		border-top: 1px solid var(--line);
+	}
+	.outreach-facts dt {
+		font-size: 0.75rem;
+		text-transform: uppercase;
+		letter-spacing: 0.05em;
+		color: var(--muted);
+	}
+	.outreach-facts dd {
+		margin: 2px 0 0;
+		font-size: 0.92rem;
+	}
+	.outreach-sec-head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px 12px;
+	}
+	.outreach-link-list,
+	.outreach-picker-list {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		gap: 6px;
+	}
+	.outreach-link-list li {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		padding: 8px 10px;
+		border-radius: 8px;
+		border: 1px solid var(--line);
+		background: color-mix(in srgb, var(--surface-2) 45%, var(--bg));
+	}
+	.outreach-link-main {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		text-decoration: none;
+		min-width: 0;
+		flex: 1;
+	}
+	.outreach-link-main strong {
+		color: var(--fg);
+		font-size: 0.94rem;
+		overflow-wrap: anywhere;
+	}
+	.outreach-link-main:hover strong {
+		text-decoration: underline;
+	}
+	.outreach-picker {
+		padding: 10px;
+		border-radius: 10px;
+		border: 1px solid var(--line);
+		background: color-mix(in srgb, var(--surface-2) 55%, var(--bg));
+	}
+	.outreach-picker-item {
+		width: 100%;
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 2px;
+		text-align: left;
+		padding: 7px 10px;
+		border-radius: 8px;
+		border: 1px solid transparent;
+		background: transparent;
+		color: var(--fg);
+		cursor: pointer;
+	}
+	.outreach-picker-item:hover {
+		background: rgba(255, 255, 255, 0.06);
+		border-color: var(--line);
+	}
+	.status-pill {
+		font-weight: 600;
+	}
+	.status-pill.good {
+		background: rgba(34, 197, 94, 0.16);
+		color: #86efac;
+	}
+	.status-pill.bad {
+		background: rgba(239, 68, 68, 0.16);
+		color: #fca5a5;
+	}
+	.status-pill.blue {
+		background: rgba(59, 130, 246, 0.16);
+		color: #93c5fd;
+	}
+	.status-pill.warn {
+		background: rgba(245, 158, 11, 0.16);
+		color: #fcd34d;
 	}
 </style>

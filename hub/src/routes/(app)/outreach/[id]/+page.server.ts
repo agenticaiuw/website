@@ -1,19 +1,90 @@
-import { error, redirect } from '@sveltejs/kit';
-import { id, readForm } from '$lib/server/form';
+import { error, json, redirect } from '@sveltejs/kit';
+import { backlinksFor } from '$lib/server/backlinks';
+import { all, run } from '$lib/server/db';
+import { id, readForm, str } from '$lib/server/form';
 import { deleteOutreach, linkHref, outreachById, outreachOptions, readOutreach, saveOutreach } from '$lib/server/outreach';
 import { businessOnly } from '$lib/server/perm';
 import type { Actions, PageServerLoad } from './$types';
+
+export type LinkedEmail = { id: number; subject: string; sender: string; last_at: string; link_id: number | null };
+export type LinkedFile = { key: string; name: string; media_type: string; size: number; link_id: number | null };
 
 export const load: PageServerLoad = async ({ params, locals: { env, viewer } }) => {
 	businessOnly(viewer);
 	const row = await outreachById(env.DB, id(params.id) ?? 0);
 	if (!row) error(404, 'Not found');
+
+	const [options, linkRows, backlinks] = await Promise.all([
+		outreachOptions(env.DB),
+		all<{ id: number; kind: 'email' | 'file'; ref_id: string; label: string }>(
+			env.DB,
+			'SELECT id, kind, ref_id, label FROM outreach_links WHERE outreach_id = ? ORDER BY id DESC',
+			row.id
+		).catch(() => []),
+		backlinksFor(env.DB, viewer, `/outreach/${row.id}`)
+	]);
+
+	// Also auto-detect any /email/<id> or /files/<key> references already pasted into Notes so nothing gets lost.
+	const emailLinkMap = new Map<number, number | null>();
+	const fileLinkMap = new Map<string, number | null>();
+	for (const l of linkRows) {
+		if (l.kind === 'email' && /^\d+$/.test(l.ref_id)) emailLinkMap.set(Number(l.ref_id), l.id);
+		else if (l.kind === 'file' && l.ref_id) fileLinkMap.set(l.ref_id, l.id);
+	}
+	for (const m of (row.notes ?? '').matchAll(/\/email\/(\d+)/g)) {
+		const eid = Number(m[1]);
+		if (!emailLinkMap.has(eid)) emailLinkMap.set(eid, null);
+	}
+	for (const m of (row.notes ?? '').matchAll(/\/files\/([^)\s?#]+)/g)) {
+		const key = decodeURIComponent(m[1]);
+		if (key && !fileLinkMap.has(key)) fileLinkMap.set(key, null);
+	}
+
+	const emailIds = [...emailLinkMap.keys()];
+	const fileKeys = [...fileLinkMap.keys()];
+
+	const [emailsRaw, filesRaw] = await Promise.all([
+		emailIds.length
+			? all<{ id: number; subject: string; last_at: string; sender: string }>(
+					env.DB,
+					`SELECT t.id, t.subject, t.last_at,
+					        COALESCE((SELECT COALESCE(NULLIF(m.from_name, ''), m.from_email) FROM inbox_messages m WHERE m.thread_id = t.id ORDER BY m.created_at DESC, m.id DESC LIMIT 1), '') AS sender
+					 FROM inbox_threads t
+					 WHERE t.id IN (${emailIds.map(() => '?').join(', ')})
+					 ORDER BY t.last_at DESC`,
+					...emailIds
+				).catch(() => [])
+			: Promise.resolve([]),
+		fileKeys.length
+			? all<{ key: string; name: string; media_type: string; size: number }>(
+					env.DB,
+					`SELECT key, name, media_type, size FROM club_files
+					 WHERE removed_at = '' AND key IN (${fileKeys.map(() => '?').join(', ')})
+					 ORDER BY updated_at DESC`,
+					...fileKeys
+				).catch(() => [])
+			: Promise.resolve([])
+	]);
+
+	const linkedEmails: LinkedEmail[] = emailsRaw.map((e) => ({
+		...e,
+		link_id: emailLinkMap.get(e.id) ?? null
+	}));
+	const linkedFiles: LinkedFile[] = filesRaw.map((f) => ({
+		...f,
+		link_id: fileLinkMap.get(f.key) ?? null
+	}));
+
 	return {
 		title: row.organization || row.name,
 		active: 'teams' as const,
+		zone: env.TIMEZONE,
 		row,
 		href: linkHref(row.link),
-		options: await outreachOptions(env.DB)
+		options,
+		linkedEmails,
+		linkedFiles,
+		backlinks
 	};
 };
 
@@ -23,8 +94,43 @@ export const actions: Actions = {
 		const row = await outreachById(env.DB, id(params.id) ?? 0);
 		if (!row) error(404, 'Not found');
 		const { values, error: bad } = readOutreach(await readForm(request));
-		if (bad) redirect(303, `/outreach/${row.id}?error=${bad}`);
+		if (bad) redirect(303, `/outreach/${row.id}?edit=1&error=${bad}`);
 		await saveOutreach(env.DB, row.id, values);
+		redirect(303, `/outreach/${row.id}?ok=saved`);
+	},
+	link: async ({ params, request, locals: { env, viewer } }) => {
+		businessOnly(viewer);
+		const row = await outreachById(env.DB, id(params.id) ?? 0);
+		if (!row) error(404, 'Not found');
+		const form = await readForm(request);
+		const kind = str(form.kind, 16);
+		const refId = str(form.ref_id, 200).trim();
+		const label = str(form.label, 200).trim();
+		if ((kind !== 'email' && kind !== 'file') || !refId) {
+			redirect(303, `/outreach/${row.id}?error=missing`);
+		}
+		await run(
+			env.DB,
+			`INSERT OR IGNORE INTO outreach_links (outreach_id, kind, ref_id, label) VALUES (?, ?, ?, ?)`,
+			row.id,
+			kind,
+			refId,
+			label
+		);
+		if ((request.headers.get('accept') ?? '').includes('application/json')) {
+			return json({ ok: true });
+		}
+		redirect(303, `/outreach/${row.id}?ok=saved`);
+	},
+	unlink: async ({ params, request, locals: { env, viewer } }) => {
+		businessOnly(viewer);
+		const row = await outreachById(env.DB, id(params.id) ?? 0);
+		if (!row) error(404, 'Not found');
+		const form = await readForm(request);
+		const linkId = id(form.link_id);
+		if (linkId) {
+			await run(env.DB, 'DELETE FROM outreach_links WHERE id = ? AND outreach_id = ?', linkId, row.id);
+		}
 		redirect(303, `/outreach/${row.id}?ok=saved`);
 	},
 	delete: async ({ params, locals: { env, viewer } }) => {
