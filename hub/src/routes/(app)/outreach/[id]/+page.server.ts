@@ -9,17 +9,33 @@ import type { Actions, PageServerLoad } from './$types';
 
 export type LinkedEmail = { id: number; subject: string; sender: string; first_on: string; last_at: string; link_id: number | null };
 export type LinkedFile = { key: string; name: string; media_type: string; size: number; link_id: number | null };
+export type OutreachMeeting = {
+	id: number;
+	meeting_date: string;
+	location: string;
+	attendees: string;
+	summary: string;
+	created_at: string;
+};
 
 export const load: PageServerLoad = async ({ params, locals: { env, viewer } }) => {
 	businessOnly(viewer);
 	const row = await outreachById(env.DB, id(params.id) ?? 0);
 	if (!row) error(404, 'Not found');
 
-	const [options, linkRows, backlinks] = await Promise.all([
+	const [options, linkRows, meetings, backlinks] = await Promise.all([
 		outreachOptions(env.DB),
 		all<{ id: number; kind: 'email' | 'file'; ref_id: string; label: string }>(
 			env.DB,
 			'SELECT id, kind, ref_id, label FROM outreach_links WHERE outreach_id = ? ORDER BY id DESC',
+			row.id
+		).catch(() => []),
+		all<OutreachMeeting>(
+			env.DB,
+			`SELECT id, meeting_date, location, attendees, summary, created_at
+			 FROM outreach_meetings
+			 WHERE outreach_id = ?
+			 ORDER BY meeting_date DESC, id DESC`,
 			row.id
 		).catch(() => []),
 		backlinksFor(env.DB, viewer, `/outreach/${row.id}`)
@@ -100,6 +116,7 @@ export const load: PageServerLoad = async ({ params, locals: { env, viewer } }) 
 		row,
 		href: linkHref(row.link),
 		options,
+		meetings,
 		linkedEmails,
 		linkedFiles,
 		backlinks
@@ -168,6 +185,58 @@ export const actions: Actions = {
 		const linkId = id(form.link_id);
 		if (linkId) {
 			await run(env.DB, 'DELETE FROM outreach_links WHERE id = ? AND outreach_id = ?', linkId, row.id);
+		}
+		redirect(303, `/outreach/${row.id}?ok=saved`);
+	},
+	saveMeeting: async ({ params, request, locals: { env, viewer } }) => {
+		businessOnly(viewer);
+		const row = await outreachById(env.DB, id(params.id) ?? 0);
+		if (!row) error(404, 'Not found');
+		const form = await readForm(request);
+		const meetingId = id(form.meeting_id);
+		const meetingDate = str(form.meeting_date, 20).trim();
+		const location = str(form.location, 200).trim();
+		const attendees = str(form.attendees, 400).trim();
+		const summary = str(form.summary, 5000).trim();
+		if (!meetingDate && !location && !attendees && !summary) {
+			redirect(303, `/outreach/${row.id}?error=missing`);
+		}
+		if (meetingId) {
+			await run(
+				env.DB,
+				`UPDATE outreach_meetings
+				 SET meeting_date = ?, location = ?, attendees = ?, summary = ?,
+				     updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+				 WHERE id = ? AND outreach_id = ?`,
+				meetingDate,
+				location,
+				attendees,
+				summary,
+				meetingId,
+				row.id
+			);
+		} else {
+			await run(
+				env.DB,
+				`INSERT INTO outreach_meetings (outreach_id, meeting_date, location, attendees, summary)
+				 VALUES (?, ?, ?, ?, ?)`,
+				row.id,
+				meetingDate,
+				location,
+				attendees,
+				summary
+			);
+		}
+		redirect(303, `/outreach/${row.id}?ok=saved`);
+	},
+	deleteMeeting: async ({ params, request, locals: { env, viewer } }) => {
+		businessOnly(viewer);
+		const row = await outreachById(env.DB, id(params.id) ?? 0);
+		if (!row) error(404, 'Not found');
+		const form = await readForm(request);
+		const meetingId = id(form.meeting_id);
+		if (meetingId) {
+			await run(env.DB, 'DELETE FROM outreach_meetings WHERE id = ? AND outreach_id = ?', meetingId, row.id);
 		}
 		redirect(303, `/outreach/${row.id}?ok=saved`);
 	},

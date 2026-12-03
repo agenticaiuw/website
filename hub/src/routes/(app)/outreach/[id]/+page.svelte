@@ -60,6 +60,18 @@
 	let uploading = $state(false);
 	let uploadError = $state('');
 
+	// Physical / 1:1 outreach meetings
+	let addingMeeting = $state(false);
+	let editingMeetingId = $state<number | null>(null);
+	let savingMeeting = $state(false);
+	const todayIso = $derived(new Date().toLocaleDateString('en-CA', { timeZone: data.zone || 'America/Chicago' }));
+	const contactEmails = $derived(
+		(r.email ?? '')
+			.split(/[,\n;]+/)
+			.map((s) => s.trim())
+			.filter(Boolean)
+	);
+
 	const linkedEmailIds = $derived(new Set(data.linkedEmails.map((e) => String(e.id))));
 	const linkedFileKeys = $derived(new Set(data.linkedFiles.map((f) => f.key)));
 	const selectedCount = $derived(Object.keys(pickerSelected).length);
@@ -253,7 +265,9 @@
 			<div class="outreach-badges">
 				{#if r.status}<span class="pill status-pill {statusTone(r.status)}">{r.status}</span>{/if}
 				{#if r.amount}<span class="tag amount-tag">{r.amount}</span>{/if}
-				{#if r.email}<a class="outreach-chip-link" href="mailto:{r.email}">{r.email}</a>{/if}
+				{#each contactEmails as addr (addr)}
+					<a class="outreach-chip-link" href="mailto:{addr}">{addr}</a>
+				{/each}
 				{#if data.href}<a class="outreach-chip-link" href={data.href} target="_blank" rel="noopener noreferrer">{data.href} ↗</a>{/if}
 			</div>
 
@@ -285,6 +299,138 @@
 			{/if}
 		</section>
 	{/if}
+
+	<section class="card stack">
+		<header class="outreach-sec-head">
+			<h2 class="section-title" style="margin: 0;">Meetings <span class="count">{data.meetings.length}</span></h2>
+			<button
+				type="button"
+				class="btn small"
+				onclick={() => {
+					addingMeeting = !addingMeeting;
+					if (addingMeeting) editingMeetingId = null;
+				}}
+			>
+				{addingMeeting ? 'Close' : '+ Log meeting'}
+			</button>
+		</header>
+
+		{#if addingMeeting}
+			<form
+				method="post"
+				action="?/saveMeeting"
+				class="outreach-picker stack"
+				use:enhance={() => {
+					savingMeeting = true;
+					return async ({ update }) => {
+						savingMeeting = false;
+						addingMeeting = false;
+						await update();
+					};
+				}}
+			>
+				<div class="field-pair">
+					<label class="outreach-mini-field">
+						<span>Date</span>
+						<input type="date" name="meeting_date" value={todayIso} required />
+					</label>
+					<label class="outreach-mini-field">
+						<span>Location</span>
+						<input type="text" name="location" maxlength={200} placeholder="e.g. Morgridge Hall, In-person, Zoom" />
+					</label>
+				</div>
+				<label class="outreach-mini-field">
+					<span>Attendees</span>
+					<input type="text" name="attendees" maxlength={400} placeholder="e.g. Evan, Joslyn, Paul Barford" />
+				</label>
+				<label class="outreach-mini-field">
+					<span>Notes &amp; takeaways</span>
+					<textarea name="summary" rows={3} maxlength={5000} placeholder="What was discussed, decisions, follow-ups…"></textarea>
+				</label>
+				<div style="display: flex; gap: 8px;">
+					<button class="btn small primary" disabled={savingMeeting}>{savingMeeting ? 'Saving…' : 'Save meeting'}</button>
+					<button type="button" class="btn small ghost" onclick={() => (addingMeeting = false)}>Cancel</button>
+				</div>
+			</form>
+		{/if}
+
+		{#if data.meetings.length}
+			<ul class="outreach-meeting-list">
+				{#each data.meetings as m (m.id)}
+					<li class="outreach-meeting-item stack">
+						{#if editingMeetingId === m.id}
+							<form
+								method="post"
+								action="?/saveMeeting"
+								class="stack"
+								use:enhance={() => {
+									savingMeeting = true;
+									return async ({ update }) => {
+										savingMeeting = false;
+										editingMeetingId = null;
+										await update();
+									};
+								}}
+							>
+								<input type="hidden" name="meeting_id" value={m.id} />
+								<div class="field-pair">
+									<label class="outreach-mini-field">
+										<span>Date</span>
+										<input type="date" name="meeting_date" value={m.meeting_date} required />
+									</label>
+									<label class="outreach-mini-field">
+										<span>Location</span>
+										<input type="text" name="location" maxlength={200} value={m.location} placeholder="e.g. Morgridge Hall, In-person, Zoom" />
+									</label>
+								</div>
+								<label class="outreach-mini-field">
+									<span>Attendees</span>
+									<input type="text" name="attendees" maxlength={400} value={m.attendees} placeholder="Who attended" />
+								</label>
+								<label class="outreach-mini-field">
+									<span>Notes &amp; takeaways</span>
+									<textarea name="summary" rows={3} maxlength={5000} value={m.summary}></textarea>
+								</label>
+								<div style="display: flex; gap: 8px;">
+									<button class="btn small primary" disabled={savingMeeting}>{savingMeeting ? 'Saving…' : 'Save'}</button>
+									<button type="button" class="btn small ghost" onclick={() => (editingMeetingId = null)}>Cancel</button>
+								</div>
+							</form>
+						{:else}
+							<div class="outreach-meeting-head">
+								<div class="outreach-meeting-meta">
+									{#if m.meeting_date}<strong>{formatEmailDate(m.meeting_date) || m.meeting_date}</strong>{/if}
+									{#if m.location}<span class="tag">{m.location}</span>{/if}
+									{#if m.attendees}<span class="muted small">{m.attendees}</span>{/if}
+								</div>
+								<div class="outreach-meeting-actions">
+									<button
+										type="button"
+										class="link-btn small muted"
+										onclick={() => {
+											editingMeetingId = m.id;
+											addingMeeting = false;
+										}}
+									>
+										Edit
+									</button>
+									<form method="post" action="?/deleteMeeting" use:enhance>
+										<input type="hidden" name="meeting_id" value={m.id} />
+										<button class="link-btn small muted" title="Delete meeting">Delete</button>
+									</form>
+								</div>
+							</div>
+							{#if m.summary}
+								<div class="outreach-prose"><Markdown text={m.summary} /></div>
+							{/if}
+						{/if}
+					</li>
+				{/each}
+			</ul>
+		{:else if !addingMeeting}
+			<p class="muted small" style="margin: 0;">No physical or 1:1 meetings logged yet.</p>
+		{/if}
+	</section>
 
 	<section class="card stack">
 		<header class="outreach-sec-head">
@@ -606,6 +752,44 @@
 	.outreach-picker-item.linked {
 		opacity: 0.55;
 		cursor: default;
+	}
+	.outreach-mini-field {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		font-size: 0.85rem;
+		color: var(--muted);
+	}
+	.outreach-meeting-list {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		gap: 10px;
+	}
+	.outreach-meeting-item {
+		padding: 10px 12px;
+		border-radius: 8px;
+		border: 1px solid var(--line);
+		background: color-mix(in srgb, var(--surface-2) 45%, var(--bg));
+	}
+	.outreach-meeting-head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px 12px;
+	}
+	.outreach-meeting-meta {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 6px 10px;
+	}
+	.outreach-meeting-actions {
+		display: flex;
+		align-items: center;
+		gap: 10px;
 	}
 	.status-pill {
 		font-weight: 600;
