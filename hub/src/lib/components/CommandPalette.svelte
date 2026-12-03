@@ -16,6 +16,7 @@
 
 	// AI / MCP state
 	let aiRunning = $state(false);
+	let aiStatus = $state('');
 	let aiReply = $state('');
 	let aiSteps = $state<{ tool: string; ok: boolean; summary: string }[]>([]);
 	let aiError = $state('');
@@ -78,30 +79,58 @@
 		if (!prompt || aiRunning) return;
 		mode = 'ai';
 		aiRunning = true;
+		aiStatus = 'Connecting to Hub AI…';
 		aiError = '';
 		aiReply = '';
 		aiSteps = [];
 		try {
 			const res = await fetch('/hub-assistant', {
 				method: 'POST',
-				headers: { 'content-type': 'application/json', accept: 'application/json' },
+				headers: { 'content-type': 'application/json', accept: 'application/x-ndjson' },
 				body: JSON.stringify({ prompt })
 			});
-			const data = (await res.json().catch(() => ({}))) as {
-				error?: string;
-				reply?: string;
-				steps?: { tool: string; ok: boolean; summary: string }[];
-			};
-			if (!res.ok || data.error) {
-				aiError = data.error || 'Could not run Hub AI.';
+			if (!res.ok || !res.body) {
+				aiError = `Could not run Hub AI (${res.status}).`;
 				return;
 			}
-			aiReply = data.reply ?? 'Done.';
-			aiSteps = data.steps ?? [];
+			const reader = res.body.getReader();
+			const decoder = new TextDecoder();
+			let buf = '';
+			while (true) {
+				const { done, value } = await reader.read();
+				if (done) break;
+				buf += decoder.decode(value, { stream: true });
+				const lines = buf.split('\n');
+				buf = lines.pop() ?? '';
+				for (const line of lines) {
+					if (!line.trim()) continue;
+					try {
+						const ev = JSON.parse(line) as {
+							type: string;
+							text?: string;
+							step?: { tool: string; ok: boolean; summary: string };
+							reply?: string;
+							message?: string;
+						};
+						if (ev.type === 'status' && ev.text) aiStatus = ev.text;
+						else if (ev.type === 'step' && ev.step) aiSteps = [...aiSteps, ev.step];
+						else if (ev.type === 'done') {
+							aiReply = ev.reply ?? 'Done.';
+							aiStatus = '';
+						} else if (ev.type === 'error') {
+							aiError = ev.message || 'Hub AI failed.';
+							aiStatus = '';
+						}
+					} catch {
+						// Ignore malformed chunk.
+					}
+				}
+			}
 		} catch {
 			aiError = 'Could not reach Hub AI.';
 		} finally {
 			aiRunning = false;
+			aiStatus = '';
 		}
 	}
 
@@ -267,20 +296,25 @@
 				<div class="cmdk-ai-body">
 					{#if aiError}
 						<p class="bad" style="margin: 0;">{aiError}</p>
-					{:else if aiRunning}
-						<p class="muted" style="margin: 0;">Thinking and running Hub MCP tools…</p>
-					{:else if aiReply}
-						{#if aiSteps.length > 0}
-							<div class="cmdk-ai-steps">
-								{#each aiSteps as s}
-									<span class="cmdk-ai-step" class:err={!s.ok}>{s.ok ? '✓' : '✕'} <code>{s.tool}</code></span>
-								{/each}
-							</div>
-						{/if}
+					{/if}
+					{#if aiStatus}
+						<p style="margin: 0; font-size: 0.85rem; color: var(--blue, #60a5fa);">{aiStatus}</p>
+					{/if}
+					{#if aiSteps.length > 0}
+						<div class="cmdk-ai-steps">
+							{#each aiSteps as s}
+								<div class="cmdk-ai-step" class:err={!s.ok}>
+									<span>{s.ok ? '✓' : '✕'} <code>{s.tool}</code></span>
+									{#if s.summary}<span class="muted" style="margin-left: 6px;">{s.summary}</span>{/if}
+								</div>
+							{/each}
+						</div>
+					{/if}
+					{#if aiReply}
 						<div class="cmdk-ai-reply">
 							<Markdown text={aiReply} />
 						</div>
-					{:else}
+					{:else if !aiRunning && !aiError}
 						<p class="muted" style="margin: 0; font-size: 0.88rem;">
 							Try: “Create 3 subteams Browser, Mobile, and Desktop in Product Design”, “What tasks are overdue for Hardware?”, or “Add a task for Anand to finalize API routing by Friday”.
 						</p>

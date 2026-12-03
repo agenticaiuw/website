@@ -53,6 +53,7 @@
 	// Hub AI / MCP action state
 	let aiPrompt = $state('');
 	let aiRunning = $state(false);
+	let aiStatus = $state('');
 	let aiReply = $state('');
 	let aiSteps = $state<{ tool: string; ok: boolean; summary: string }[]>([]);
 	let aiError = $state('');
@@ -106,6 +107,7 @@
 	function openAiForm() {
 		subView = 'ai';
 		aiPrompt = '';
+		aiStatus = '';
 		aiReply = '';
 		aiSteps = [];
 		aiError = '';
@@ -116,6 +118,7 @@
 		e.preventDefault();
 		if (aiRunning || !aiPrompt.trim()) return;
 		aiRunning = true;
+		aiStatus = 'Connecting to Hub AI…';
 		aiError = '';
 		aiReply = '';
 		aiSteps = [];
@@ -126,26 +129,52 @@
 			].filter(Boolean);
 			const res = await fetch('/hub-assistant', {
 				method: 'POST',
-				headers: { 'content-type': 'application/json', accept: 'application/json' },
+				headers: { 'content-type': 'application/json', accept: 'application/x-ndjson' },
 				body: JSON.stringify({ prompt: aiPrompt.trim(), context: ctxParts.join('\n\n') })
 			});
-			const data = (await res.json().catch(() => ({}))) as {
-				ok?: boolean;
-				error?: string;
-				reply?: string;
-				steps?: { tool: string; ok: boolean; summary: string }[];
-			};
-			if (!res.ok || data.error) {
-				aiError = data.error || 'Could not run Hub AI action.';
+			if (!res.ok || !res.body) {
+				aiError = `Could not run Hub AI (${res.status}).`;
 				return;
 			}
-			aiReply = data.reply ?? 'Done.';
-			aiSteps = data.steps ?? [];
-			onActionCreated?.();
+			const reader = res.body.getReader();
+			const decoder = new TextDecoder();
+			let buf = '';
+			while (true) {
+				const { done, value } = await reader.read();
+				if (done) break;
+				buf += decoder.decode(value, { stream: true });
+				const lines = buf.split('\n');
+				buf = lines.pop() ?? '';
+				for (const line of lines) {
+					if (!line.trim()) continue;
+					try {
+						const ev = JSON.parse(line) as {
+							type: string;
+							text?: string;
+							step?: { tool: string; ok: boolean; summary: string };
+							reply?: string;
+							message?: string;
+						};
+						if (ev.type === 'status' && ev.text) aiStatus = ev.text;
+						else if (ev.type === 'step' && ev.step) aiSteps = [...aiSteps, ev.step];
+						else if (ev.type === 'done') {
+							aiReply = ev.reply ?? 'Done.';
+							aiStatus = '';
+							onActionCreated?.();
+						} else if (ev.type === 'error') {
+							aiError = ev.message || 'Hub AI failed.';
+							aiStatus = '';
+						}
+					} catch {
+						// Ignore malformed chunk.
+					}
+				}
+			}
 		} catch {
 			aiError = 'Could not reach Hub AI.';
 		} finally {
 			aiRunning = false;
+			aiStatus = '';
 		}
 	}
 
@@ -755,11 +784,15 @@
 					aria-label="Instruction for Hub AI"
 					onkeydown={(e) => e.key === 'Escape' && onClose()}
 				/>
+				{#if aiStatus}
+					<p class="slash-ai-status">{aiStatus}</p>
+				{/if}
 				{#if aiSteps.length > 0}
 					<div class="slash-ai-steps">
 						{#each aiSteps as s}
 							<div class="slash-ai-step" class:ok={s.ok} class:err={!s.ok}>
 								<span>{s.ok ? '✓' : '✕'} <code>{s.tool}</code></span>
+								{#if s.summary}<span class="slash-ai-step-detail">{s.summary}</span>{/if}
 							</div>
 						{/each}
 					</div>
@@ -1136,18 +1169,32 @@
 		background: color-mix(in srgb, var(--blue, #60a5fa) 10%, var(--surface-2));
 		border: 1px solid color-mix(in srgb, var(--blue, #60a5fa) 22%, var(--line));
 	}
+	.slash-ai-status {
+		margin: 0;
+		font-size: 0.82rem;
+		color: var(--blue, #60a5fa);
+	}
 	.slash-ai-steps {
+		display: flex;
+		flex-direction: column;
+		gap: 5px;
+		max-height: 150px;
+		overflow-y: auto;
+	}
+	.slash-ai-step {
 		display: flex;
 		flex-wrap: wrap;
 		gap: 6px;
-	}
-	.slash-ai-step {
-		font-size: 0.76rem;
-		padding: 3px 8px;
-		border-radius: 999px;
-		background: color-mix(in srgb, var(--good, #34d399) 14%, var(--surface));
+		font-size: 0.78rem;
+		padding: 5px 9px;
+		border-radius: 8px;
+		background: color-mix(in srgb, var(--good, #34d399) 12%, var(--surface));
 		color: var(--good, #34d399);
-		border: 1px solid color-mix(in srgb, var(--good, #34d399) 30%, var(--line));
+		border: 1px solid color-mix(in srgb, var(--good, #34d399) 28%, var(--line));
+	}
+	.slash-ai-step-detail {
+		color: var(--muted);
+		font-weight: 400;
 	}
 	.slash-ai-step.err {
 		background: color-mix(in srgb, var(--bad, #f87171) 14%, var(--surface));
