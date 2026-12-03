@@ -144,28 +144,32 @@ export const GET: RequestHandler = async ({ url, locals: { env, viewer: v } }) =
 						? `SELECT t.id, t.subject, t.last_at,
 						          COALESCE((SELECT COALESCE(NULLIF(m.from_name, ''), m.from_email) FROM inbox_messages m WHERE m.thread_id = t.id ORDER BY m.created_at DESC, m.id DESC LIMIT 1), '') AS sender
 						   FROM inbox_threads t
-						   WHERE lower(t.subject) LIKE ?1
-						      OR EXISTS (
+						   WHERE t.merged_into IS NULL
+						     AND (
+						       lower(t.subject) LIKE ?1
+						       OR EXISTS (
 						          SELECT 1 FROM inbox_messages m
 						          WHERE m.thread_id = t.id
-						            AND (lower(m.from_name) LIKE ?1 OR lower(m.from_email) LIKE ?1 OR lower(m.to_email) LIKE ?1 OR lower(m.text) LIKE ?1)
-						      )
+						            AND (lower(m.from_name) LIKE ?1 OR lower(m.from_email) LIKE ?1 OR lower(m.to_emails) LIKE ?1 OR lower(m.cc_emails) LIKE ?1 OR lower(m.text) LIKE ?1)
+						       )
+						     )
 						   ORDER BY t.last_at DESC, t.id DESC LIMIT 12`
 						: `SELECT t.id, t.subject, t.last_at,
 						          COALESCE((SELECT COALESCE(NULLIF(m.from_name, ''), m.from_email) FROM inbox_messages m WHERE m.thread_id = t.id ORDER BY m.created_at DESC, m.id DESC LIMIT 1), '') AS sender
 						   FROM inbox_threads t
+						   WHERE t.merged_into IS NULL
 						   ORDER BY t.last_at DESC, t.id DESC LIMIT 12`,
 					...(q ? [like] : [])
 				).catch(() => [])
 			: Promise.resolve([]),
 		want('contact') && exec
-			? all<{ id: number; name: string; org: string; kind: string; stage: string; amount: string }>(
+			? all<{ id: number; name: string; organization: string; kind: string; status: string; amount: string }>(
 					db,
 					q
-						? `SELECT id, name, org, kind, stage, amount FROM outreach
-						   WHERE lower(name) LIKE ?1 OR lower(org) LIKE ?1 OR lower(notes) LIKE ?1
+						? `SELECT id, name, organization, kind, status, amount FROM outreach
+						   WHERE lower(name) LIKE ?1 OR lower(organization) LIKE ?1 OR lower(email) LIKE ?1 OR lower(outcome) LIKE ?1 OR lower(notes) LIKE ?1
 						   ORDER BY updated_at DESC LIMIT 8`
-						: `SELECT id, name, org, kind, stage, amount FROM outreach ORDER BY updated_at DESC LIMIT 8`,
+						: `SELECT id, name, organization, kind, status, amount FROM outreach ORDER BY updated_at DESC LIMIT 8`,
 					...(q ? [like] : [])
 				).catch(() => [])
 			: Promise.resolve([]),
@@ -239,7 +243,8 @@ export const GET: RequestHandler = async ({ url, locals: { env, viewer: v } }) =
 		push({ kind: 'email', id: String(e.id), title: e.subject || '(no subject)', subtitle: [e.sender, date].filter(Boolean).join(' · '), href: `/email/${e.id}` });
 	}
 	for (const c of contacts) {
-		push({ kind: 'contact', id: String(c.id), title: c.org ? `${c.name} (${c.org})` : c.name, subtitle: [c.kind, c.stage, c.amount].filter(Boolean).join(' · '), href: `/outreach/${c.id}` });
+		const label = c.organization && c.name ? `${c.organization} (${c.name})` : c.organization || c.name;
+		push({ kind: 'contact', id: String(c.id), title: label, subtitle: [c.kind, c.status, c.amount].filter(Boolean).join(' · '), href: `/outreach/${c.id}` });
 	}
 	for (const f of files) {
 		push({ kind: 'file', id: f.key, title: f.name, subtitle: [f.team_name || 'Club file', f.folder].filter(Boolean).join(' · '), href: `/files/${encodeURIComponent(f.key)}` });

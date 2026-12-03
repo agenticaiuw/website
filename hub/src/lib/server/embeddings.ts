@@ -121,9 +121,9 @@ async function collectHubDocs(db: D1Database): Promise<SourceDoc[]> {
 			 FROM inbox_threads t
 			 ORDER BY t.last_at DESC, t.id DESC LIMIT 100`
 		).catch(() => []),
-		all<{ id: number; name: string; org: string; kind: string; stage: string; amount: string; outcome: string; notes: string }>(
+		all<{ id: number; name: string; organization: string; kind: string; status: string; amount: string; outcome: string; notes: string }>(
 			db,
-			`SELECT id, name, org, kind, stage, amount, outcome, notes FROM outreach ORDER BY updated_at DESC LIMIT 120`
+			`SELECT id, name, organization, kind, status, amount, outcome, notes FROM outreach ORDER BY updated_at DESC LIMIT 120`
 		).catch(() => []),
 		all<{ key: string; name: string; team_id: number | null; folder: string; team_name: string | null }>(
 			db,
