@@ -14,9 +14,8 @@ function inline(escaped: string) {
 	for (const m of escaped.matchAll(LINK)) {
 		out += emphasis(escaped.slice(last, m.index));
 		const href = m[2] ?? m[3];
-		// A link to a page in the hub opens in the same tab, loaded from the server, so file downloads work too.
-		const away = href.startsWith('/') ? ' data-sveltekit-reload' : ' target="_blank" rel="noopener noreferrer"';
-		out += `<a href="${href}"${away}>${m[1] ? emphasis(m[1]) : href}</a>`;
+		// Open linked items (both Hub objects and external URLs) in a new tab by default so you don't lose your place in a meeting.
+		out += `<a href="${href}" target="_blank" rel="noopener noreferrer">${m[1] ? emphasis(m[1]) : href}</a>`;
 		last = m.index! + m[0].length;
 	}
 	return out + emphasis(escaped.slice(last));

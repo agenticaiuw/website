@@ -87,7 +87,8 @@
 		task: 'Task',
 		board: 'Unassigned',
 		meeting: 'Meeting',
-		update: 'Update'
+		update: 'Update',
+		email: 'Email'
 	};
 
 	function openActionForm() {
@@ -297,10 +298,18 @@
 			{
 				id: 'link-meeting',
 				label: 'Link a meeting…',
-				hint: 'Insert a link to another meeting',
+				hint: 'Insert links to one or more meetings',
 				badge: 'Link',
 				keywords: ['meeting', 'calendar', 'event'],
 				run: () => openLinkPicker('meeting')
+			},
+			{
+				id: 'link-email',
+				label: 'Link an email…',
+				hint: 'Search club inbox threads and insert a direct link',
+				badge: 'Link',
+				keywords: ['email', 'mail', 'inbox', 'thread', 'message'],
+				run: () => openLinkPicker('email')
 			}
 		);
 		return list;

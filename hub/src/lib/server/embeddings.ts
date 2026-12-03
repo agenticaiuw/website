@@ -5,7 +5,7 @@ import type { Env, Viewer } from '$lib/types';
 /** Google's open-source EmbeddingGemma 300M model on Cloudflare Workers AI (768-dim cosine embeddings). */
 export const EMBEDDING_MODEL = '@cf/google/embeddinggemma-300m';
 
-export type EmbedKind = 'kb' | 'person' | 'team' | 'task' | 'board' | 'meeting' | 'update';
+export type EmbedKind = 'kb' | 'person' | 'team' | 'task' | 'board' | 'meeting' | 'update' | 'email';
 
 type SourceDoc = {
 	kind: EmbedKind;
@@ -66,7 +66,7 @@ export function cosineSimilarity(a: number[], b: number[]): number {
 }
 
 async function collectHubDocs(db: D1Database): Promise<SourceDoc[]> {
-	const [kbPages, people, teams, tasks, boardTasks, meetings, updates] = await Promise.all([
+	const [kbPages, people, teams, tasks, boardTasks, meetings, updates, emails] = await Promise.all([
 		all<{ id: number; slug: string; title: string; area: string; audience: string; team_id: number | null; body: string | null }>(
 			db,
 			`SELECT p.id, p.slug, p.title, p.area, p.audience, p.team_id,
@@ -106,6 +106,14 @@ async function collectHubDocs(db: D1Database): Promise<SourceDoc[]> {
 			 JOIN members mb ON mb.id = u.member_id
 			 JOIN meetings m ON m.id = u.meeting_id
 			 ORDER BY u.updated_at DESC LIMIT 80`
+		).catch(() => []),
+		all<{ id: number; subject: string; last_at: string; sender: string; snippet: string }>(
+			db,
+			`SELECT t.id, t.subject, t.last_at,
+			        COALESCE((SELECT COALESCE(NULLIF(m.from_name, ''), m.from_email) FROM inbox_messages m WHERE m.thread_id = t.id ORDER BY m.created_at DESC, m.id DESC LIMIT 1), '') AS sender,
+			        COALESCE((SELECT substr(m.text, 1, 900) FROM inbox_messages m WHERE m.thread_id = t.id ORDER BY m.created_at DESC, m.id DESC LIMIT 1), '') AS snippet
+			 FROM inbox_threads t
+			 ORDER BY t.last_at DESC, t.id DESC LIMIT 100`
 		).catch(() => [])
 	]);
 
@@ -193,6 +201,19 @@ async function collectHubDocs(db: D1Database): Promise<SourceDoc[]> {
 			team_id: u.team_id,
 			visibility: 'team',
 			text: `Written update by ${u.member_name} for ${u.meeting_title} (${u.meeting_date}): ${u.body}`
+		});
+	}
+	for (const e of emails) {
+		const date = e.last_at ? e.last_at.slice(0, 10) : '';
+		docs.push({
+			kind: 'email',
+			item_id: String(e.id),
+			title: e.subject || '(no subject)',
+			subtitle: [e.sender, date].filter(Boolean).join(' · '),
+			href: `/email/${e.id}`,
+			team_id: null,
+			visibility: 'exec',
+			text: `Email thread: ${e.subject}. From: ${e.sender}. Date: ${date}. ${e.snippet}`
 		});
 	}
 

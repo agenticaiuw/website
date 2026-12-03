@@ -7,7 +7,7 @@ import { pagesFor as kbPagesFor } from '$lib/server/knowledge';
 import type { RequestHandler } from './$types';
 
 export type HubLinkItem = {
-	kind: 'person' | 'team' | 'kb' | 'task' | 'board' | 'meeting' | 'update';
+	kind: 'person' | 'team' | 'kb' | 'task' | 'board' | 'meeting' | 'update' | 'email';
 	id: string;
 	title: string;
 	subtitle: string;
@@ -27,7 +27,7 @@ export const GET: RequestHandler = async ({ url, locals: { env, viewer: v } }) =
 
 	const want = (k: HubLinkItem['kind']) => kind === 'all' || kind === k;
 
-	const [people, teams, kbPages, tasks, boardTasks, meetings, semanticHits] = await Promise.all([
+	const [people, teams, kbPages, tasks, boardTasks, meetings, emails, semanticHits] = await Promise.all([
 		want('person')
 			? all<{ id: number; name: string; email: string }>(
 					db,
@@ -114,6 +114,27 @@ export const GET: RequestHandler = async ({ url, locals: { env, viewer: v } }) =
 					todayIn(env.TIMEZONE)
 				).catch(() => [])
 			: Promise.resolve([]),
+		want('email') && exec
+			? all<{ id: number; subject: string; last_at: string; sender: string }>(
+					db,
+					q
+						? `SELECT t.id, t.subject, t.last_at,
+						          COALESCE((SELECT COALESCE(NULLIF(m.from_name, ''), m.from_email) FROM inbox_messages m WHERE m.thread_id = t.id ORDER BY m.created_at DESC, m.id DESC LIMIT 1), '') AS sender
+						   FROM inbox_threads t
+						   WHERE lower(t.subject) LIKE ?1
+						      OR EXISTS (
+						          SELECT 1 FROM inbox_messages m
+						          WHERE m.thread_id = t.id
+						            AND (lower(m.from_name) LIKE ?1 OR lower(m.from_email) LIKE ?1 OR lower(m.to_email) LIKE ?1 OR lower(m.text) LIKE ?1)
+						      )
+						   ORDER BY t.last_at DESC, t.id DESC LIMIT 12`
+						: `SELECT t.id, t.subject, t.last_at,
+						          COALESCE((SELECT COALESCE(NULLIF(m.from_name, ''), m.from_email) FROM inbox_messages m WHERE m.thread_id = t.id ORDER BY m.created_at DESC, m.id DESC LIMIT 1), '') AS sender
+						   FROM inbox_threads t
+						   ORDER BY t.last_at DESC, t.id DESC LIMIT 12`,
+					...(q ? [like] : [])
+				).catch(() => [])
+			: Promise.resolve([]),
 		q.length >= 2 && env.AI
 			? semanticSearchHub(env, v, q, (kind as EmbedKind | 'all') || 'all', 8).catch(() => [])
 			: Promise.resolve([])
@@ -133,6 +154,10 @@ export const GET: RequestHandler = async ({ url, locals: { env, viewer: v } }) =
 	for (const t of tasks) push({ kind: 'task', id: String(t.id), title: t.title, subtitle: `${t.assignee} · due ${t.due_date}`, href: `/tasks/${t.id}` });
 	for (const b of boardTasks) push({ kind: 'board', id: b.id, title: b.title, subtitle: `${b.team_name} · due ${b.due_date}`, href: `/board-tasks/${b.id}` });
 	for (const m of meetings) push({ kind: 'meeting', id: String(m.id), title: m.title, subtitle: m.date, href: `/meetings/${m.id}` });
+	for (const e of emails) {
+		const date = e.last_at ? e.last_at.slice(0, 10) : '';
+		push({ kind: 'email', id: String(e.id), title: e.subject || '(no subject)', subtitle: [e.sender, date].filter(Boolean).join(' · '), href: `/email/${e.id}` });
+	}
 	for (const s of semanticHits) {
 		push({ kind: s.kind, id: s.id, title: s.title, subtitle: s.subtitle, href: s.href, semantic: true });
 	}
