@@ -43,16 +43,51 @@
 			if (b.kind === 'divider') {
 				lines.push('---');
 			} else if (b.kind === 'heading') {
-				if (b.text.trim()) lines.push(`${'#'.repeat(b.level)} ${b.text}`);
+				if (b.text.trim()) lines.push(`${'#'.repeat(b.level)} ${b.text.trim()}`);
 			} else if (b.kind === 'note') {
-				if (b.text.trim()) lines.push(`> ${b.text}`);
+				if (b.text.trim()) lines.push(`> ${b.text.trim()}`);
 			} else if (b.kind === 'check') {
-				if (b.text.trim()) lines.push(`- [${b.checked ? 'x' : ' '}] ${b.text}`);
+				if (b.text.trim()) lines.push(`- [${b.checked ? 'x' : ' '}] ${b.text.trim()}`);
 			} else if (b.text.trim()) {
-				lines.push(b.text);
+				lines.push(b.text.trim());
 			}
 		}
 		return lines.join('\n');
+	}
+
+	/** Render inline Markdown to HTML with non-editable clickable links so editing and viewing look 100% identical. */
+	function renderRichHtml(md: string): string {
+		if (!md) return '';
+		return renderInline(md).replace(/<a /g, '<a contenteditable="false" ');
+	}
+
+	/** Serialize a contenteditable block's DOM nodes back to clean inline Markdown. */
+	function nodeToMarkdown(node: Node): string {
+		if (node.nodeType === Node.TEXT_NODE) {
+			return (node.textContent ?? '').replace(/\u00a0/g, ' ');
+		}
+		if (node.nodeType !== Node.ELEMENT_NODE) return '';
+		const el = node as HTMLElement;
+		const tag = el.tagName.toLowerCase();
+		if (tag === 'br') return '';
+		const inner = Array.from(el.childNodes).map(nodeToMarkdown).join('');
+		if (tag === 'a') {
+			const href = el.getAttribute('href') ?? '';
+			if (!href) return inner;
+			const label = inner.trim();
+			return label && label !== href ? `[${label}](${href})` : href;
+		}
+		if (tag === 'strong' || tag === 'b') {
+			return inner.trim() ? `**${inner}**` : inner;
+		}
+		if (tag === 'code') {
+			return inner.trim() ? `\`${inner}\`` : inner;
+		}
+		return inner;
+	}
+
+	function domToMarkdown(el: HTMLElement): string {
+		return Array.from(el.childNodes).map(nodeToMarkdown).join('').replace(/\r?\n/g, ' ');
 	}
 
 	let {
@@ -91,19 +126,19 @@
 
 	let blocks = $state<DocBlock[]>([]);
 	let lastSynced = $state<string | null>(null);
-	let focusedId = $state<string | null>(null);
-	let inputRefs = new Map<string, HTMLTextAreaElement>();
+	let blockEls = new Map<string, HTMLElement>();
 
 	// Slash menu state
 	let slashOpen = $state(false);
 	let slashBlockId = $state<string | null>(null);
 	let slashQuery = $state('');
 	let slashLine = $state('');
-	let slashStart = $state(0);
-	let slashEnd = $state(0);
+	let slashNode: Text | null = null;
+	let slashStart = 0;
+	let slashEnd = 0;
 	let slashMenuRef: SlashMenu | null = $state(null);
 
-	// Sync external value changes (e.g. meeting switch or initial load) without clobbering active typing.
+	// Sync external value changes (initial load or meeting switch) without clobbering active typing.
 	$effect(() => {
 		if (value !== lastSynced) {
 			blocks = parseMarkdownToBlocks(value);
@@ -111,76 +146,102 @@
 		}
 	});
 
-	function handleBlockBlur(id: string) {
-		if (slashOpen) return;
-		focusedId = null;
-		// Prune empty non-divider blocks on blur so cards stay clean and blank without stray placeholder bullets.
-		const next = blocks.filter((b) => b.kind === 'divider' || b.text.trim() !== '');
-		if (next.length !== blocks.length) {
-			blocks = next;
-		}
-	}
-
 	function emitChange(immediate = false) {
 		const md = serializeBlocksToMarkdown(blocks);
 		lastSynced = md;
 		onChange?.(md, immediate);
 	}
 
-	function autoSize(el: HTMLTextAreaElement | null) {
-		if (!el) return;
-		el.style.height = 'auto';
-		el.style.height = `${el.scrollHeight}px`;
-	}
-
-	function registerInput(el: HTMLTextAreaElement, id: string) {
-		inputRefs.set(id, el);
-		autoSize(el);
+	/** Svelte action that binds a contenteditable element and hydrates its rich HTML without jumping the caret. */
+	function richBlock(el: HTMLElement, params: { id: string; text: string }) {
+		let curId = params.id;
+		let curText = params.text;
+		blockEls.set(curId, el);
+		el.innerHTML = renderRichHtml(curText);
 		return {
-			update(newId: string) {
-				if (newId !== id) {
-					inputRefs.delete(id);
-					id = newId;
-					inputRefs.set(id, el);
+			update(next: { id: string; text: string }) {
+				if (next.id !== curId) {
+					blockEls.delete(curId);
+					curId = next.id;
+					blockEls.set(curId, el);
 				}
-				autoSize(el);
+				if (next.text !== curText && document.activeElement !== el) {
+					curText = next.text;
+					el.innerHTML = renderRichHtml(curText);
+				} else {
+					curText = next.text;
+				}
 			},
 			destroy() {
-				inputRefs.delete(id);
+				blockEls.delete(curId);
 			}
 		};
 	}
 
-	function focusBlock(id: string, caret: 'start' | 'end' | number = 'end') {
-		focusedId = id;
+	function placeCaret(el: HTMLElement, at: 'start' | 'end' = 'end') {
+		el.focus();
+		const sel = window.getSelection();
+		if (!sel) return;
+		const range = document.createRange();
+		range.selectNodeContents(el);
+		range.collapse(at === 'start');
+		sel.removeAllRanges();
+		sel.addRange(range);
+	}
+
+	function focusBlock(id: string, at: 'start' | 'end' = 'end') {
 		tick().then(() => {
-			const el = inputRefs.get(id);
-			if (!el) return;
-			autoSize(el);
-			el.focus();
-			const len = el.value.length;
-			const pos = caret === 'start' ? 0 : caret === 'end' ? len : Math.max(0, Math.min(len, caret));
-			el.selectionStart = el.selectionEnd = pos;
+			const el = blockEls.get(id);
+			if (el) placeCaret(el, at);
 		});
 	}
 
-	function detectSlash(block: DocBlock, el: HTMLTextAreaElement) {
-		const pos = el.selectionStart;
-		if (pos !== el.selectionEnd) {
+	function isCaretAtStart(el: HTMLElement): boolean {
+		const sel = window.getSelection();
+		if (!sel || !sel.rangeCount || !sel.isCollapsed) return false;
+		const range = sel.getRangeAt(0);
+		const pre = document.createRange();
+		pre.selectNodeContents(el);
+		pre.setEnd(range.startContainer, range.startOffset);
+		return pre.toString().length === 0;
+	}
+
+	function isCaretAtEnd(el: HTMLElement): boolean {
+		const sel = window.getSelection();
+		if (!sel || !sel.rangeCount || !sel.isCollapsed) return false;
+		const range = sel.getRangeAt(0);
+		const post = document.createRange();
+		post.selectNodeContents(el);
+		post.setStart(range.endContainer, range.endOffset);
+		return post.toString().length === 0;
+	}
+
+	function detectSlash(blockId: string, el: HTMLElement) {
+		const sel = window.getSelection();
+		if (!sel || !sel.rangeCount || !sel.isCollapsed) {
 			slashOpen = false;
 			return;
 		}
-		const before = block.text.slice(0, pos);
-		// Supports multi-word semantic queries like `/technical architecture` while closing on `/ `.
+		const anchor = sel.anchorNode;
+		if (!anchor || anchor.nodeType !== Node.TEXT_NODE || !el.contains(anchor)) {
+			slashOpen = false;
+			return;
+		}
+		const textNode = anchor as Text;
+		const pos = sel.anchorOffset;
+		const before = (textNode.textContent ?? '').slice(0, pos);
 		const match = before.match(/(?:^|\s)\/([^\s/\n][^/\n]{0,38})?$/);
 		if (match) {
 			const q = match[1] ?? '';
 			const offset = before.lastIndexOf('/' + q);
-			slashBlockId = block.id;
+			slashBlockId = blockId;
+			slashNode = textNode;
 			slashStart = offset;
 			slashEnd = pos;
 			slashQuery = q;
-			slashLine = before.slice(0, offset).trim();
+			const fullBefore = el.textContent ?? '';
+			const slashIdx = fullBefore.lastIndexOf('/' + q);
+			slashLine = (slashIdx >= 0 ? fullBefore.slice(0, slashIdx) : '').trim();
 			slashOpen = true;
 		} else {
 			slashOpen = false;
@@ -191,99 +252,170 @@
 		slashOpen = false;
 		slashQuery = '';
 		if (slashBlockId) {
-			const el = inputRefs.get(slashBlockId);
+			const el = blockEls.get(slashBlockId);
 			tick().then(() => el?.focus());
 		}
 	}
 
 	function insertFromSlash(inserted: string) {
 		const idx = blocks.findIndex((b) => b.id === slashBlockId);
-		if (idx === -1) {
-			slashOpen = false;
-			return;
-		}
-		const b = blocks[idx];
-		const before = b.text.slice(0, slashStart);
-		const after = b.text.slice(slashEnd);
-		const rest = (before + after).trimStart();
+		const el = slashBlockId ? blockEls.get(slashBlockId) : null;
 		slashOpen = false;
 		slashQuery = '';
+		if (idx === -1 || !el) return;
+
+		const b = blocks[idx];
+
+		// Remove the `/query` slice from the live text node first.
+		if (slashNode && el.contains(slashNode)) {
+			const txt = slashNode.textContent ?? '';
+			slashNode.textContent = txt.slice(0, slashStart) + txt.slice(slashEnd);
+		}
 
 		// Formatting slash commands convert the block type directly!
 		if (inserted === '- [ ] ') {
-			blocks[idx] = { id: b.id, kind: 'check', checked: false, text: rest };
+			const md = domToMarkdown(el).trimStart();
+			blocks[idx] = { id: b.id, kind: 'check', checked: false, text: md };
 			emitChange();
-			focusBlock(b.id, before.length);
+			focusBlock(b.id, 'end');
 			return;
 		}
 		if (inserted === '> ') {
-			blocks[idx] = { id: b.id, kind: 'note', text: rest };
+			const md = domToMarkdown(el).trimStart();
+			blocks[idx] = { id: b.id, kind: 'note', text: md };
 			emitChange();
-			focusBlock(b.id, before.length);
+			focusBlock(b.id, 'end');
 			return;
 		}
 		if (inserted === '> **Decision:** ') {
-			const nextText = `${before}**Decision:** ${after}`;
-			blocks[idx] = { id: b.id, kind: 'note', text: nextText };
-			emitChange();
-			focusBlock(b.id, before.length + '**Decision:** '.length);
+			const md = domToMarkdown(el).trimStart();
+			const nextMd = `**Decision:** ${md}`;
+			blocks[idx] = { id: b.id, kind: 'note', text: nextMd };
+			tick().then(() => {
+				const targetEl = blockEls.get(b.id);
+				if (targetEl) {
+					targetEl.innerHTML = renderRichHtml(nextMd);
+					placeCaret(targetEl, 'end');
+				}
+			});
+			emitChange(true);
 			return;
 		}
 		if (inserted === '### ') {
-			blocks[idx] = { id: b.id, kind: 'heading', level: 3, text: rest };
+			const md = domToMarkdown(el).trimStart();
+			blocks[idx] = { id: b.id, kind: 'heading', level: 3, text: md };
 			emitChange();
-			focusBlock(b.id, before.length);
+			focusBlock(b.id, 'end');
 			return;
 		}
 		if (inserted === '\n---\n') {
-			const nextIdBlock: DocBlock = { id: uid(), kind: mode === 'during' ? 'note' : 'check', checked: false, text: after.trim() } as DocBlock;
-			if (!before.trim()) {
-				blocks.splice(idx, 1, { id: uid(), kind: 'divider', text: '' }, nextIdBlock);
+			const md = domToMarkdown(el).trim();
+			const below: DocBlock =
+				mode === 'during'
+					? { id: uid(), kind: 'note', text: '' }
+					: { id: uid(), kind: 'check', checked: false, text: '' };
+			if (!md) {
+				blocks.splice(idx, 1, { id: uid(), kind: 'divider', text: '' }, below);
 			} else {
-				blocks[idx] = { ...b, text: before.trimEnd() } as DocBlock;
-				blocks.splice(idx + 1, 0, { id: uid(), kind: 'divider', text: '' }, nextIdBlock);
+				blocks[idx] = { ...b, text: md } as DocBlock;
+				blocks.splice(idx + 1, 0, { id: uid(), kind: 'divider', text: '' }, below);
 			}
-			emitChange();
-			focusBlock(nextIdBlock.id, 'start');
+			emitChange(true);
+			focusBlock(below.id, 'start');
 			return;
 		}
 
-		// Standard inline insertion (action item link, Hub link, added-to-meetings link, timestamp, etc.)
-		const nextText = before + inserted + after;
-		blocks[idx] = { ...b, text: nextText } as DocBlock;
+		// Inline rich insertion: render inserted Markdown as real styled DOM nodes (links, bold, etc.) right at the caret!
+		const temp = document.createElement('span');
+		temp.innerHTML = renderRichHtml(inserted);
+		const frag = document.createDocumentFragment();
+		let lastInserted: Node | null = null;
+		while (temp.firstChild) {
+			lastInserted = temp.firstChild;
+			frag.appendChild(lastInserted);
+		}
+		// Ensure a trailing space node after links so typing continues cleanly outside the <a>.
+		const trailing = document.createTextNode('\u00a0');
+		frag.appendChild(trailing);
+
+		if (slashNode && el.contains(slashNode)) {
+			const afterText = (slashNode.textContent ?? '').slice(slashStart);
+			slashNode.textContent = (slashNode.textContent ?? '').slice(0, slashStart);
+			const parent = slashNode.parentNode!;
+			const afterNode = afterText ? document.createTextNode(afterText) : null;
+			const nextSib = slashNode.nextSibling;
+			parent.insertBefore(frag, nextSib);
+			if (afterNode) parent.insertBefore(afterNode, nextSib);
+		} else {
+			el.appendChild(frag);
+		}
+
+		const nextMd = domToMarkdown(el);
+		blocks[idx] = { ...b, text: nextMd } as DocBlock;
 		emitChange(true);
-		focusBlock(b.id, before.length + inserted.length);
+
+		tick().then(() => {
+			el.focus();
+			const sel = window.getSelection();
+			if (!sel) return;
+			const range = document.createRange();
+			range.setStart(trailing, trailing.length);
+			range.collapse(true);
+			sel.removeAllRanges();
+			sel.addRange(range);
+		});
 	}
 
 	function handleInput(idx: number, e: Event) {
-		const el = e.currentTarget as HTMLTextAreaElement;
-		const val = el.value;
+		const el = e.currentTarget as HTMLElement;
 		const b = blocks[idx];
 		if (!b || b.kind === 'divider') return;
 
-		// Markdown prefix shortcuts in plain text blocks
+		const rawText = (el.textContent ?? '').replace(/\u00a0/g, ' ');
+		// Prefix shortcuts in plain text blocks (converts immediately to styled block with no raw symbols).
 		if (b.kind === 'text') {
 			let m: RegExpMatchArray | null;
-			if ((m = val.match(/^[-*•]\s+(.*)$/))) {
+			if ((m = rawText.match(/^[-*•]\s+(.*)$/))) {
 				blocks[idx] = { id: b.id, kind: 'check', checked: false, text: m[1] };
+				tick().then(() => {
+					const targetEl = blockEls.get(b.id);
+					if (targetEl) {
+						targetEl.innerHTML = renderRichHtml(m![1]);
+						placeCaret(targetEl, 'end');
+					}
+				});
 				emitChange();
-				focusBlock(b.id, m[1].length);
 				return;
 			}
-			if ((m = val.match(/^>\s(.*)$/))) {
+			if ((m = rawText.match(/^>\s(.*)$/))) {
 				blocks[idx] = { id: b.id, kind: 'note', text: m[1] };
+				tick().then(() => {
+					const targetEl = blockEls.get(b.id);
+					if (targetEl) {
+						targetEl.innerHTML = renderRichHtml(m![1]);
+						placeCaret(targetEl, 'end');
+					}
+				});
 				emitChange();
-				focusBlock(b.id, m[1].length);
 				return;
 			}
-			if ((m = val.match(/^(#{1,3})\s+(.*)$/))) {
+			if ((m = rawText.match(/^(#{1,3})\s+(.*)$/))) {
 				blocks[idx] = { id: b.id, kind: 'heading', level: m[1].length as 1 | 2 | 3, text: m[2] };
+				tick().then(() => {
+					const targetEl = blockEls.get(b.id);
+					if (targetEl) {
+						targetEl.innerHTML = renderRichHtml(m![2]);
+						placeCaret(targetEl, 'end');
+					}
+				});
 				emitChange();
-				focusBlock(b.id, m[2].length);
 				return;
 			}
-			if (/^---$/.test(val.trim())) {
-				const below: DocBlock = { id: uid(), kind: mode === 'during' ? 'note' : 'check', checked: false, text: '' } as DocBlock;
+			if (/^---$/.test(rawText.trim())) {
+				const below: DocBlock =
+					mode === 'during'
+						? { id: uid(), kind: 'note', text: '' }
+						: { id: uid(), kind: 'check', checked: false, text: '' };
 				blocks.splice(idx, 1, { id: uid(), kind: 'divider', text: '' }, below);
 				emitChange();
 				focusBlock(below.id, 'start');
@@ -291,44 +423,37 @@
 			}
 		}
 
-		blocks[idx] = { ...b, text: val } as DocBlock;
-		autoSize(el);
-		detectSlash(blocks[idx], el);
+		blocks[idx] = { ...b, text: domToMarkdown(el) } as DocBlock;
+		detectSlash(b.id, el);
 		emitChange();
 	}
 
 	function handlePaste(idx: number, e: ClipboardEvent) {
 		const raw = e.clipboardData?.getData('text/plain');
-		if (!raw || !raw.includes('\n')) return;
+		if (!raw) return;
 		e.preventDefault();
-		const el = e.currentTarget as HTMLTextAreaElement;
+		const el = e.currentTarget as HTMLElement;
 		const b = blocks[idx];
 		if (!b || b.kind === 'divider') return;
-		const before = b.text.slice(0, el.selectionStart);
-		const after = b.text.slice(el.selectionEnd);
+
+		if (!raw.includes('\n')) {
+			document.execCommand('insertText', false, raw);
+			blocks[idx] = { ...b, text: domToMarkdown(el) } as DocBlock;
+			emitChange(true);
+			return;
+		}
+
 		const pastedBlocks = parseMarkdownToBlocks(raw);
 		if (!pastedBlocks.length) return;
-		if (before.trim()) {
-			blocks[idx] = { ...b, text: before + pastedBlocks[0].text } as DocBlock;
-			const rest = pastedBlocks.slice(1);
-			if (after.trim() && rest.length) {
-				const last = rest[rest.length - 1];
-				if (last.kind !== 'divider') last.text += after;
-			}
-			blocks.splice(idx + 1, 0, ...rest);
-			const target = rest[rest.length - 1] ?? blocks[idx];
-			emitChange(true);
-			if (target.kind !== 'divider') focusBlock(target.id, 'end');
+		const existing = domToMarkdown(el).trim();
+		if (existing) {
+			blocks.splice(idx + 1, 0, ...pastedBlocks);
 		} else {
-			if (after.trim()) {
-				const last = pastedBlocks[pastedBlocks.length - 1];
-				if (last.kind !== 'divider') last.text += after;
-			}
 			blocks.splice(idx, 1, ...pastedBlocks);
-			const target = pastedBlocks[pastedBlocks.length - 1];
-			emitChange(true);
-			if (target.kind !== 'divider') focusBlock(target.id, 'end');
 		}
+		const last = pastedBlocks[pastedBlocks.length - 1];
+		emitChange(true);
+		if (last.kind !== 'divider') focusBlock(last.id, 'end');
 	}
 
 	function handleKeydown(idx: number, e: KeyboardEvent) {
@@ -340,20 +465,16 @@
 			return;
 		}
 
-		const el = e.currentTarget as HTMLTextAreaElement;
+		const el = e.currentTarget as HTMLElement;
 		const b = blocks[idx];
 		if (!b || b.kind === 'divider') return;
-		const start = el.selectionStart;
-		const end = el.selectionEnd;
 
 		if (e.key === 'Enter' && !e.shiftKey) {
 			e.preventDefault();
 			slashOpen = false;
-			const before = b.text.slice(0, start);
-			const after = b.text.slice(end);
+			const currentMd = domToMarkdown(el);
 
-			// Pressing Enter on an empty formatted block unwraps/toggles it nicely.
-			if (!b.text.trim()) {
+			if (!currentMd.trim()) {
 				if (b.kind === 'note') {
 					blocks[idx] = { id: b.id, kind: 'check', checked: false, text: '' };
 					emitChange();
@@ -368,16 +489,30 @@
 				}
 			}
 
-			blocks[idx] = { ...b, text: before } as DocBlock;
+			// Extract any DOM content after the caret so Enter splits the line cleanly like Google Docs.
+			let afterMd = '';
+			const sel = window.getSelection();
+			if (sel && sel.rangeCount) {
+				const r = sel.getRangeAt(0);
+				const tail = document.createRange();
+				tail.selectNodeContents(el);
+				tail.setStart(r.endContainer, r.endOffset);
+				const frag = tail.extractContents();
+				const holder = document.createElement('div');
+				holder.appendChild(frag);
+				afterMd = domToMarkdown(holder).trim();
+			}
+
+			blocks[idx] = { ...b, text: domToMarkdown(el).trimEnd() } as DocBlock;
 			let nextBlock: DocBlock;
 			if (mode === 'during') {
-				nextBlock = { id: uid(), kind: 'note', text: after };
+				nextBlock = { id: uid(), kind: 'note', text: afterMd };
 			} else if (b.kind === 'check' || b.kind === 'heading') {
-				nextBlock = { id: uid(), kind: 'check', checked: false, text: after };
+				nextBlock = { id: uid(), kind: 'check', checked: false, text: afterMd };
 			} else if (b.kind === 'note') {
-				nextBlock = { id: uid(), kind: 'note', text: after };
+				nextBlock = { id: uid(), kind: 'note', text: afterMd };
 			} else {
-				nextBlock = { id: uid(), kind: 'text', text: after };
+				nextBlock = { id: uid(), kind: 'text', text: afterMd };
 			}
 			blocks.splice(idx + 1, 0, nextBlock);
 			emitChange();
@@ -385,10 +520,11 @@
 			return;
 		}
 
-		if (e.key === 'Backspace' && start === 0 && end === 0) {
-			if (b.kind !== 'text' && b.text.length > 0) {
+		if (e.key === 'Backspace' && isCaretAtStart(el)) {
+			const currentMd = domToMarkdown(el);
+			if (b.kind !== 'text' && currentMd.trim().length > 0) {
 				e.preventDefault();
-				blocks[idx] = { id: b.id, kind: 'text', text: b.text };
+				blocks[idx] = { id: b.id, kind: 'text', text: currentMd };
 				emitChange();
 				focusBlock(b.id, 'start');
 				return;
@@ -402,16 +538,22 @@
 					focusBlock(b.id, 'start');
 					return;
 				}
-				const mergePos = prev.text.length;
-				blocks[idx - 1] = { ...prev, text: prev.text + b.text } as DocBlock;
+				const merged = prev.text && currentMd ? `${prev.text} ${currentMd}` : prev.text || currentMd;
+				blocks[idx - 1] = { ...prev, text: merged } as DocBlock;
 				blocks.splice(idx, 1);
 				emitChange();
-				focusBlock(prev.id, mergePos);
+				tick().then(() => {
+					const prevEl = blockEls.get(prev.id);
+					if (prevEl) {
+						prevEl.innerHTML = renderRichHtml(merged);
+						placeCaret(prevEl, 'end');
+					}
+				});
 				return;
 			}
 		}
 
-		if (e.key === 'ArrowUp' && start === 0 && end === 0 && idx > 0) {
+		if (e.key === 'ArrowUp' && isCaretAtStart(el) && idx > 0) {
 			for (let j = idx - 1; j >= 0; j--) {
 				if (blocks[j].kind !== 'divider') {
 					e.preventDefault();
@@ -420,7 +562,7 @@
 				}
 			}
 		}
-		if (e.key === 'ArrowDown' && start === b.text.length && end === b.text.length && idx < blocks.length - 1) {
+		if (e.key === 'ArrowDown' && isCaretAtEnd(el) && idx < blocks.length - 1) {
 			for (let j = idx + 1; j < blocks.length; j++) {
 				if (blocks[j].kind !== 'divider') {
 					e.preventDefault();
@@ -428,6 +570,14 @@
 					return;
 				}
 			}
+		}
+	}
+
+	function handleBlur() {
+		if (slashOpen) return;
+		const next = blocks.filter((b) => b.kind === 'divider' || b.text.trim() !== '');
+		if (next.length !== blocks.length) {
+			blocks = next;
 		}
 	}
 
@@ -440,15 +590,7 @@
 
 	function removeDivider(idx: number) {
 		blocks.splice(idx, 1);
-		if (!blocks.length) blocks = [{ id: uid(), kind: 'check', checked: false, text: '' }];
 		emitChange(true);
-	}
-
-	function onBlockDisplayClick(b: DocBlock, e: MouseEvent) {
-		if (readOnly) return;
-		// Let clicks on actual Hub/web links navigate normally!
-		if ((e.target as HTMLElement | null)?.closest('a')) return;
-		focusBlock(b.id, 'end');
 	}
 
 	function appendAndFocusBottom() {
@@ -471,7 +613,9 @@
 		{#if b.kind === 'divider'}
 			<div class="doc-divider-row">
 				<hr class="doc-divider" />
-				<button type="button" class="doc-divider-del" title="Remove divider" onclick={() => removeDivider(i)}>×</button>
+				{#if !readOnly}
+					<button type="button" class="doc-divider-del" title="Remove divider" onclick={() => removeDivider(i)}>×</button>
+				{/if}
 			</div>
 		{:else if b.kind === 'check'}
 			<div class="doc-row doc-check-row" class:done={bulletStyle === 'check' && b.checked}>
@@ -488,120 +632,79 @@
 					<span class="doc-bullet" aria-hidden="true">•</span>
 				{/if}
 				<div class="doc-cell">
-					{#if !readOnly && focusedId === b.id}
-						<textarea
-							use:registerInput={b.id}
-							rows={1}
-							class="doc-input"
-							class:done-text={bulletStyle === 'check' && b.checked}
-							value={b.text}
-							placeholder="Type item… (/ for commands)"
-							oninput={(e) => handleInput(i, e)}
-							onkeydown={(e) => handleKeydown(i, e)}
-							onpaste={(e) => handlePaste(i, e)}
-							onclick={(e) => detectSlash(b, e.currentTarget)}
-							onblur={() => handleBlockBlur(b.id)}
-						></textarea>
-					{:else}
-						<!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
-						<div class="doc-display" class:done-text={bulletStyle === 'check' && b.checked} class:is-empty={!b.text.trim()} onclick={(e) => onBlockDisplayClick(b, e)}>
-							{#if b.text.trim()}
-								{@html renderInline(b.text)}
-							{:else if !readOnly}
-								<span class="doc-placeholder">Type item… (/ for commands)</span>
-							{/if}
-						</div>
-					{/if}
+					<!-- svelte-ignore a11y_no_static_element_interactions -->
+					<div
+						class="doc-rich"
+						class:done-text={bulletStyle === 'check' && b.checked}
+						contenteditable={!readOnly}
+						spellcheck="true"
+						data-placeholder="Type item… (/ for commands)"
+						use:richBlock={{ id: b.id, text: b.text }}
+						oninput={(e) => handleInput(i, e)}
+						onkeydown={(e) => handleKeydown(i, e)}
+						onpaste={(e) => handlePaste(i, e)}
+						onclick={(e) => detectSlash(b.id, e.currentTarget)}
+						onblur={handleBlur}
+					></div>
 				</div>
 			</div>
 		{:else if b.kind === 'note'}
 			<div class="doc-row doc-note-row">
 				<div class="doc-cell">
-					{#if focusedId === b.id}
-						<textarea
-							use:registerInput={b.id}
-							rows={1}
-							class="doc-input doc-note-input"
-							value={b.text}
-							placeholder="Meeting note… (type / for commands)"
-							oninput={(e) => handleInput(i, e)}
-							onkeydown={(e) => handleKeydown(i, e)}
-							onpaste={(e) => handlePaste(i, e)}
-							onclick={(e) => detectSlash(b, e.currentTarget)}
-							onblur={() => handleBlockBlur(b.id)}
-						></textarea>
-					{:else}
-						<!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
-						<div class="doc-display doc-note-display" class:is-empty={!b.text.trim()} onclick={(e) => onBlockDisplayClick(b, e)}>
-							{#if b.text.trim()}
-								{@html renderInline(b.text)}
-							{:else}
-								<span class="doc-placeholder">Meeting note… (type / for commands)</span>
-							{/if}
-						</div>
-					{/if}
+					<!-- svelte-ignore a11y_no_static_element_interactions -->
+					<div
+						class="doc-rich doc-note-rich"
+						contenteditable={!readOnly}
+						spellcheck="true"
+						data-placeholder="Meeting note… (/ for commands)"
+						use:richBlock={{ id: b.id, text: b.text }}
+						oninput={(e) => handleInput(i, e)}
+						onkeydown={(e) => handleKeydown(i, e)}
+						onpaste={(e) => handlePaste(i, e)}
+						onclick={(e) => detectSlash(b.id, e.currentTarget)}
+						onblur={handleBlur}
+					></div>
 				</div>
 			</div>
 		{:else if b.kind === 'heading'}
 			<div class="doc-row doc-heading-row" class:h1={b.level === 1} class:h2={b.level === 2} class:h3={b.level === 3}>
 				<div class="doc-cell">
-					{#if focusedId === b.id}
-						<textarea
-							use:registerInput={b.id}
-							rows={1}
-							class="doc-input doc-heading-input"
-							value={b.text}
-							placeholder="Heading…"
-							oninput={(e) => handleInput(i, e)}
-							onkeydown={(e) => handleKeydown(i, e)}
-							onpaste={(e) => handlePaste(i, e)}
-							onclick={(e) => detectSlash(b, e.currentTarget)}
-							onblur={() => handleBlockBlur(b.id)}
-						></textarea>
-					{:else}
-						<!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
-						<div class="doc-display doc-heading-display" onclick={(e) => onBlockDisplayClick(b, e)}>
-							{#if b.text.trim()}
-								{@html renderInline(b.text)}
-							{:else}
-								<span class="doc-placeholder">Heading…</span>
-							{/if}
-						</div>
-					{/if}
+					<!-- svelte-ignore a11y_no_static_element_interactions -->
+					<div
+						class="doc-rich"
+						contenteditable={!readOnly}
+						spellcheck="true"
+						data-placeholder="Heading…"
+						use:richBlock={{ id: b.id, text: b.text }}
+						oninput={(e) => handleInput(i, e)}
+						onkeydown={(e) => handleKeydown(i, e)}
+						onpaste={(e) => handlePaste(i, e)}
+						onclick={(e) => detectSlash(b.id, e.currentTarget)}
+						onblur={handleBlur}
+					></div>
 				</div>
 			</div>
 		{:else}
 			<div class="doc-row doc-text-row">
 				<div class="doc-cell">
-					{#if focusedId === b.id}
-						<textarea
-							use:registerInput={b.id}
-							rows={1}
-							class="doc-input"
-							value={b.text}
-							placeholder="Type anything, or / for commands…"
-							oninput={(e) => handleInput(i, e)}
-							onkeydown={(e) => handleKeydown(i, e)}
-							onpaste={(e) => handlePaste(i, e)}
-							onclick={(e) => detectSlash(b, e.currentTarget)}
-							onblur={() => handleBlockBlur(b.id)}
-						></textarea>
-					{:else}
-						<!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
-						<div class="doc-display" class:is-empty={!b.text.trim()} onclick={(e) => onBlockDisplayClick(b, e)}>
-							{#if b.text.trim()}
-								{@html renderInline(b.text)}
-							{:else}
-								<span class="doc-placeholder">Type anything, or / for commands…</span>
-							{/if}
-						</div>
-					{/if}
+					<!-- svelte-ignore a11y_no_static_element_interactions -->
+					<div
+						class="doc-rich"
+						contenteditable={!readOnly}
+						spellcheck="true"
+						data-placeholder="Type anything, or / for commands…"
+						use:richBlock={{ id: b.id, text: b.text }}
+						oninput={(e) => handleInput(i, e)}
+						onkeydown={(e) => handleKeydown(i, e)}
+						onpaste={(e) => handlePaste(i, e)}
+						onclick={(e) => detectSlash(b.id, e.currentTarget)}
+						onblur={handleBlur}
+					></div>
 				</div>
 			</div>
 		{/if}
 	{/each}
 
-	<!-- Clickable bottom area so clicking below the last line adds/focuses a new item, like Google Docs. -->
 	{#if !readOnly}
 		<button type="button" class="doc-append-zone" onclick={appendAndFocusBottom}>
 			{appendLabel || (mode === 'during' ? '+ Add blue meeting note (or press Enter under any item · / for commands)' : '+ Add agenda item (or type / for commands)')}
@@ -644,7 +747,6 @@
 		align-items: flex-start;
 		gap: 0.65em;
 		border-radius: 8px;
-		transition: background-color 0.12s ease;
 	}
 	.doc-cell {
 		flex: 1 1 auto;
@@ -670,7 +772,7 @@
 		background: transparent;
 		cursor: pointer;
 		position: relative;
-		transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.12s ease;
+		transition: background-color 0.16s ease, border-color 0.16s ease;
 	}
 	.doc-checkbox:hover {
 		border-color: var(--fg);
@@ -691,10 +793,10 @@
 		border-width: 0 1.8px 1.8px 0;
 		transform: rotate(42deg);
 	}
-	.doc-input,
-	.doc-display {
+	.doc-rich {
 		display: block;
 		width: 100%;
+		min-height: 1.55em;
 		margin: 0;
 		padding: 2px 4px;
 		font: inherit;
@@ -702,28 +804,22 @@
 		color: inherit;
 		word-break: break-word;
 		border-radius: 6px;
-	}
-	.doc-input {
-		background: transparent;
-		border: 0;
 		outline: none;
-		resize: none;
-		overflow: hidden;
-		box-shadow: none;
-	}
-	.doc-display {
 		cursor: text;
-		min-height: 1.55em;
 	}
-	.doc-display:hover {
-		background: color-mix(in srgb, var(--raised) 50%, transparent);
+	.doc-rich:empty::before {
+		content: attr(data-placeholder);
+		color: var(--muted);
+		opacity: 0.55;
+		pointer-events: none;
 	}
-	.doc-display :global(a) {
+	.doc-rich :global(a) {
 		color: var(--blue, #60a5fa);
 		text-decoration: underline;
 		text-underline-offset: 2px;
+		cursor: pointer;
 	}
-	.doc-display :global(code) {
+	.doc-rich :global(code) {
 		font-family: var(--mono);
 		font-size: 0.9em;
 		padding: 1px 5px;
@@ -736,10 +832,6 @@
 		color: var(--muted);
 		opacity: 0.68;
 	}
-	.doc-placeholder {
-		color: var(--muted);
-		opacity: 0.6;
-	}
 	.doc-note-row {
 		margin-left: 1.55em;
 		padding: 5px 12px;
@@ -748,8 +840,7 @@
 		color: color-mix(in srgb, var(--blue, #60a5fa) 62%, var(--fg));
 		border-radius: 0 8px 8px 0;
 	}
-	.doc-note-input,
-	.doc-note-display {
+	.doc-note-rich {
 		color: inherit;
 	}
 	.doc-heading-row {
@@ -791,14 +882,14 @@
 		color: var(--fg);
 	}
 	.doc-append-zone {
-		margin-top: 6px;
-		padding: 8px 6px;
+		margin-top: 4px;
+		padding: 6px 6px;
 		text-align: left;
 		border: 0;
 		background: transparent;
 		color: var(--muted);
 		font: 400 0.84rem/1.4 var(--sans);
-		opacity: 0.72;
+		opacity: 0.65;
 		cursor: text;
 		border-radius: 8px;
 		transition: opacity 0.14s ease, background-color 0.14s ease;
