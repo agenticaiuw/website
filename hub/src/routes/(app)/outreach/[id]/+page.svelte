@@ -86,6 +86,11 @@
 	let addingMeeting = $state(false);
 	let editingMeetingId = $state<number | null>(null);
 	let savingMeeting = $state(false);
+
+	// External discussions / chats (CampusGroups, Slack, Discord, Teams, etc.)
+	let addingDiscussion = $state(false);
+	let editingDiscussionId = $state<number | null>(null);
+	let savingDiscussion = $state(false);
 	const todayIso = $derived(new Date().toLocaleDateString('en-CA', { timeZone: data.zone || 'America/Chicago' }));
 	const contactEmails = $derived(
 		(r.email ?? '')
@@ -818,6 +823,169 @@
 
 	<section class="card stack">
 		<header class="outreach-sec-head">
+			<h2 class="section-title" style="margin: 0;">Discussions &amp; chats <span class="count">{data.discussions.length}</span></h2>
+			<button
+				type="button"
+				class="btn small"
+				onclick={() => {
+					addingDiscussion = !addingDiscussion;
+					if (addingDiscussion) editingDiscussionId = null;
+				}}
+			>
+				{addingDiscussion ? 'Close' : '+ Add discussion'}
+			</button>
+		</header>
+
+		{#if addingDiscussion}
+			<form
+				method="post"
+				action="?/saveDiscussion"
+				class="outreach-picker stack"
+				use:enhance={() => {
+					savingDiscussion = true;
+					return async ({ update }) => {
+						savingDiscussion = false;
+						addingDiscussion = false;
+						await update();
+					};
+				}}
+			>
+				<div class="field-pair">
+					<label class="outreach-mini-field">
+						<span>Platform</span>
+						<input type="text" name="platform" maxlength={80} placeholder="e.g. CampusGroups, Slack, Discord" />
+					</label>
+					<label class="outreach-mini-field">
+						<span>Started date</span>
+						<input type="date" name="started_on" value={todayIso} />
+					</label>
+				</div>
+				<label class="outreach-mini-field">
+					<span>Title</span>
+					<input type="text" name="title" maxlength={300} placeholder="Discussion subject or title" required />
+				</label>
+				<div class="field-pair">
+					<label class="outreach-mini-field">
+						<span>Participants (optional)</span>
+						<input type="text" name="participants" maxlength={400} placeholder="e.g. Evan Liu, Kayla Lentz" />
+					</label>
+					<label class="outreach-mini-field">
+						<span>Link (optional)</span>
+						<input type="url" name="url" maxlength={600} placeholder="https://…" />
+					</label>
+				</div>
+				<label class="outreach-mini-field">
+					<span>Transcript / summary</span>
+					<textarea name="transcript" rows={5} maxlength={30000} placeholder="Paste or summarize the messages (Markdown supported)…"></textarea>
+				</label>
+				<div style="display: flex; gap: 8px;">
+					<button class="btn small primary" disabled={savingDiscussion}>{savingDiscussion ? 'Saving…' : 'Save discussion'}</button>
+					<button type="button" class="btn small ghost" onclick={() => (addingDiscussion = false)}>Cancel</button>
+				</div>
+			</form>
+		{/if}
+
+		{#if data.discussions.length}
+			<ul class="outreach-meeting-list">
+				{#each data.discussions as d (d.id)}
+					<li class="outreach-meeting-item stack">
+						{#if editingDiscussionId === d.id}
+							<form
+								method="post"
+								action="?/saveDiscussion"
+								class="stack"
+								use:enhance={() => {
+									savingDiscussion = true;
+									return async ({ update }) => {
+										savingDiscussion = false;
+										editingDiscussionId = null;
+										await update();
+									};
+								}}
+							>
+								<input type="hidden" name="discussion_id" value={d.id} />
+								<div class="field-pair">
+									<label class="outreach-mini-field">
+										<span>Platform</span>
+										<input type="text" name="platform" maxlength={80} value={d.platform} />
+									</label>
+									<label class="outreach-mini-field">
+										<span>Started date</span>
+										<input type="date" name="started_on" value={d.started_on} />
+									</label>
+								</div>
+								<label class="outreach-mini-field">
+									<span>Title</span>
+									<input type="text" name="title" maxlength={300} value={d.title} required />
+								</label>
+								<div class="field-pair">
+									<label class="outreach-mini-field">
+										<span>Participants</span>
+										<input type="text" name="participants" maxlength={400} value={d.participants} />
+									</label>
+									<label class="outreach-mini-field">
+										<span>Link</span>
+										<input type="url" name="url" maxlength={600} value={d.url} />
+									</label>
+								</div>
+								<label class="outreach-mini-field">
+									<span>Transcript / summary</span>
+									<textarea name="transcript" rows={6} maxlength={30000} value={d.transcript}></textarea>
+								</label>
+								<div style="display: flex; gap: 8px;">
+									<button class="btn small primary" disabled={savingDiscussion}>{savingDiscussion ? 'Saving…' : 'Save'}</button>
+									<button type="button" class="btn small ghost" onclick={() => (editingDiscussionId = null)}>Cancel</button>
+								</div>
+							</form>
+						{:else}
+							<div class="outreach-meeting-head">
+								<div class="outreach-meeting-meta">
+									{#if d.platform}<span class="tag">{d.platform}</span>{/if}
+									{#if d.url}
+										<a href={d.url} target="_blank" rel="noopener noreferrer"><strong>{d.title || 'Discussion'} ↗</strong></a>
+									{:else}
+										<strong>{d.title || 'Discussion'}</strong>
+									{/if}
+								</div>
+								<div class="outreach-meeting-actions">
+									<button
+										type="button"
+										class="link-btn small muted"
+										onclick={() => {
+											editingDiscussionId = d.id;
+											addingDiscussion = false;
+										}}
+									>
+										Edit
+									</button>
+									<form method="post" action="?/deleteDiscussion" use:enhance>
+										<input type="hidden" name="discussion_id" value={d.id} />
+										<button class="link-btn small muted" title="Delete discussion">Delete</button>
+									</form>
+								</div>
+							</div>
+							{#if d.participants || d.started_on}
+								<p class="muted small" style="margin: 0;">
+									{[d.participants, d.started_on ? `Started ${formatEmailDate(d.started_on) || d.started_on}` : ''].filter(Boolean).join(' · ')}
+								</p>
+							{/if}
+							{#if d.transcript}
+								<details class="outreach-transcript" open>
+									<summary class="muted small">Transcript</summary>
+									<div class="outreach-prose" style="margin-top: 8px;"><Markdown text={d.transcript} /></div>
+								</details>
+							{/if}
+						{/if}
+					</li>
+				{/each}
+			</ul>
+		{:else if !addingDiscussion}
+			<p class="muted small" style="margin: 0;">No CampusGroups, Slack, or other chat threads archived yet.</p>
+		{/if}
+	</section>
+
+	<section class="card stack">
+		<header class="outreach-sec-head">
 			<h2 class="section-title" style="margin: 0;">Files <span class="count">{data.linkedFiles.length}</span></h2>
 			<div style="display: flex; gap: 6px; flex-wrap: wrap;">
 				<button type="button" class="btn small primary" disabled={uploading} onclick={() => uploadInput?.click()}>
@@ -1089,6 +1257,10 @@
 		display: flex;
 		align-items: center;
 		gap: 10px;
+	}
+	.outreach-transcript summary {
+		cursor: pointer;
+		user-select: none;
 	}
 	.status-pill {
 		font-weight: 600;
