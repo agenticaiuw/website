@@ -867,7 +867,8 @@
 		display: flex;
 		flex-direction: column;
 		gap: 12px;
-		overflow: auto;
+		overflow-y: auto;
+		overflow-x: hidden;
 	}
 	.call-spotlight {
 		width: 100%;

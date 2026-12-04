@@ -106,7 +106,7 @@
 	.diff-minus { color: #f87171; }
 	.commit-diff { margin-top: 8px; }
 	.commit-diff > summary { font-size: 13px; color: var(--muted); cursor: pointer; }
-	.diff-box { margin-top: 8px; border: 1px solid var(--line); border-radius: 8px; overflow-x: auto; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; line-height: 1.5; }
+	.diff-box { margin-top: 8px; border: 1px solid var(--line); border-radius: 8px; overflow-x: hidden; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; line-height: 1.5; }
 	.diff-hunk { padding: 3px 10px; background: rgba(148, 163, 184, 0.1); color: var(--muted); border-bottom: 1px solid var(--line); }
 	.diff-line { display: grid; grid-template-columns: 36px 36px 16px minmax(0, 1fr); padding: 1px 8px; white-space: pre-wrap; word-break: break-word; }
 	.diff-line.add { background: rgba(74, 222, 128, 0.12); color: #bbf7d0; }

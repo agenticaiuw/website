@@ -300,6 +300,7 @@
 			top: 16px;
 			max-height: calc(100dvh - 32px);
 			overflow-y: auto;
+			overflow-x: hidden;
 			overscroll-behavior: contain;
 		}
 	}
@@ -310,6 +311,7 @@
 	@container (min-width: 760px) {
 		.list-pane {
 			overflow-y: auto;
+			overflow-x: hidden;
 		}
 	}
 	.list-tabs {

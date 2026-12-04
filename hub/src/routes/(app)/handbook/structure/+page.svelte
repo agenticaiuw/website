@@ -277,8 +277,10 @@
 		font-size: 12.5px;
 		line-height: 1.5;
 		tab-size: 2;
-		white-space: pre;
-		overflow: auto;
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+		overflow-y: auto;
+		overflow-x: hidden;
 		resize: vertical;
 	}
 	.row { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -287,6 +289,7 @@
 		top: 16px;
 		max-height: calc(100vh - 32px);
 		overflow-y: auto;
+		overflow-x: hidden;
 	}
 	.tree-sections { display: grid; gap: 14px; }
 	.tree-section {
