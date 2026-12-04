@@ -214,12 +214,16 @@ export async function contactsSection(db: D1Database, url: URL) {
 		status: str(url.searchParams.get('contact_status'), 80),
 		kind: str(url.searchParams.get('contact_kind'), 80)
 	};
-	const [rows, options, total, allRequests, allPeople] = await Promise.all([
+	const [rows, options, total, allRequests, allPeople, activityRows] = await Promise.all([
 		listOutreach(db, filter),
 		outreachOptions(db),
 		db.prepare('SELECT COUNT(*) AS n FROM outreach').first<number>('n'),
 		all<OutreachRequest>(db, 'SELECT id, outreach_id, title, amount, status, notes FROM outreach_requests ORDER BY id ASC').catch(() => []),
-		all<OutreachPerson>(db, 'SELECT id, outreach_id, name, role, email, notes FROM outreach_people ORDER BY id ASC').catch(() => [])
+		all<OutreachPerson>(db, 'SELECT id, outreach_id, name, role, email, notes FROM outreach_people ORDER BY id ASC').catch(() => []),
+		all<{ outreach_id: number }>(
+			db,
+			'SELECT DISTINCT outreach_id FROM outreach_links UNION SELECT DISTINCT outreach_id FROM outreach_meetings'
+		).catch(() => [])
 	]);
 	const reqByOutreach = new Map<number, OutreachRequest[]>();
 	for (const req of allRequests) {
@@ -233,6 +237,7 @@ export async function contactsSection(db: D1Database, url: URL) {
 		list.push(p);
 		peopleByOutreach.set(p.outreach_id, list);
 	}
+	const activeSet = new Set(activityRows.map((a) => a.outreach_id));
 	return {
 		filter,
 		options,
@@ -250,7 +255,8 @@ export async function contactsSection(db: D1Database, url: URL) {
 			outcome: r.outcome,
 			notes: r.notes,
 			requests: reqByOutreach.get(r.id) ?? [],
-			people: peopleByOutreach.get(r.id) ?? []
+			people: peopleByOutreach.get(r.id) ?? [],
+			hasActivity: activeSet.has(r.id)
 		}))
 	};
 }

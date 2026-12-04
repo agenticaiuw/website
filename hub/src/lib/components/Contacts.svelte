@@ -17,9 +17,9 @@
 	const hasOutcome = (r: ContactRow) =>
 		isGrant(r) ||
 		!!(r.outcome ?? '').trim() ||
-		!!(r.notes ?? '').trim() ||
 		(r.people?.length ?? 0) > 0 ||
-		!!(r.status ?? '').trim();
+		!!r.hasActivity ||
+		['confirmed', 'approved', 'applied', 'in progress', 'waiting', 'denied', 'redirected', 'no response', 'met', 'partial', 'mixed'].includes((r.status ?? '').toLowerCase());
 
 	const grantRows = $derived(data.rows.filter(isGrant));
 	const outcomeRows = $derived(data.rows.filter(hasOutcome));
@@ -157,8 +157,8 @@
 		</div>
 	{/if}
 	{#if displayedRows.length}
-		<div class="table-wrap">
-			<table class="table">
+		<div class="table-wrap contacts-table-wrap">
+			<table class="table contacts-table">
 				<thead>
 					<tr>
 						<th class="select-col">
@@ -170,9 +170,9 @@
 								onchange={(e) => toggleAll(e.currentTarget.checked)}
 							/>
 						</th>
-						<th>Name</th>
+						<th class="name-col">Name</th>
 						<th class="wide-only">Summary</th>
-						<th class="wide-only">Kind</th>
+						<th class="wide-only kind-col">Kind</th>
 						<th class="contact-actions-col"><span class="sr-only">Actions</span></th>
 					</tr>
 				</thead>
@@ -298,11 +298,31 @@
 		border-color: color-mix(in srgb, var(--warn) 45%, var(--line));
 		background: var(--warn-surface);
 	}
+	.contacts-table-wrap {
+		overflow-x: hidden;
+		max-width: 100%;
+	}
+	.contacts-table {
+		table-layout: fixed;
+		width: 100%;
+	}
+	.contacts-table td,
+	.contacts-table th {
+		overflow-wrap: anywhere;
+		word-break: break-word;
+	}
+	.name-col {
+		width: 34%;
+	}
+	.kind-col {
+		width: 104px;
+	}
 	.outcome-col {
-		max-width: 420px;
 		white-space: normal;
 		line-height: 1.4;
 		font-size: 13.5px;
+		overflow-wrap: anywhere;
+		word-break: break-word;
 	}
 	.mobile-outcome {
 		display: none;
@@ -311,7 +331,7 @@
 		line-height: 1.35;
 	}
 	.select-col {
-		width: 1%;
+		width: 38px;
 		padding-right: 0;
 		vertical-align: middle;
 	}
@@ -363,13 +383,16 @@
 		gap: 4px;
 	}
 	.contact-actions-col {
-		width: 1%;
+		width: 86px;
 		white-space: nowrap;
 		text-align: right;
 	}
 	@media (max-width: 760px) {
 		.wide-only {
 			display: none;
+		}
+		.name-col {
+			width: auto;
 		}
 		.mobile-outcome {
 			display: block;
