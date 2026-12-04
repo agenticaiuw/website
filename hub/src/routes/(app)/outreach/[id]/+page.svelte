@@ -13,7 +13,11 @@
 
 	let { data }: { data: PageData } = $props();
 	const r = $derived(data.row);
-	const sub = $derived([r.organization && r.name, r.kind].filter(Boolean).join(' · '));
+	const allContactNames = $derived(
+		[r.organization ? r.name : '', ...data.people.map((p) => p.name)]
+			.filter((n, idx, arr) => !!n && arr.findIndex((x) => x.toLowerCase() === n.toLowerCase()) === idx)
+	);
+	const sub = $derived([allContactNames.join(', '), r.kind].filter(Boolean).join(' · '));
 
 	let editing = $state(false);
 	let saving = $state(false);
@@ -67,6 +71,11 @@
 	let uploadInput: HTMLInputElement | null = $state(null);
 	let uploading = $state(false);
 	let uploadError = $state('');
+
+	// Multiple people at this organization
+	let addingPerson = $state(false);
+	let editingPersonId = $state<number | null>(null);
+	let savingPerson = $state(false);
 
 	// Separate grants / funding requests under this contact
 	let addingRequest = $state(false);
@@ -216,11 +225,7 @@
 		}
 	}
 
-	const detailFacts = $derived(
-		[r.organization && r.name ? { label: 'Contact', value: r.name } : null].filter(
-			(x): x is { label: string; value: string } => x !== null
-		)
-	);
+	const detailFacts: { label: string; value: string }[] = [];
 </script>
 
 <input
@@ -311,6 +316,151 @@
 			</section>
 		{/if}
 	{/if}
+
+	<section class="card stack">
+		<header class="outreach-sec-head">
+			<h2 class="section-title" style="margin: 0;">People <span class="count">{data.people.length + (r.organization && r.name && !data.people.some((p) => p.name.toLowerCase() === r.name.toLowerCase()) ? 1 : 0)}</span></h2>
+			<button
+				type="button"
+				class="btn small"
+				onclick={() => {
+					addingPerson = !addingPerson;
+					if (addingPerson) editingPersonId = null;
+				}}
+			>
+				{addingPerson ? 'Close' : '+ Add person'}
+			</button>
+		</header>
+
+		{#if addingPerson}
+			<form
+				method="post"
+				action="?/savePerson"
+				class="outreach-picker stack"
+				use:enhance={() => {
+					savingPerson = true;
+					return async ({ update }) => {
+						savingPerson = false;
+						addingPerson = false;
+						await update();
+					};
+				}}
+			>
+				<div class="field-pair">
+					<label class="outreach-mini-field">
+						<span>Name</span>
+						<input type="text" name="name" maxlength={200} placeholder="e.g. Lewis Sheats" required />
+					</label>
+					<label class="outreach-mini-field">
+						<span>Role / title (optional)</span>
+						<input type="text" name="role" maxlength={160} placeholder="e.g. Director, Advisor, Program Manager" />
+					</label>
+				</div>
+				<label class="outreach-mini-field">
+					<span>Email (optional)</span>
+					<input type="email" name="email" maxlength={200} placeholder="e.g. name@wisc.edu" />
+				</label>
+				<label class="outreach-mini-field">
+					<span>Notes (optional)</span>
+					<textarea name="notes" rows={2} maxlength={2000} placeholder="How we know them, what they handle…"></textarea>
+				</label>
+				<div style="display: flex; gap: 8px;">
+					<button class="btn small primary" disabled={savingPerson}>{savingPerson ? 'Saving…' : 'Save person'}</button>
+					<button type="button" class="btn small ghost" onclick={() => (addingPerson = false)}>Cancel</button>
+				</div>
+			</form>
+		{/if}
+
+		{#if data.people.length || (r.organization && r.name)}
+			<ul class="outreach-meeting-list">
+				{#if r.organization && r.name && !data.people.some((p) => p.name.toLowerCase() === r.name.toLowerCase())}
+					<li class="outreach-meeting-item stack">
+						<div class="outreach-meeting-head">
+							<div class="outreach-meeting-meta">
+								<strong>{r.name}</strong>
+								{#each contactEmails as addr (addr)}
+									<a class="outreach-chip-link" href="mailto:{addr}">{addr}</a>
+								{/each}
+							</div>
+							<button type="button" class="link-btn small muted" onclick={() => (editing = true)}>Edit</button>
+						</div>
+					</li>
+				{/if}
+				{#each data.people as person (person.id)}
+					<li class="outreach-meeting-item stack">
+						{#if editingPersonId === person.id}
+							<form
+								method="post"
+								action="?/savePerson"
+								class="stack"
+								use:enhance={() => {
+									savingPerson = true;
+									return async ({ update }) => {
+										savingPerson = false;
+										editingPersonId = null;
+										await update();
+									};
+								}}
+							>
+								<input type="hidden" name="person_id" value={person.id} />
+								<div class="field-pair">
+									<label class="outreach-mini-field">
+										<span>Name</span>
+										<input type="text" name="name" maxlength={200} value={person.name} required />
+									</label>
+									<label class="outreach-mini-field">
+										<span>Role / title</span>
+										<input type="text" name="role" maxlength={160} value={person.role} />
+									</label>
+								</div>
+								<label class="outreach-mini-field">
+									<span>Email</span>
+									<input type="email" name="email" maxlength={200} value={person.email} />
+								</label>
+								<label class="outreach-mini-field">
+									<span>Notes</span>
+									<textarea name="notes" rows={2} maxlength={2000} value={person.notes}></textarea>
+								</label>
+								<div style="display: flex; gap: 8px;">
+									<button class="btn small primary" disabled={savingPerson}>{savingPerson ? 'Saving…' : 'Save'}</button>
+									<button type="button" class="btn small ghost" onclick={() => (editingPersonId = null)}>Cancel</button>
+								</div>
+							</form>
+						{:else}
+							<div class="outreach-meeting-head">
+								<div class="outreach-meeting-meta">
+									<strong>{person.name || person.email}</strong>
+									{#if person.role}<span class="tag">{person.role}</span>{/if}
+									{#if person.email}<a class="outreach-chip-link" href="mailto:{person.email}">{person.email}</a>{/if}
+								</div>
+								<div class="outreach-meeting-actions">
+									<button
+										type="button"
+										class="link-btn small muted"
+										onclick={() => {
+											editingPersonId = person.id;
+											addingPerson = false;
+										}}
+									>
+										Edit
+									</button>
+									<form method="post" action="?/deletePerson" use:enhance>
+										<input type="hidden" name="person_id" value={person.id} />
+										<button class="link-btn small muted" title="Remove person">Delete</button>
+									</form>
+								</div>
+							</div>
+							{#if person.notes}
+								<div class="outreach-prose"><Markdown text={person.notes} /></div>
+							{/if}
+						{/if}
+					</li>
+				{/each}
+			</ul>
+		{:else if !addingPerson}
+			<p class="muted small" style="margin: 0;">No people listed yet.</p>
+		{/if}
+	</section>
 
 	<section class="card stack">
 		<header class="outreach-sec-head">

@@ -169,6 +169,7 @@ export const GET: RequestHandler = async ({ url, locals: { env, viewer: v } }) =
 					q
 						? `SELECT id, name, organization, kind, status, amount FROM outreach
 						   WHERE lower(name) LIKE ?1 OR lower(organization) LIKE ?1 OR lower(email) LIKE ?1 OR lower(outcome) LIKE ?1 OR lower(notes) LIKE ?1
+						      OR EXISTS (SELECT 1 FROM outreach_people p WHERE p.outreach_id = outreach.id AND (lower(p.name) LIKE ?1 OR lower(p.role) LIKE ?1 OR lower(p.email) LIKE ?1))
 						   ORDER BY updated_at DESC LIMIT 8`
 						: `SELECT id, name, organization, kind, status, amount FROM outreach ORDER BY updated_at DESC LIMIT 8`,
 					...(q ? [like] : [])

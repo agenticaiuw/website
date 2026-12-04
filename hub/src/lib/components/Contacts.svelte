@@ -205,7 +205,13 @@
 							<td>
 								<a href="/outreach/{r.id}">{r.organization || r.name}</a>
 								{#if r.amount}<span class="tag amount-tag">{r.amount}</span>{/if}
-								{#if r.organization && r.name}<div class="muted small">{r.name}</div>{/if}
+								{#if r.organization && (r.people?.length || r.name)}
+									<div class="muted small">
+										{[r.name, ...(r.people ?? []).map((p) => p.name)]
+											.filter((n, idx, arr) => !!n && arr.findIndex((x) => x.toLowerCase() === n.toLowerCase()) === idx)
+											.join(', ')}
+									</div>
+								{/if}
 								{#if r.outcome}<div class="mobile-outcome small">{r.outcome}</div>{/if}
 							</td>
 							<td class="status-cell">

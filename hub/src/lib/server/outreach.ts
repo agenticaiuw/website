@@ -77,8 +77,11 @@ export function listOutreach(db: D1Database, f: OutreachFilter) {
 		args.push(f[c]);
 	}
 	if (f.q) {
-		where.push("(name || ' ' || organization || ' ' || email || ' ' || purpose || ' ' || owner || ' ' || amount || ' ' || outcome || ' ' || notes) LIKE ? ESCAPE '\\'");
-		args.push(`%${f.q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
+		where.push(
+			"((name || ' ' || organization || ' ' || email || ' ' || purpose || ' ' || owner || ' ' || amount || ' ' || outcome || ' ' || notes) LIKE ? ESCAPE '\\' OR EXISTS (SELECT 1 FROM outreach_people p WHERE p.outreach_id = outreach.id AND (p.name || ' ' || p.role || ' ' || p.email || ' ' || p.notes) LIKE ? ESCAPE '\\'))"
+		);
+		const pat = `%${f.q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+		args.push(pat, pat);
 	}
 	return all<Outreach>(
 		db,
@@ -194,6 +197,16 @@ export type OutreachRequest = {
 	created_at?: string;
 };
 
+export type OutreachPerson = {
+	id: number;
+	outreach_id: number;
+	name: string;
+	role: string;
+	email: string;
+	notes: string;
+	created_at?: string;
+};
+
 /** The contacts list on the Business team's page, filtered by `contact_*` in the address. */
 export async function contactsSection(db: D1Database, url: URL) {
 	const filter = {
@@ -201,17 +214,24 @@ export async function contactsSection(db: D1Database, url: URL) {
 		status: str(url.searchParams.get('contact_status'), 80),
 		kind: str(url.searchParams.get('contact_kind'), 80)
 	};
-	const [rows, options, total, allRequests] = await Promise.all([
+	const [rows, options, total, allRequests, allPeople] = await Promise.all([
 		listOutreach(db, filter),
 		outreachOptions(db),
 		db.prepare('SELECT COUNT(*) AS n FROM outreach').first<number>('n'),
-		all<OutreachRequest>(db, 'SELECT id, outreach_id, title, amount, status, notes FROM outreach_requests ORDER BY id ASC').catch(() => [])
+		all<OutreachRequest>(db, 'SELECT id, outreach_id, title, amount, status, notes FROM outreach_requests ORDER BY id ASC').catch(() => []),
+		all<OutreachPerson>(db, 'SELECT id, outreach_id, name, role, email, notes FROM outreach_people ORDER BY id ASC').catch(() => [])
 	]);
 	const reqByOutreach = new Map<number, OutreachRequest[]>();
 	for (const req of allRequests) {
 		const list = reqByOutreach.get(req.outreach_id) ?? [];
 		list.push(req);
 		reqByOutreach.set(req.outreach_id, list);
+	}
+	const peopleByOutreach = new Map<number, OutreachPerson[]>();
+	for (const p of allPeople) {
+		const list = peopleByOutreach.get(p.outreach_id) ?? [];
+		list.push(p);
+		peopleByOutreach.set(p.outreach_id, list);
 	}
 	return {
 		filter,
@@ -229,7 +249,8 @@ export async function contactsSection(db: D1Database, url: URL) {
 			amount: r.amount,
 			outcome: r.outcome,
 			notes: r.notes,
-			requests: reqByOutreach.get(r.id) ?? []
+			requests: reqByOutreach.get(r.id) ?? [],
+			people: peopleByOutreach.get(r.id) ?? []
 		}))
 	};
 }
