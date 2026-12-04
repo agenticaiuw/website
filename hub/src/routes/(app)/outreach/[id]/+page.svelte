@@ -23,12 +23,20 @@
 
 	function statusTone(status: string): string {
 		const s = (status ?? '').toLowerCase();
+		if (s.includes('partial') || s.includes('mixed')) return 'warn';
 		if (s.includes('confirm') || s.includes('approv') || s.includes('won') || s.includes('funded')) return 'good';
 		if (s.includes('denied') || s.includes('said no') || s.includes('reject')) return 'bad';
 		if (s.includes('applied') || s.includes('progress') || s.includes('met')) return 'blue';
 		if (s.includes('wait') || s.includes('redirect') || s.includes('no response')) return 'warn';
 		return '';
 	}
+
+	const statusPills = $derived(
+		(r.status ?? '')
+			.split(/[,;]+/)
+			.map((s) => s.trim())
+			.filter(Boolean)
+	);
 
 	function formatSize(bytes: number) {
 		if (bytes < 1024) return `${bytes} B`;
@@ -59,6 +67,11 @@
 	let uploadInput: HTMLInputElement | null = $state(null);
 	let uploading = $state(false);
 	let uploadError = $state('');
+
+	// Separate grants / funding requests under this contact
+	let addingRequest = $state(false);
+	let editingRequestId = $state<number | null>(null);
+	let savingRequest = $state(false);
 
 	// Physical / 1:1 outreach meetings
 	let addingMeeting = $state(false);
@@ -254,44 +267,187 @@
 			</div>
 		</form>
 	{:else}
-		<section class="card stack">
-			<div class="outreach-badges">
-				{#if r.status}<span class="pill status-pill {statusTone(r.status)}">{r.status}</span>{/if}
-				{#if r.amount}<span class="tag amount-tag">{r.amount}</span>{/if}
-				{#each contactEmails as addr (addr)}
-					<a class="outreach-chip-link" href="mailto:{addr}">{addr}</a>
-				{/each}
-				{#if data.href}<a class="outreach-chip-link" href={data.href} target="_blank" rel="noopener noreferrer">{data.href} ↗</a>{/if}
-			</div>
+		{#if statusPills.length || r.amount || contactEmails.length || data.href || r.outcome || r.notes || detailFacts.length || !data.requests.length}
+			<section class="card stack">
+				{#if statusPills.length || r.amount || contactEmails.length || data.href}
+					<div class="outreach-badges">
+						{#each statusPills as st (st)}
+							<span class="pill status-pill {statusTone(st)}">{st}</span>
+						{/each}
+						{#if r.amount}<span class="tag amount-tag">{r.amount}</span>{/if}
+						{#each contactEmails as addr (addr)}
+							<a class="outreach-chip-link" href="mailto:{addr}">{addr}</a>
+						{/each}
+						{#if data.href}<a class="outreach-chip-link" href={data.href} target="_blank" rel="noopener noreferrer">{data.href} ↗</a>{/if}
+					</div>
+				{/if}
 
-			{#if r.outcome}
-				<div>
-					<h3 class="outreach-label">Outcome</h3>
-					<div class="outreach-prose"><Markdown text={r.outcome} /></div>
-				</div>
-			{/if}
+				{#if r.outcome}
+					<div>
+						<h3 class="outreach-label">Outcome</h3>
+						<div class="outreach-prose"><Markdown text={r.outcome} /></div>
+					</div>
+				{/if}
 
-			{#if r.notes}
-				<div>
-					<h3 class="outreach-label">Notes</h3>
-					<div class="outreach-prose"><Markdown text={r.notes} /></div>
-				</div>
-			{:else if !r.outcome}
-				<p class="muted small" style="margin: 0;">No outcome or notes yet. Click <strong>Edit</strong> to add details.</p>
-			{/if}
+				{#if r.notes}
+					<div>
+						<h3 class="outreach-label">Notes</h3>
+						<div class="outreach-prose"><Markdown text={r.notes} /></div>
+					</div>
+				{:else if !r.outcome && !data.requests.length}
+					<p class="muted small" style="margin: 0;">No outcome or notes yet. Click <strong>Edit</strong> to add details.</p>
+				{/if}
 
-			{#if detailFacts.length}
-				<dl class="outreach-facts">
-					{#each detailFacts as f (f.label)}
-						<div>
-							<dt>{f.label}</dt>
-							<dd>{f.value}</dd>
-						</div>
-					{/each}
-				</dl>
-			{/if}
-		</section>
+				{#if detailFacts.length}
+					<dl class="outreach-facts">
+						{#each detailFacts as f (f.label)}
+							<div>
+								<dt>{f.label}</dt>
+								<dd>{f.value}</dd>
+							</div>
+						{/each}
+					</dl>
+				{/if}
+			</section>
+		{/if}
 	{/if}
+
+	<section class="card stack">
+		<header class="outreach-sec-head">
+			<h2 class="section-title" style="margin: 0;">Grants &amp; requests <span class="count">{data.requests.length}</span></h2>
+			<button
+				type="button"
+				class="btn small"
+				onclick={() => {
+					addingRequest = !addingRequest;
+					if (addingRequest) editingRequestId = null;
+				}}
+			>
+				{addingRequest ? 'Close' : '+ Add request'}
+			</button>
+		</header>
+
+		{#if addingRequest}
+			<form
+				method="post"
+				action="?/saveRequest"
+				class="outreach-picker stack"
+				use:enhance={() => {
+					savingRequest = true;
+					return async ({ update }) => {
+						savingRequest = false;
+						addingRequest = false;
+						await update();
+					};
+				}}
+			>
+				<label class="outreach-mini-field">
+					<span>Grant / request name</span>
+					<input type="text" name="title" maxlength={200} placeholder="e.g. CS-RSO Small Fund, Large Events Fund" required />
+				</label>
+				<div class="field-pair">
+					<label class="outreach-mini-field">
+						<span>Status</span>
+						<input type="text" name="status" list="req-statuses" maxlength={80} placeholder="e.g. Approved, Denied, Applied" />
+					</label>
+					<label class="outreach-mini-field">
+						<span>Amount / value</span>
+						<input type="text" name="amount" maxlength={120} placeholder="e.g. $500, $3,000" />
+					</label>
+				</div>
+				<label class="outreach-mini-field">
+					<span>Notes (optional)</span>
+					<textarea name="notes" rows={2} maxlength={2000} placeholder="Reason, restrictions, deadline, or next steps…"></textarea>
+				</label>
+				<div style="display: flex; gap: 8px;">
+					<button class="btn small primary" disabled={savingRequest}>{savingRequest ? 'Saving…' : 'Save request'}</button>
+					<button type="button" class="btn small ghost" onclick={() => (addingRequest = false)}>Cancel</button>
+				</div>
+			</form>
+		{/if}
+
+		{#if data.requests.length}
+			<ul class="outreach-meeting-list">
+				{#each data.requests as req (req.id)}
+					<li class="outreach-meeting-item stack">
+						{#if editingRequestId === req.id}
+							<form
+								method="post"
+								action="?/saveRequest"
+								class="stack"
+								use:enhance={() => {
+									savingRequest = true;
+									return async ({ update }) => {
+										savingRequest = false;
+										editingRequestId = null;
+										await update();
+									};
+								}}
+							>
+								<input type="hidden" name="request_id" value={req.id} />
+								<label class="outreach-mini-field">
+									<span>Grant / request name</span>
+									<input type="text" name="title" maxlength={200} value={req.title} required />
+								</label>
+								<div class="field-pair">
+									<label class="outreach-mini-field">
+										<span>Status</span>
+										<input type="text" name="status" list="req-statuses" maxlength={80} value={req.status} />
+									</label>
+									<label class="outreach-mini-field">
+										<span>Amount / value</span>
+										<input type="text" name="amount" maxlength={120} value={req.amount} />
+									</label>
+								</div>
+								<label class="outreach-mini-field">
+									<span>Notes (optional)</span>
+									<textarea name="notes" rows={2} maxlength={2000} value={req.notes}></textarea>
+								</label>
+								<div style="display: flex; gap: 8px;">
+									<button class="btn small primary" disabled={savingRequest}>{savingRequest ? 'Saving…' : 'Save'}</button>
+									<button type="button" class="btn small ghost" onclick={() => (editingRequestId = null)}>Cancel</button>
+								</div>
+							</form>
+						{:else}
+							<div class="outreach-meeting-head">
+								<div class="outreach-meeting-meta">
+									<strong>{req.title || 'Funding request'}</strong>
+									{#if req.status}<span class="pill status-pill {statusTone(req.status)}">{req.status}</span>{/if}
+									{#if req.amount}<span class="tag amount-tag">{req.amount}</span>{/if}
+								</div>
+								<div class="outreach-meeting-actions">
+									<button
+										type="button"
+										class="link-btn small muted"
+										onclick={() => {
+											editingRequestId = req.id;
+											addingRequest = false;
+										}}
+									>
+										Edit
+									</button>
+									<form method="post" action="?/deleteRequest" use:enhance>
+										<input type="hidden" name="request_id" value={req.id} />
+										<button class="link-btn small muted" title="Delete request">Delete</button>
+									</form>
+								</div>
+							</div>
+							{#if req.notes}
+								<div class="outreach-prose"><Markdown text={req.notes} /></div>
+							{/if}
+						{/if}
+					</li>
+				{/each}
+			</ul>
+		{:else if !addingRequest}
+			<p class="muted small" style="margin: 0;">Track separate grants or funding asks under this contact (e.g. one approved, another denied).</p>
+		{/if}
+		<datalist id="req-statuses">
+			{#each ['Approved', 'Denied', 'Applied', 'In progress', 'Waiting', 'Confirmed', 'Redirected'] as s (s)}
+				<option value={s}></option>
+			{/each}
+		</datalist>
+	</section>
 
 	<section class="card stack">
 		<header class="outreach-sec-head">

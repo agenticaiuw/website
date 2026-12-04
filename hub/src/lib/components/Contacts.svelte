@@ -13,11 +13,11 @@
 	let viewMode = $state<ViewMode>('outcomes');
 
 	type ContactRow = ContactsSection['rows'][number];
-	const isGrant = (r: ContactRow) => (r.kind ?? '').toLowerCase() === 'grant' || !!(r.amount ?? '').trim();
+	const isGrant = (r: ContactRow) => (r.kind ?? '').toLowerCase() === 'grant' || !!(r.amount ?? '').trim() || (r.requests?.length ?? 0) > 0;
 	const hasOutcome = (r: ContactRow) =>
 		isGrant(r) ||
 		!!(r.outcome ?? '').trim() ||
-		['confirmed', 'approved', 'applied', 'in progress', 'waiting', 'denied', 'redirected', 'no response', 'met'].includes((r.status ?? '').toLowerCase());
+		['confirmed', 'approved', 'applied', 'in progress', 'waiting', 'denied', 'redirected', 'no response', 'met', 'partial', 'mixed'].includes((r.status ?? '').toLowerCase());
 
 	const grantRows = $derived(data.rows.filter(isGrant));
 	const outcomeRows = $derived(data.rows.filter(hasOutcome));
@@ -31,12 +31,19 @@
 
 	function statusTone(status: string): string {
 		const s = (status ?? '').toLowerCase();
+		if (s.includes('partial') || s.includes('mixed')) return 'warn';
 		if (s.includes('confirm') || s.includes('approv') || s.includes('won') || s.includes('funded')) return 'good';
 		if (s.includes('denied') || s.includes('said no') || s.includes('reject')) return 'bad';
 		if (s.includes('applied') || s.includes('progress') || s.includes('met')) return 'blue';
 		if (s.includes('wait') || s.includes('redirect') || s.includes('no response')) return 'warn';
 		return '';
 	}
+
+	const splitStatuses = (s: string) =>
+		(s ?? '')
+			.split(/[,;]+/)
+			.map((x) => x.trim())
+			.filter(Boolean);
 
 	let selected = $state<number[]>([]);
 	let lastIndex = $state<number | null>(null);
@@ -201,8 +208,24 @@
 								{#if r.organization && r.name}<div class="muted small">{r.name}</div>{/if}
 								{#if r.outcome}<div class="mobile-outcome small">{r.outcome}</div>{/if}
 							</td>
-							<td class="nowrap">
-								{#if r.status}<span class="pill status-pill {tone}">{r.status}</span>{:else}<span class="muted">—</span>{/if}
+							<td class="status-cell">
+								{#if r.requests?.length}
+									<div class="status-pill-group">
+										{#each r.requests as req (req.id)}
+											<span class="pill status-pill {statusTone(req.status)}" title={req.title}>
+												{[req.status || 'Open', req.amount].filter(Boolean).join(' · ')}
+											</span>
+										{/each}
+									</div>
+								{:else if splitStatuses(r.status).length}
+									<div class="status-pill-group">
+										{#each splitStatuses(r.status) as st (st)}
+											<span class="pill status-pill {statusTone(st)}">{st}</span>
+										{/each}
+									</div>
+								{:else}
+									<span class="muted">—</span>
+								{/if}
 							</td>
 							<td class="wide-only outcome-col">
 								{#if r.outcome}
@@ -352,6 +375,11 @@
 		padding-top: 4px;
 		padding-bottom: 4px;
 		font-size: 14px;
+	}
+	.status-pill-group {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px;
 	}
 	.contact-actions-col {
 		width: 1%;

@@ -184,6 +184,16 @@ export const businessTeamId = async (db: D1Database) =>
 	(await db.prepare('SELECT id FROM teams WHERE is_business = 1 ORDER BY id LIMIT 1').first<number>('id').catch(() => null)) ??
 	(await db.prepare('SELECT id FROM teams WHERE name = ?').bind(BUSINESS_TEAM).first<number>('id'));
 
+export type OutreachRequest = {
+	id: number;
+	outreach_id: number;
+	title: string;
+	amount: string;
+	status: string;
+	notes: string;
+	created_at?: string;
+};
+
 /** The contacts list on the Business team's page, filtered by `contact_*` in the address. */
 export async function contactsSection(db: D1Database, url: URL) {
 	const filter = {
@@ -191,7 +201,18 @@ export async function contactsSection(db: D1Database, url: URL) {
 		status: str(url.searchParams.get('contact_status'), 80),
 		kind: str(url.searchParams.get('contact_kind'), 80)
 	};
-	const [rows, options, total] = await Promise.all([listOutreach(db, filter), outreachOptions(db), db.prepare('SELECT COUNT(*) AS n FROM outreach').first<number>('n')]);
+	const [rows, options, total, allRequests] = await Promise.all([
+		listOutreach(db, filter),
+		outreachOptions(db),
+		db.prepare('SELECT COUNT(*) AS n FROM outreach').first<number>('n'),
+		all<OutreachRequest>(db, 'SELECT id, outreach_id, title, amount, status, notes FROM outreach_requests ORDER BY id ASC').catch(() => [])
+	]);
+	const reqByOutreach = new Map<number, OutreachRequest[]>();
+	for (const req of allRequests) {
+		const list = reqByOutreach.get(req.outreach_id) ?? [];
+		list.push(req);
+		reqByOutreach.set(req.outreach_id, list);
+	}
 	return {
 		filter,
 		options,
@@ -207,7 +228,8 @@ export async function contactsSection(db: D1Database, url: URL) {
 			priority: r.priority,
 			amount: r.amount,
 			outcome: r.outcome,
-			notes: r.notes
+			notes: r.notes,
+			requests: reqByOutreach.get(r.id) ?? []
 		}))
 	};
 }
