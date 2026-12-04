@@ -13,7 +13,7 @@
 
 	let { data }: { data: PageData } = $props();
 	const r = $derived(data.row);
-	const sub = $derived([r.organization && r.name, r.kind, r.region].filter(Boolean).join(' · '));
+	const sub = $derived([r.organization && r.name, r.kind].filter(Boolean).join(' · '));
 
 	let editing = $state(false);
 	let saving = $state(false);
@@ -204,16 +204,9 @@
 	}
 
 	const detailFacts = $derived(
-		[
-			r.organization && r.name ? { label: 'Contact', value: r.name } : null,
-			r.kind ? { label: 'Kind', value: r.kind } : null,
-			r.region ? { label: 'Region', value: r.region } : null,
-			r.priority ? { label: 'Priority', value: r.priority } : null,
-			r.owner ? { label: 'Handled by', value: r.owner } : null,
-			r.phone ? { label: 'Phone', value: r.phone } : null,
-			r.purpose ? { label: 'Purpose', value: r.purpose } : null,
-			r.source ? { label: 'Source', value: r.source } : null
-		].filter((x): x is { label: string; value: string } => x !== null)
+		[r.organization && r.name ? { label: 'Contact', value: r.name } : null].filter(
+			(x): x is { label: string; value: string } => x !== null
+		)
 	);
 </script>
 

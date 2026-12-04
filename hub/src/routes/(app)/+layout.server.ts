@@ -9,7 +9,7 @@ export const load: LayoutServerLoad = async ({ locals: { viewer, env } }) => {
 	const exec = isExec(viewer);
 	type TeamRow = { id: number; name: string; kind: 'exec' | 'project'; is_mine: number };
 	const [unread, openRow, teamRows, kbConfig, allLeads] = await Promise.all([
-		canRunBusiness(viewer) ? unreadCount(env.DB) : Promise.resolve(0),
+		canRunBusiness(viewer) ? unreadCount(env.DB).catch(() => 0) : Promise.resolve(0),
 		first<{ n: number }>(
 			env.DB,
 			`SELECT
@@ -17,7 +17,7 @@ export const load: LayoutServerLoad = async ({ locals: { viewer, env } }) => {
 				(SELECT COUNT(*) FROM board_tasks b WHERE b.status IN ('open', 'in_progress')
 				 AND EXISTS (SELECT 1 FROM board_task_recipients r WHERE r.task_id = b.id AND r.member_id = ?1)) AS n`,
 			viewer.id
-		),
+		).catch(() => ({ n: 0 })),
 		all<TeamRow>(
 			env.DB,
 			`SELECT DISTINCT t.id, t.name, t.kind,
@@ -39,9 +39,9 @@ export const load: LayoutServerLoad = async ({ locals: { viewer, env } }) => {
 				 ORDER BY CASE WHEN t.kind = 'exec' THEN 0 ELSE 1 END, t.name COLLATE NOCASE`,
 				viewer.id,
 				exec ? 1 : 0
-			)
+			).catch(() => [])
 		),
-		loadKbConfig(env.DB),
+		loadKbConfig(env.DB).catch(() => ({ terminology: { hubLabel: 'Knowledge base' } })),
 		// Leads and execs get the All Leads page among their teams.
 		onAllLeads(env.DB, viewer).catch(() => false)
 	]);

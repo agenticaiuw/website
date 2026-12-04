@@ -73,7 +73,16 @@ export const handle: Handle = async ({ event, resolve }) => {
 	return response;
 };
 
-export const handleError: HandleServerError = ({ error, status }) => {
-	if (status !== 404) console.error(error);
-	return { message: status === 404 ? 'Not found' : 'Something went wrong. Try again, and tell an exec if it keeps happening.' };
+export const handleError: HandleServerError = ({ error, event, status }) => {
+	if (status !== 404) console.error('[hub error]', event.url.pathname, error);
+	const detail = error instanceof Error ? error.message : String(error ?? '');
+	const isExecViewer = event.locals.viewer?.role === 'exec';
+	return {
+		message:
+			status === 404
+				? 'Not found'
+				: isExecViewer && detail
+					? `Something went wrong (${detail.slice(0, 180)}). Try reloading.`
+					: 'Something went wrong. Try again, and tell an exec if it keeps happening.'
+	};
 };

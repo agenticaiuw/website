@@ -2,16 +2,33 @@ import type { Member, MeetingRow, MeetingTeam, TaskRow, TaskStatus, Team, Viewer
 
 type Param = string | number | null;
 
+const TRANSIENT_D1 = /D1_ERROR|overloaded|SQLITE_BUSY|database is locked|network|reset|timeout|unavailable|temporarily|exceeded|internal error/i;
+
+async function withRetry<T>(fn: () => Promise<T>, retries = 2): Promise<T> {
+	let lastErr: unknown;
+	for (let attempt = 0; attempt <= retries; attempt++) {
+		try {
+			return await fn();
+		} catch (err) {
+			lastErr = err;
+			const msg = err instanceof Error ? err.message : String(err);
+			if (attempt === retries || !TRANSIENT_D1.test(msg)) throw err;
+			await new Promise((r) => setTimeout(r, 120 * (attempt + 1)));
+		}
+	}
+	throw lastErr;
+}
+
 export async function all<T>(db: D1Database, sql: string, ...params: Param[]): Promise<T[]> {
-	return (await db.prepare(sql).bind(...params).all<T>()).results;
+	return (await withRetry(() => db.prepare(sql).bind(...params).all<T>())).results;
 }
 
 export function first<T>(db: D1Database, sql: string, ...params: Param[]): Promise<T | null> {
-	return db.prepare(sql).bind(...params).first<T>();
+	return withRetry(() => db.prepare(sql).bind(...params).first<T>());
 }
 
 export function run(db: D1Database, sql: string, ...params: Param[]) {
-	return db.prepare(sql).bind(...params).run();
+	return withRetry(() => db.prepare(sql).bind(...params).run());
 }
 
 export const nowIso = () => new Date().toISOString();
