@@ -78,7 +78,7 @@
 	</div>
 {/snippet}
 
-<PageHead title="Meetings" sub="Team meetings and club events: who came, what was discussed, and what everyone agreed to do.">
+<PageHead title="Meetings">
 	{#snippet actions()}
 		{#if canAssign(v)}
 			<a class="btn" href="/meetings/new?kind=event">New event</a>

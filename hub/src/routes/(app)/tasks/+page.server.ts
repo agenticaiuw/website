@@ -7,6 +7,7 @@ import { id, list, readForm, str } from '$lib/server/form';
 import { canAssign, canSeeTask, isExec } from '$lib/perm';
 import { notifyAssigned } from '$lib/server/reminders';
 import { createTasks, readReminders, readRepeat } from '$lib/server/tasks';
+import { foldDaily } from '$lib/tasks';
 import type { TaskRow } from '$lib/types';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -43,7 +44,8 @@ export const load: PageServerLoad = async ({ url, locals: { env, viewer: v } }) 
 		assignee,
 		team,
 		q,
-		tasks: tasks.map((task) => (canSeeTask(v, task) ? task : { ...task, meeting_title: null })),
+		// One row per person's daily task, however many days of it are open.
+		tasks: foldDaily(tasks).map((task) => (canSeeTask(v, task) ? task : { ...task, meeting_title: null })),
 		groups: await groupStats(env.DB, tasks),
 		people: roster(people),
 		teamList: teamList.map(({ id, name }) => ({ id, name })),

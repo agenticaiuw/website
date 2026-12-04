@@ -274,8 +274,11 @@
 
 	function openCarryForm() {
 		subView = 'carry';
+		// Just the item itself: not its bullet, and not the "→ added to …" notes left by earlier sends,
+		// which would otherwise pile up in every agenda it's sent to next.
 		carryText = currentLine
 			.replace(/^\s*(?:>|[-*•]\s*(?:\[[ xX]\]\s*)?)+/, '')
+			.replace(/\s*→ added to (?:\[[^\]]*\]\([^)]*\)(?:,\s*)?)+/g, '')
 			.trim();
 		carrySearch = '';
 		carrySelected = {};
@@ -583,7 +586,8 @@
 		carryError = '';
 		try {
 			const backlink = meetingTitle ? ` (from [${meetingTitle}](/meetings/${meetingId}))` : '';
-			const payloadTitle = `${text}${backlink}`.slice(0, 400);
+			// A long item is shortened before its link back, so the link is never cut in half.
+			const payloadTitle = `${text.slice(0, 400 - backlink.length)}${backlink}`;
 			const results = await Promise.all(
 				targets.map(async (target) => {
 					const fd = new FormData();

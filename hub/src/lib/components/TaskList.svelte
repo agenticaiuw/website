@@ -114,6 +114,7 @@
 				: show.includes('assignee') && by === 'title'
 					? { text: t.assignee_id === viewer.id ? 'You' : t.assignee_name, href: `/people/${t.assignee_id}` }
 					: null,
+			t.also?.length ? { text: `Daily · ${t.also.length + 1} days` } : null,
 			show.includes('team') && t.team_name ? { text: t.team_name, href: t.team_id ? `/teams/${t.team_id}` : undefined } : null,
 			show.includes('meeting') && t.meeting_title ? { text: `From ${t.meeting_title}`, href: t.meeting_id ? `/meetings/${t.meeting_id}` : undefined } : null
 		].filter((x): x is { text: string; href?: string } => !!x)}
@@ -139,7 +140,8 @@
 				<form method="post" action="/tasks/{t.id}/status" class="inline">
 					<input type="hidden" name="back" value={back} />
 					<input type="hidden" name="status" value={done ? 'open' : 'done'} />
-					<button class="tick{done ? ' on' : ''}" title={done ? 'Mark not done' : 'Mark done'} aria-label="Mark “{t.title}” {done ? 'not done' : 'done'}"></button>
+					{#each t.also ?? [] as other}<input type="hidden" name="also" value={other} />{/each}
+					<button class="tick{done ? ' on' : ''}" title={done ? 'Mark not done' : t.also?.length ? `Mark all ${t.also.length + 1} days done` : 'Mark done'} aria-label="Mark “{t.title}” {done ? 'not done' : 'done'}"></button>
 				</form>
 			{/if}
 			<div class="task-main">

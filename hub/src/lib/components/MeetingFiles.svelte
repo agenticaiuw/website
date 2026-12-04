@@ -18,7 +18,7 @@
 
 <section id="files" class="card meeting-library" aria-labelledby="library-title">
 	<div class="agenda-heading library-heading">
-		<h2 id="library-title" class="section-title">Library</h2>
+		<h2 id="library-title" class="section-title">Files</h2>
 		{#if canUpload}<button type="button" class="btn small" aria-haspopup="dialog" aria-controls="add-library-file" data-members-dialog="add-library-file" use:opensDialog={'add-library-file'}>+ Add file or link</button>{/if}
 	</div>
 	{#each content.agenda.filter((item) => item.removed && item.body) as item (item.id)}
@@ -46,7 +46,7 @@
 		<dialog id="add-library-file" class="members-dialog" aria-labelledby="add-library-file-title" use:backdropClose>
 			<div class="members-dialog-content stack">
 				<header>
-					<h2 id="add-library-file-title">Add file to library</h2>
+					<h2 id="add-library-file-title">Add a file or link</h2>
 					<form method="dialog"><button type="submit" class="icon-btn" aria-label="Close" title="Close">×</button></form>
 				</header>
 				<div data-library-tabs use:tabs>

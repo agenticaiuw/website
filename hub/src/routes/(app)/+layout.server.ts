@@ -1,5 +1,5 @@
 import { canRunBusiness, isExec } from '$lib/perm';
-import { all, first } from '$lib/server/db';
+import { all, first, TASK_COUNT } from '$lib/server/db';
 import { unreadCount } from '$lib/server/inbox';
 import { loadKbConfig } from '$lib/server/kb-structure';
 import { onAllLeads } from '$lib/server/leads';
@@ -13,7 +13,7 @@ export const load: LayoutServerLoad = async ({ locals: { viewer, env } }) => {
 		first<{ n: number }>(
 			env.DB,
 			`SELECT
-				(SELECT COUNT(*) FROM tasks WHERE assignee_id = ?1 AND status = 'open') +
+				(SELECT ${TASK_COUNT} FROM tasks t WHERE t.assignee_id = ?1 AND t.status = 'open') +
 				(SELECT COUNT(*) FROM board_tasks b WHERE b.status IN ('open', 'in_progress')
 				 AND EXISTS (SELECT 1 FROM board_task_recipients r WHERE r.task_id = b.id AND r.member_id = ?1)) AS n`,
 			viewer.id

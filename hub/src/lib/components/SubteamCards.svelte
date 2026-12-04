@@ -3,7 +3,6 @@
 	import type { RosterMember, Subteam } from '$lib/types';
 	import Field from './Field.svelte';
 	import RosterPanel from './RosterPanel.svelte';
-	import SubteamAddMember from './SubteamAddMember.svelte';
 
 	let {
 		root,
@@ -17,19 +16,10 @@
 </script>
 
 {#if visible.length || editable}
-	<section class="subteams-section" aria-labelledby="subteams-heading">
+	<section class="subteams-section" aria-label="Subteams">
 		<div class="subteams-heading">
-			<h2 id="subteams-heading" class="section-title">Subteams</h2>
-			{#if editable}<button
-					type="button"
-					class="icon-btn team-add-button"
-					aria-label="Add subteam"
-					title="Add subteam"
-					aria-haspopup="dialog"
-					aria-controls="new-subteam"
-					data-members-dialog="new-subteam"
-					use:opensDialog={'new-subteam'}>+</button
-				>{/if}
+			{#if visible.length}<h2 id="subteams-heading" class="section-title">Subteams</h2>{/if}
+			{#if editable}<button type="button" class="btn small" aria-haspopup="dialog" aria-controls="new-subteam" data-members-dialog="new-subteam" use:opensDialog={'new-subteam'}>Add subteam</button>{/if}
 		</div>
 		{#if visible.length}
 			<div class="teams">
@@ -43,13 +33,10 @@
 						</header>
 						<div class="team-actions">
 							<RosterPanel id="subteam-card-{subteam.id}-members" name={subteam.name} members={onSubteam(subteam)} />
-							{#if editable && !subteam.archived}<SubteamAddMember {root} {subteam} {members} {subRoster} origin="team" />{/if}
 						</div>
 					</section>
 				{/each}
 			</div>
-		{:else}
-			<p class="hint">No subteams yet.</p>
 		{/if}
 		{#if editable}
 			<dialog id="new-subteam" class="members-dialog" aria-labelledby="new-subteam-title" use:backdropClose>

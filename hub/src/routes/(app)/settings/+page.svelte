@@ -8,7 +8,7 @@
 	const p = $derived(data.profile);
 </script>
 
-<PageHead title="Settings" sub="Your profile details, weekly availability, and signing passkeys." />
+<PageHead title="Settings" />
 
 <div class="settings-grid">
 	<section class="card stack" aria-labelledby="profile-settings-title">
@@ -30,7 +30,8 @@
 		</form>
 	</section>
 
-	<PasskeyPanel keys={data.passkeys} self={true} canRevoke={true} name={p.name} zone={data.zone} />
+	<!-- Passkeys sign knowledge base changes, so only people who can make one are shown them. -->
+	{#if data.canSign}<PasskeyPanel keys={data.passkeys} self={true} canRevoke={true} name={p.name} zone={data.zone} />{/if}
 </div>
 
 <style>

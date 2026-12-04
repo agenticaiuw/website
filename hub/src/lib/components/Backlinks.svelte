@@ -2,7 +2,7 @@
 	import Markdown from './Markdown.svelte';
 	import type { Backlink } from '$lib/server/backlinks';
 
-	let { items = [], heading = 'Referenced in' }: { items: Backlink[]; heading?: string } = $props();
+	let { items = [], heading = 'Mentioned in' }: { items: Backlink[]; heading?: string } = $props();
 </script>
 
 {#if items.length > 0}

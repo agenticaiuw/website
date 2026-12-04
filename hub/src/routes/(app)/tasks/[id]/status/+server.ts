@@ -1,8 +1,9 @@
 import { error, redirect } from '@sveltejs/kit';
 import { safeRedirect } from '$lib/server/auth';
 import { all, setTaskStatus, TASK_SELECT, taskById } from '$lib/server/db';
-import { id, readForm, str, withNotice } from '$lib/server/form';
+import { id, list, readForm, str, withNotice } from '$lib/server/form';
 import { canCompleteTask, canManageTask } from '$lib/perm';
+import { dailyKey } from '$lib/tasks';
 import { notifyTaskEnded } from '$lib/server/reminders';
 import type { TaskRow, TaskStatus } from '$lib/types';
 import type { RequestHandler } from './$types';
@@ -24,6 +25,13 @@ export const POST: RequestHandler = async ({ params, request, locals: { env, vie
 	} else if (task.status !== status) {
 		await setTaskStatus(env.DB, task.id, status, v.id);
 		if (status === 'dropped') await notifyTaskEnded(env, v, [task], 'dropped');
+	}
+	// A daily task shown as one row (foldDaily): checking it off checks off its other open days too.
+	if (status === 'done') {
+		for (const otherId of list(form.also).map(id)) {
+			const other = otherId ? await taskById(env.DB, otherId) : null;
+			if (other && other.status === 'open' && other.repeat_days === 1 && dailyKey(other) === dailyKey(task) && canCompleteTask(v, other)) await setTaskStatus(env.DB, other.id, 'done', v.id);
+		}
 	}
 	redirect(303, withNotice(back, 'ok', { done: 'done', open: 'reopened', dropped: 'dropped' }[status]));
 };

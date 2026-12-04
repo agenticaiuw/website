@@ -1,4 +1,5 @@
 import { error, redirect } from '@sveltejs/kit';
+import { foldDaily } from '../tasks';
 import { boardTasks } from './board';
 import { addDays, todayIn } from '../dates';
 import { all, BUSINESS_TEAM, first, groupStats, MEETING_SELECT, MEETING_VISIBLE, TASK_ON_TEAM, TASK_SELECT, TASK_VISIBLE, visible as canSee } from './db';
@@ -44,7 +45,7 @@ export async function loadTeamPage(env: Env, v: Viewer, url: URL, teamParam: str
 	const isBusinessTeam = team.is_business !== undefined ? !!team.is_business : team.name === BUSINESS_TEAM;
 	const showClubNeeds = !selected && (team.kind === 'exec' || isBusinessTeam);
 	const canSeeBusinessTools = canRunBusiness(v);
-	const [tasks, legacy, subRoster, library, upcoming, recent, contacts, signups, rawTeamFiles, rawTeamFolders, availablePeople, clubNeedsRow, clubNeedsForm] = await Promise.all([
+	const [tasks, everyDay, subRoster, library, upcoming, recent, contacts, signups, rawTeamFiles, rawTeamFolders, availablePeople, clubNeedsRow, clubNeedsForm] = await Promise.all([
 		boardTasks(db, v.id, { team: team.id, subteams: selectedIds }),
 		// The hub's regular tasks for this team, as the viewer may see them; finished ones for 30 days.
 		selectedIds.length
@@ -108,6 +109,8 @@ export async function loadTeamPage(env: Env, v: Viewer, url: URL, teamParam: str
 			: Promise.resolve(null),
 		showClubNeeds ? loadClubNeedsForm(db) : Promise.resolve(null)
 	]);
+	// One row per person for a daily task, however many days are open.
+	const legacy = foldDaily(everyDay);
 	const requestedTab = url.searchParams.get('tab') as TeamTab | null;
 	const hasContactFilter = !!(url.searchParams.get('contact_q') || url.searchParams.get('contact_status') || url.searchParams.get('contact_kind'));
 	const hasLibraryFilter = !!(

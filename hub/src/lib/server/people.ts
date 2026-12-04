@@ -1,14 +1,14 @@
 import type { Member } from '../types';
 import type { BoardPerson } from '../people';
-import { all, memberByEmail, run } from './db';
+import { all, memberByEmail, run, TASK_COUNT } from './db';
 import { isEmail } from './form';
 
 export type BoardRow = Member & BoardPerson;
 
 export const BOARD_SQL = `
 	SELECT m.*,
-		(SELECT COUNT(*) FROM tasks t WHERE t.assignee_id = m.id AND t.status = 'open') AS open,
-		(SELECT COUNT(*) FROM tasks t WHERE t.assignee_id = m.id AND t.status = 'open' AND t.due_date < ?1) AS overdue,
+		(SELECT ${TASK_COUNT} FROM tasks t WHERE t.assignee_id = m.id AND t.status = 'open') AS open,
+		(SELECT ${TASK_COUNT} FROM tasks t WHERE t.assignee_id = m.id AND t.status = 'open' AND t.due_date < ?1) AS overdue,
 		(SELECT COUNT(*) FROM tasks t WHERE t.assignee_id = m.id AND t.status = 'done') AS done,
 		-- Done by the end of the due day in Chicago (midnight there is 05:00–06:00 UTC).
 		(SELECT COUNT(*) FROM tasks t WHERE t.assignee_id = m.id AND t.status = 'done'

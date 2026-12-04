@@ -1,15 +1,22 @@
 import { redirect } from '@sveltejs/kit';
-import { memberById, run } from '$lib/server/db';
+import { isExec } from '$lib/perm';
+import { first, memberById, run } from '$lib/server/db';
 import { readForm, str } from '$lib/server/form';
 import { memberPasskeys } from '$lib/server/passkeys';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals: { env, viewer } }) => {
-	const [me, keys] = await Promise.all([memberById(env.DB, viewer.id), memberPasskeys(env.DB, viewer.id)]);
+	const [me, keys, managesPage] = await Promise.all([
+		memberById(env.DB, viewer.id),
+		memberPasskeys(env.DB, viewer.id),
+		first(env.DB, 'SELECT 1 FROM team_members WHERE member_id = ? AND can_manage_page = 1 LIMIT 1', viewer.id)
+	]);
 	return {
 		title: 'Settings',
 		active: 'settings' as const,
 		zone: env.TIMEZONE,
+		// The same people knowledge.ts lets edit a page (execs, leads, page managers), and anyone with a key already.
+		canSign: isExec(viewer) || viewer.leadOf.size > 0 || !!managesPage || keys.length > 0,
 		profile: {
 			name: me?.name ?? viewer.name,
 			email: me?.email ?? viewer.email,

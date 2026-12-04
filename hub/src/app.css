@@ -347,6 +347,10 @@ input[type='checkbox'], input[type='radio'] { width: 16px; height: 16px; min-hei
 .form-grid .wide { grid-column: 1 / -1; }
 /* The end date only matters once the meeting repeats. */
 .form-grid:has(input[name='repeat'][value='0']:checked) .until { display: none; }
+/* A repeating task's note: nothing until it repeats, then only the sentence for the choice made. */
+.form-grid:has(input[name='repeat'][value='0']:checked) .hint:has(.repeat-note) { display: none; }
+.form-grid:has(input[name='repeat'][value='1']:checked) .repeat-note .weekly,
+.form-grid:not(:has(input[name='repeat'][value='1']:checked)) .repeat-note .daily { display: none; }
 /* Editing only this one of a series: how the series repeats doesn't apply. */
 .form-grid:has(input[name='series'][value='0']:checked) :is(.until, fieldset:has(input[name='repeat'])) { display: none; }
 @media (max-width: 640px) { .form-grid { grid-template-columns: minmax(0, 1fr); } }
@@ -600,7 +604,6 @@ tr.inactive, .team.inactive { opacity: 0.55; }
 @media (max-width: 560px) { .kanban { grid-template-columns: minmax(0, 1fr); } }
 .kanban-column { min-width: 0; background: var(--surface-2); border-radius: var(--radius); padding: 10px; }
 .kanban-column > .section-title { margin: 0 0 8px; }
-.board-add { margin-left: auto; width: 26px; height: 26px; font-size: 20px; }
 .board-list { display: grid; gap: 8px; list-style: none; margin: 0 0 12px; padding: 0; }
 .board-card { display: grid; gap: 4px; min-width: 0; padding: 12px 14px; overflow-wrap: anywhere; }
 .kanban .board-card { background: var(--raised); border-color: var(--line); border-radius: 10px; }
@@ -621,7 +624,8 @@ tr.inactive, .team.inactive { opacity: 0.55; }
 .meeting-agenda { margin-bottom: 24px; }
 .meeting-library { margin-bottom: 24px; }
 .meeting-add-form { margin: 0 0 16px; }
-.agenda-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.agenda-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin-bottom: 12px; }
+.agenda-heading .section-title { white-space: nowrap; }
 .agenda-heading > .section-title { margin: 0; }
 .agenda-add-button { width: 32px; height: 32px; font-size: 22px; font-weight: 400; }
 .agenda-items { margin: 12px 0 0; padding: 0; list-style: none; gap: 0; }
@@ -915,6 +919,10 @@ details > .post-days { margin-top: 14px; }
 .remind-urgent { margin-top: 6px; }
 .remind-preview { margin-top: 10px; padding: 14px 16px; border-radius: var(--radius-sm); background: var(--surface-2); border: 1px solid var(--line); display: grid; gap: 12px; }
 .remind-preview-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; font-size: 13px; }
+/* Closed, the schedule is its one summary line; the dated list opens under it. */
+details.remind-preview > summary { cursor: pointer; list-style: none; }
+details.remind-preview > summary::-webkit-details-marker { display: none; }
+details.remind-preview:not([open]) { gap: 0; }
 .remind-preview-title { font-weight: 600; color: var(--fg); }
 .remind-preview-meta { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .remind-badge { display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: 999px; background: var(--surface-3); border: 1px solid var(--line-strong); color: var(--fg); font-size: 12px; font-weight: 600; }

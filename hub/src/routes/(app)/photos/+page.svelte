@@ -1,13 +1,13 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
+	import Menu from '$lib/components/Menu.svelte';
 	import PageHead from '$lib/components/PageHead.svelte';
 	import type { PageData } from './$types';
 
-	const formatBytes = (n: number) =>
-		n >= 1024 * 1024 ? `${(n / (1024 * 1024)).toFixed(1)} MB` : n >= 1024 ? `${Math.round(n / 1024)} KB` : `${n} B`;
-
 	let { data }: { data: PageData } = $props();
 
+	// The upload form stays out of the way until someone asks for it.
+	let uploadOpen = $state(false);
 	let uploading = $state(false);
 	let uploadStatus = $state('');
 	let uploadError = $state('');
@@ -194,15 +194,18 @@
 
 <PageHead title="Photos" sub="{data.photos.length} {data.photos.length === 1 ? 'photo' : 'photos'}">
 	{#snippet actions()}
-		<button type="button" class="btn small" onclick={() => copyShareLink('gallery', { kind: 'photos' })}>
+		<button type="button" class="btn" onclick={() => copyShareLink('gallery', { kind: 'photos' })}>
 			{copiedKey === 'gallery' ? 'Copied link!' : 'Share link'}
 		</button>
+		{#if data.canUpload}
+			<button type="button" class="btn primary" aria-expanded={uploadOpen} aria-controls="photos-upload" onclick={() => (uploadOpen = !uploadOpen)}>Upload photos</button>
+		{/if}
 	{/snippet}
 </PageHead>
 
 <section class="stack">
-	{#if data.canUpload}
-		<div class="card photos-upload-card">
+	{#if data.canUpload && (uploadOpen || uploading || uploadError)}
+		<div class="card photos-upload-card" id="photos-upload">
 			<form class="photos-upload-form" method="post" action="/photos" enctype="multipart/form-data" onsubmit={handleUpload}>
 				<input type="file" name="file" accept="image/*" multiple required disabled={uploading} aria-label="Choose photos to upload" />
 				<input
@@ -223,7 +226,7 @@
 					</select>
 				{/if}
 				<button class="btn primary small" disabled={uploading}>
-					{uploading ? 'Uploading…' : 'Upload photos'}
+					{uploading ? 'Uploading…' : 'Upload'}
 				</button>
 			</form>
 			{#if uploadStatus}<p class="hint" style="margin: 8px 0 0;">{uploadStatus}</p>{/if}
@@ -261,8 +264,9 @@
 		</div>
 	{/if}
 
-	{#snippet photoCard(f: (typeof data.photos)[number])}
-		{@const dateStr = formatPhotoDayDate(f.taken_at, f.updated_at)}
+	<!-- A named group says its date once, in its heading; a loose photo says its own. -->
+	{#snippet photoCard(f: (typeof data.photos)[number], inGroup: boolean)}
+		{@const dateStr = inGroup ? '' : formatPhotoDayDate(f.taken_at, f.updated_at)}
 		<figure class="photo-card" class:selected={selectedPhotos.has(f.key)}>
 			{#if f.canManage}
 				<label class="photo-select" title="Select photo to group">
@@ -270,28 +274,25 @@
 				</label>
 			{/if}
 			<a href="/files/{f.key}?inline=1" target="_blank" rel="noopener noreferrer" class="photo-thumb-link">
-				<img src="/files/{f.key}?inline=1" alt={f.name} loading="lazy" />
+				<img src="/files/{f.key}?inline=1" alt={f.name} title={f.name} loading="lazy" />
 			</a>
+			<!-- One line under the photo; what you can do with it sits behind one "⋯". -->
 			<figcaption>
-				<div class="photo-caption-top">
-					<span class="photo-name" title={f.name}>{f.name}</span>
-					{#if dateStr}<span class="photo-date">{dateStr}</span>{/if}
-					<span class="photo-meta">
-						{formatBytes(f.size)}{#if f.team_name}{' · '}{#if f.team_id}<a href="/teams/{f.team_id}">{f.team_name}</a>{:else}{f.team_name}{/if}{/if}
-					</span>
-				</div>
-				<div class="photo-actions">
-					<a class="btn small" href="/files/{f.key}">Download</a>
-					<button type="button" class="btn small" onclick={() => copyShareLink(`photo:${f.key}`, { kind: 'photo', key: f.key })}>
-						{copiedKey === `photo:${f.key}` ? 'Copied!' : 'Share'}
+				<span class="photo-meta">
+					{dateStr}{#if f.team_name}{dateStr ? ' · ' : ''}{#if f.team_id}<a href="/teams/{f.team_id}">{f.team_name}</a>{:else}{f.team_name}{/if}{/if}
+				</span>
+				<Menu label="Options for {f.name}">
+					<a class="item" href="/files/{f.key}">Download</a>
+					<button type="button" class="item" onclick={() => copyShareLink(`photo:${f.key}`, { kind: 'photo', key: f.key })}>
+						{copiedKey === `photo:${f.key}` ? 'Link copied' : 'Copy share link'}
 					</button>
 					{#if f.canManage}
-						<form method="post" action="/files/{f.key}/remove" class="inline">
+						<form method="post" action="/files/{f.key}/remove">
 							<input type="hidden" name="back" value="/photos" />
-							<button class="btn small danger-text">Remove</button>
+							<button class="item danger">Remove</button>
 						</form>
 					{/if}
-				</div>
+				</Menu>
 			</figcaption>
 		</figure>
 	{/snippet}
@@ -320,7 +321,7 @@
 						<div class="photo-group-title">
 							<h3>{grp.name}</h3>
 							<span class="photo-group-meta">
-								{grp.items.length} {grp.items.length === 1 ? 'photo' : 'photos'}{#if grp.dateLabel} · {grp.dateLabel}{/if}
+								{grp.items.length} {grp.items.length === 1 ? 'photo' : 'photos'}{#if grp.dateLabel}{' · '}{grp.dateLabel}{/if}
 							</span>
 						</div>
 						<div class="photo-group-actions">
@@ -344,7 +345,7 @@
 				</div>
 				<div class="photo-grid">
 					{#each grp.items as f (f.key)}
-						{@render photoCard(f)}
+						{@render photoCard(f, true)}
 					{/each}
 				</div>
 			</section>
@@ -361,7 +362,7 @@
 			{/if}
 			<div class="photo-grid">
 				{#each groupedPhotos.ungrouped as f (f.key)}
-					{@render photoCard(f)}
+					{@render photoCard(f, false)}
 				{/each}
 			</div>
 		{/if}
@@ -460,7 +461,6 @@
 		border: 1px solid var(--line);
 		border-radius: 10px;
 		background: var(--surface);
-		overflow: hidden;
 	}
 	.photo-card.selected {
 		border-color: var(--accent);
@@ -489,6 +489,8 @@
 		display: block;
 		aspect-ratio: 4 / 3;
 		background: #0a0a0c;
+		/* The card itself can't clip (its menu opens past its edge), so the photo rounds its own top corners. */
+		border-radius: 9px 9px 0 0;
 		overflow: hidden;
 	}
 	.photo-thumb-link img {
@@ -498,40 +500,21 @@
 		display: block;
 	}
 	.photo-card figcaption {
-		padding: 10px 12px;
+		padding: 6px 6px 6px 12px;
 		display: flex;
-		flex-direction: column;
+		align-items: center;
+		justify-content: space-between;
 		gap: 8px;
-	}
-	.photo-caption-top {
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
 		min-width: 0;
 	}
-	.photo-name {
-		font-size: 0.88rem;
-		font-weight: 500;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-	.photo-date {
-		font-size: 0.8rem;
-		color: var(--text);
-		opacity: 0.88;
-	}
 	.photo-meta {
-		font-size: 0.76rem;
+		font-size: 0.8rem;
 		color: var(--muted);
+		min-width: 0;
+		overflow-wrap: anywhere;
 	}
-	.photo-actions {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 6px;
-		align-items: center;
-	}
-	.danger-text {
-		color: #f87171;
+	.photo-card :global(.menu .icon-btn) {
+		width: 30px;
+		height: 30px;
 	}
 </style>

@@ -16,7 +16,7 @@
 	}: { section: { key: string; title: string } | null; entries: HistoryEntry[]; more: boolean; before: number | null; base: string; zone: string } = $props();
 </script>
 
-<PageHead eyebrow="Website" title={section ? `${section.title}: history` : 'History'} sub="Every edit to the website, newest first, with who made it and exactly what changed.">
+<PageHead eyebrow="Website" title={section ? `${section.title}: history` : 'History'}>
 	{#snippet actions()}<a class="btn" href={section ? `/site/${section.key}` : '/site'}>{section ? 'Back to editor' : 'All sections'}</a>{/snippet}
 </PageHead>
 {#if entries.length}

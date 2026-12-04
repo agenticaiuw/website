@@ -21,7 +21,6 @@
 	import PageHead from './PageHead.svelte';
 	import PersonName from './PersonName.svelte';
 	import RosterPanel from './RosterPanel.svelte';
-	import SubteamAddMember from './SubteamAddMember.svelte';
 	import SubteamCards from './SubteamCards.svelte';
 	import TaskList from './TaskList.svelte';
 	import TeamLibrary from './TeamLibrary.svelte';
@@ -37,7 +36,6 @@
 	const availNetId = $derived(netIds(data.availablePeople));
 	const onSubteam = (subteamId: number) => data.members.filter((m) => data.subRoster.some((r) => r.subteam_id === subteamId && r.member_id === m.id));
 	const inSubteam = (subteamId: number, memberId: number) => data.subRoster.some((r) => r.subteam_id === subteamId && r.member_id === memberId);
-	const pencil = 'M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z';
 
 	const openTaskCount = $derived(
 		data.tasks.filter((t) => t.status !== 'done').length + data.legacy.filter((t) => t.status === 'open').length
@@ -230,7 +228,7 @@
 
 	const tabs = $derived.by(() => {
 		const list: { key: TeamTab; label: string; count?: number }[] = [
-			{ key: 'docs', label: 'Docs & context' },
+			{ key: 'docs', label: 'Overview' },
 			{ key: 'tasks', label: 'Tasks', count: openTaskCount || undefined },
 			{ key: 'meetings', label: 'Meetings', count: data.upcoming.length || undefined },
 			{ key: 'files', label: 'Files', count: fileCount || undefined },
@@ -255,9 +253,10 @@
 	>
 {/snippet}
 
-<PageHead eyebrow={selected ? team.name : 'Team workspace'} title={heading} sub={team.archived || selected?.archived ? 'Archived' : undefined}>
+<PageHead title={heading} sub={team.archived || selected?.archived ? 'Archived' : undefined}>
 	{#snippet actions()}
 		{#if !selected && data.manager && !team.archived}<a class="btn" href="/meetings/new">New meeting</a>{/if}
+		{#if selected && data.editable}<button type="button" class="btn" aria-haspopup="dialog" aria-controls="subteam-settings-{selected.id}" data-members-dialog="subteam-settings-{selected.id}" use:opensDialog={`subteam-settings-${selected.id}`}>Edit</button>{/if}
 		{#if data.canCreate}<button type="button" class="btn primary" aria-haspopup="dialog" aria-controls="new-team-task" data-members-dialog="new-team-task" use:opensDialog={'new-team-task'}>New task</button>{/if}
 	{/snippet}
 </PageHead>
@@ -285,29 +284,14 @@
 
 <div class="stack">
 	{#if selected}
-		<p><a href={data.root}>← {team.name}</a></p>
 		<section class="stack">
+			<!-- The name is the page title and Edit is in the page head (it also sets who's on it). -->
 			<div class="subteam-heading">
 				<div>
-					<h2 class="section-title">
-						{selected.name}{#if data.editable}<button
-								type="button"
-								class="icon-btn team-settings-button"
-								aria-label="Edit subteam"
-								title="Edit subteam"
-								aria-haspopup="dialog"
-								aria-controls="subteam-settings-{selected.id}"
-								data-members-dialog="subteam-settings-{selected.id}"
-								use:opensDialog={`subteam-settings-${selected.id}`}
-								><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={pencil} /></svg></button
-							>{/if}
-					</h2>
+					<a href={data.root}>← {team.name}</a>
 					{#if selected.description}<Markdown text={selected.description} />{/if}
 				</div>
-				<div class="subteam-member-actions">
-					<RosterPanel id="subteam-{selected.id}-members" name={selected.name} members={onSubteam(selected.id)} />
-					{#if data.editable && !selected.archived}<SubteamAddMember root={data.root} subteam={selected} members={data.members} subRoster={data.subRoster} origin="subteam" />{/if}
-				</div>
+				<RosterPanel id="subteam-{selected.id}-members" name={selected.name} members={onSubteam(selected.id)} />
 			</div>
 			{#if data.editable}
 				<dialog id="subteam-settings-{selected.id}" class="members-dialog" aria-labelledby="subteam-settings-title-{selected.id}" use:backdropClose>
@@ -334,7 +318,7 @@
 				</dialog>
 			{/if}
 		</section>
-		<Kanban tasks={data.tasks} legacy={data.legacy} viewer={v} today={data.today} back={data.back} canCreate={data.canCreate} />
+		<Kanban tasks={data.tasks} legacy={data.legacy} viewer={v} today={data.today} back={data.back} />
 	{:else}
 		<nav class="team-tabs" aria-label="{team.name} workspace sections">
 			{#each tabs as t (t.key)}
@@ -391,11 +375,12 @@
 			<div class="stack">
 				<div class="team-meta-bar">
 					<p class="team-exec">
-						{#if execs.length}{execs.length === 1 ? 'Exec' : 'Execs'} · {#each execs as member, index}{#if index > 0}{', '}{/if}<a href="/people/{member.id}">{member.name}</a>{/each}{#if data.about?.bookings.length}{#each data.about.bookings as booking}{' · '}<a href={booking.url} target="_blank" rel="noopener noreferrer">Office hours with {booking.name}</a>{/each}{:else if team.cal_url}{' · '}<a
+						<!-- Who heads the team, the way the website names them, and where to book time with them. -->
+						{#if execs.length}{team.kind === 'exec' ? 'Execs' : execs.length === 1 ? 'Head' : 'Heads'} · {#each execs as member, index}{#if index > 0}{', '}{/if}<a href="/people/{member.id}">{member.name}</a>{/each}{#if data.about?.bookings.length}{#each data.about.bookings as booking}{' · '}<a href={booking.url} target="_blank" rel="noopener noreferrer">{data.about.bookings.length === 1 ? 'Book office hours' : `Office hours with ${booking.name}`}</a>{/each}{:else if team.cal_url}{' · '}<a
 									href={team.cal_url}
 									target="_blank"
-									rel="noopener noreferrer">Book on Cal.com ↗</a
-								>{/if}{:else}No exec assigned{/if}
+									rel="noopener noreferrer">Book office hours</a
+								>{/if}{/if}
 					</p>
 					{#if data.resources.length > 0}
 						<nav class="team-resource-links" aria-label="Team links">
@@ -420,29 +405,32 @@
 					{/if}
 				</div>
 
-				<article class="card handbook" id="about">
-					<header class="team-handbook-head">
-						<div>
-							<h2 class="section-title">{team.name} knowledge base</h2>
-							{#if data.about?.page?.edited_at}
-								<p class="hint" style="margin: 2px 0 0;">
-									Last committed by {data.about.page.editor ?? 'someone'}, {formatTimestamp(data.about.page.edited_at, data.zone)}
-								</p>
-							{/if}
-						</div>
-						{#if !team.archived}
-							<div class="doc-actions">
-								<!-- One Edit for the team's document, its website info and its links: they open together. -->
-								{#if data.about?.pageEditable || (data.about?.canEditWebsite && data.about?.page)}
-									<a class="btn small" href={data.about?.page ? `/handbook/${data.about.page.slug}?edit` : `${data.root}/context`}>
-										{data.about?.page?.body || !data.about?.pageEditable ? 'Edit' : 'Add document'}
-									</a>
+				<!-- An empty document is shown only to someone who can write it, as the one button that starts it. -->
+				{#if data.about?.page?.body || (!team.archived && (data.about?.pageEditable || (data.about?.canEditWebsite && data.about?.page)))}
+					<article class="card handbook" id="about">
+						<header class="team-handbook-head">
+							<div>
+								<h2 class="section-title">{team.name} knowledge base</h2>
+								{#if data.about?.page?.edited_at}
+									<p class="hint" style="margin: 2px 0 0;">
+										Edited by {data.about.page.editor ?? 'someone'}, {formatTimestamp(data.about.page.edited_at, data.zone)}
+									</p>
 								{/if}
 							</div>
-						{/if}
-					</header>
-					<Markdown text={data.about?.page?.body ?? ''} empty="No team document written yet. Use “Add document” to write {team.name}’s official Markdown doc." />
-				</article>
+							{#if !team.archived}
+								<div class="doc-actions">
+									<!-- One Edit for the team's document, its website info and its links: they open together. -->
+									{#if data.about?.pageEditable || (data.about?.canEditWebsite && data.about?.page)}
+										<a class="btn small" href={data.about?.page ? `/handbook/${data.about.page.slug}?edit` : `${data.root}/context`}>
+											{data.about?.page?.body || !data.about?.pageEditable ? 'Edit' : 'Add document'}
+										</a>
+									{/if}
+								</div>
+							{/if}
+						</header>
+						{#if data.about?.page?.body}<Markdown text={data.about.page.body} />{/if}
+					</article>
+				{/if}
 
 				{#if data.clubNeedsSurvey}
 					<section class="card team-forms">
@@ -503,7 +491,7 @@
 			</div>
 		{:else if tab === 'tasks'}
 			<div class="stack">
-				<Kanban tasks={data.tasks} legacy={data.legacy} viewer={v} today={data.today} back="{data.root}?tab=tasks" canCreate={data.canCreate} />
+				<Kanban tasks={data.tasks} legacy={data.legacy} viewer={v} today={data.today} back="{data.root}?tab=tasks" />
 			</div>
 		{:else if tab === 'meetings'}
 			<div class="grid-2">

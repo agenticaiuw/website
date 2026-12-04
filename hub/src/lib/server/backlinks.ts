@@ -1,3 +1,4 @@
+import { formatDate } from '$lib/dates';
 import { isExec } from '$lib/perm';
 import { all, MEETING_VISIBLE, visible } from '$lib/server/db';
 import type { Viewer } from '$lib/types';
@@ -78,7 +79,7 @@ export async function backlinksFor(db: D1Database, v: Viewer, targetPath: string
 		out.push({
 			kind: 'meeting',
 			title: m.title,
-			subtitle: m.date,
+			subtitle: formatDate(m.date),
 			href: `/meetings/${m.id}#agenda`,
 			snippet
 		});
@@ -92,7 +93,7 @@ export async function backlinksFor(db: D1Database, v: Viewer, targetPath: string
 		out.push({
 			kind: 'meeting',
 			title: `${u.meeting_title} (${u.author}'s update)`,
-			subtitle: u.meeting_date,
+			subtitle: formatDate(u.meeting_date),
 			href: `/meetings/${u.meeting_id}#updates`,
 			snippet
 		});

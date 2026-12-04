@@ -17,7 +17,7 @@
 	};
 </script>
 
-<PageHead title="Tasks" sub="Every task in the club.">
+<PageHead title="Tasks">
 	{#snippet actions()}<a class="btn primary" href="/tasks/new">New task</a>{/snippet}
 </PageHead>
 <form class="toolbar" method="get" action="/tasks" use:submitOnSelect>
@@ -42,7 +42,9 @@
 	<input type="search" name="q" value={data.q} placeholder="Search tasks" aria-label="Search tasks" />
 	<button class="btn js-hide">Filter</button>
 </form>
-{#if data.sharedTasks.length > 0}<BoardTaskList tasks={data.sharedTasks} viewer={data.viewer} today={data.today} {back} />{/if}
-{#if data.tasks.length > 0 || !data.sharedTasks.length}
-	<TaskList tasks={data.tasks} today={data.today} viewer={data.viewer} show={['assignee', 'team', 'meeting']} {back} empty="No tasks match." groups={data.groups} />
-{/if}
+<div class="stack">
+	{#if data.sharedTasks.length > 0}<BoardTaskList tasks={data.sharedTasks} viewer={data.viewer} today={data.today} {back} />{/if}
+	{#if data.tasks.length > 0 || !data.sharedTasks.length}
+		<TaskList tasks={data.tasks} today={data.today} viewer={data.viewer} show={['assignee', 'team', 'meeting']} {back} empty="No tasks match." groups={data.groups} />
+	{/if}
+</div>

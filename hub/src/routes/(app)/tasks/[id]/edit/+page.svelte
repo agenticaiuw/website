@@ -25,7 +25,7 @@
 	</Field>
 	<PeoplePicker
 		label="Assigned to"
-		hint="Everyone ticked is on this task. Tick someone to add them (they’re emailed if “When assigned” is on); untick to take them off (their copy and its history are deleted)."
+		hint="Untick someone to take them off: their copy and its history are deleted."
 		teams={data.pickTeams}
 		pickedTeams={new Set()}
 		people={data.people}
@@ -36,7 +36,7 @@
 	<Field label="Due date" hint="Everyone already on the task is emailed the new date.">
 		<input type="date" name="due_date" required bind:value={dueDate} />
 	</Field>
-	<Field label="Due time" hint="Optional (Central time). Shifts day-before and day-of reminders to 24h and 4h before due.">
+	<Field label="Due time" hint="Optional">
 		<input type="time" name="due_time" bind:value={dueTime} />
 	</Field>
 	<Field label="Team">

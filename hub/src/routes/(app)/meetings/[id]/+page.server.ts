@@ -225,6 +225,11 @@ export const actions: Actions = {
 		if (!existing || !canEditMeeting(v, existing)) error(404, 'Not found');
 		const form = await readForm(request);
 		const m = readMeeting(form);
+		// The agenda and notes are written on the meeting's page, not in this form. Whatever the form
+		// didn't send stays as it is, so saving a new time never overwrites what someone typed there.
+		if (form.agenda === undefined) m.agenda = existing.agenda;
+		if (form.notes === undefined) m.notes = existing.notes;
+		if (form.doc_url === undefined) m.docUrl = existing.doc_url;
 		if (m.allLeads || m.kind === 'event') m.teamIds = [await runnerFor(env.DB, v, existing)].filter((t) => t !== null);
 		// The main team stays the same while it's still picked.
 		const teamId = m.teamIds.includes(existing.team_id) ? existing.team_id : m.teamIds[0];

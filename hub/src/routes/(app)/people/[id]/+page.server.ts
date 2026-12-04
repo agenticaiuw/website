@@ -1,4 +1,5 @@
 import { error, redirect } from '@sveltejs/kit';
+import { foldDaily } from '$lib/tasks';
 import { boardTasks } from '$lib/server/board';
 import { todayIn } from '$lib/dates';
 import { all, MEETING_VISIBLE, memberByEmail, memberById, run, TASK_SELECT, TASK_VISIBLE, visible } from '$lib/server/db';
@@ -91,7 +92,7 @@ export const load: PageServerLoad = async ({ params, locals: { env, viewer: v } 
 		canEdit: exec && (!isOwner(row) || isOwner(v)),
 		passkeys: keys.map(({ id, label, fingerprint, created_at, revoked_at }) => ({ id, label, fingerprint, created_at, revoked_at })),
 		canRevokeKeys: self || exec,
-		open: tasks.filter((t) => t.status === 'open'),
+		open: foldDaily(tasks.filter((t) => t.status === 'open')),
 		closed: tasks.filter((t) => t.status !== 'open'),
 		meetings: meetings.map(({ id, title, date, status }) => ({ id, title, date, status })),
 		memberships: memberships.map(({ id, name, is_lead, team_title }) => ({ id, name, is_lead, team_title })),

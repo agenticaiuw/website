@@ -23,9 +23,6 @@
 				<a class="btn" href="/handbook?layout">Organize</a>
 			{/if}
 		{/if}
-		{#if canRunBusiness(data.viewer) && !editingLayout}
-			<a class="btn" href="/site/history">Website history</a>
-		{/if}
 		<a class="btn" href="/handbook/constitution" data-sveltekit-reload>Constitution</a>
 	{/snippet}
 </PageHead>
@@ -53,14 +50,17 @@
 {/if}
 
 {#if !editingLayout}
-{#if data.websiteVars?.length}
-	<section class="card kb-area" aria-label="Website and club variables">
-		<h2 class="section-title">Website &amp; club variables</h2>
-		<p class="hint kb-area-desc">Shared facts and copy shown across agenticaiuw.com and live <code>&#123;&#123;variables&#125;&#125;</code> in the Knowledge Base. Edit any block directly on its KB page.</p>
+<!-- The website's own text, for the people who may change it: each line opens that piece for editing. -->
+{#if data.websiteVars?.length && canRunBusiness(data.viewer)}
+	<section class="card kb-area" aria-label="Website text">
+		<div class="kb-area-head">
+			<h2 class="section-title">Website text</h2>
+			<a class="link-btn small" href="/site/history">History</a>
+		</div>
 		<ul class="kb-list">
 			{#each data.websiteVars as v (v.key)}
 				<li>
-					<a href={canRunBusiness(data.viewer) ? v.editHref : v.href}>{v.title}</a>
+					<a href={v.editHref}>{v.title}</a>
 					<span class="hint">{v.fields} · on {v.pageTitle}</span>
 				</li>
 			{/each}
@@ -118,6 +118,7 @@
 <style>
 	.kb-area, .kb-new { margin-bottom: 16px; max-width: 46rem; }
 	.kb-area-desc { margin: -4px 0 12px; }
+	.kb-area-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 	.kb-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 	.kb-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-width: 0; }
 	.kb-list a { font-weight: 600; overflow-wrap: anywhere; }

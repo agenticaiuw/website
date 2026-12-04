@@ -122,6 +122,12 @@ export function taskById(db: D1Database, id: number) {
 	return first<TaskRow>(db, `${TASK_SELECT} WHERE t.id = ?`, id);
 }
 
+/**
+ * Counts tasks `t`, with one person's daily task counted once however many of its days are open:
+ * the same rule as foldDaily, so counts match the lists.
+ */
+export const TASK_COUNT = `COUNT(DISTINCT CASE WHEN t.repeat_days = 1 THEN 'daily|' || t.assignee_id || '|' || COALESCE(t.team_id, '') || '|' || t.title ELSE t.id END)`;
+
 export function logTask(db: D1Database, taskId: number, memberId: number | null, kind: string, body = '') {
 	return db
 		.prepare('INSERT INTO task_activity (task_id, member_id, kind, body) VALUES (?, ?, ?, ?)')

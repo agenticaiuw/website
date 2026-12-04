@@ -339,7 +339,7 @@
 						{inPresent}
 						readOnly={!canEditUpdate(u.member_id)}
 						bulletStyle="bullet"
-						appendLabel={u.body.trim() ? (mode === 'during' ? '+ Add blue note…' : '+ Add line…') : ' '}
+						appendLabel={u.body.trim() ? (mode === 'during' ? '+ Add a note' : '+ Add a line') : ' '}
 						onChange={(next, immediate) => handleUpdateChange(u.member_id, next, immediate)}
 						onSaveNow={() => persistUpdate(u.member_id, u.body)}
 						onActionCreated={() => {
@@ -366,9 +366,9 @@
 			{/if}
 		</div>
 		<div class="agenda-controls">
-			<div class="seg mode-toggle" role="group" aria-label="Editing mode">
-				<button type="button" class:active={mode === 'before'} aria-pressed={mode === 'before'} onclick={() => (mode = 'before')}>Before</button>
-				<button type="button" class:active={mode === 'during'} class:during-btn={mode === 'during'} aria-pressed={mode === 'during'} onclick={() => (mode = 'during')}>During</button>
+			<div class="seg mode-toggle" role="group" aria-label="What you’re writing">
+				<button type="button" class:active={mode === 'before'} aria-pressed={mode === 'before'} onclick={() => (mode = 'before')}>Agenda</button>
+				<button type="button" class:active={mode === 'during'} class:during-btn={mode === 'during'} aria-pressed={mode === 'during'} onclick={() => (mode = 'during')}>Notes</button>
 			</div>
 			<button type="button" class="btn small ghost" onclick={startPresent} title="Present agenda fullscreen">Present</button>
 		</div>
@@ -412,9 +412,9 @@
 				{/if}
 			</div>
 			<div class="present-controls">
-				<div class="seg mode-toggle" role="group" aria-label="Presentation editing mode">
-					<button type="button" class:active={mode === 'before'} aria-pressed={mode === 'before'} onclick={() => (mode = 'before')}>Before</button>
-					<button type="button" class:active={mode === 'during'} class:during-btn={mode === 'during'} aria-pressed={mode === 'during'} onclick={() => (mode = 'during')}>During</button>
+				<div class="seg mode-toggle" role="group" aria-label="What you’re writing">
+					<button type="button" class:active={mode === 'before'} aria-pressed={mode === 'before'} onclick={() => (mode = 'before')}>Agenda</button>
+					<button type="button" class:active={mode === 'during'} class:during-btn={mode === 'during'} aria-pressed={mode === 'during'} onclick={() => (mode = 'during')}>Notes</button>
 				</div>
 				<button type="button" class="btn small ghost" onclick={() => (presentSize = Math.max(1.0, Number((presentSize - 0.15).toFixed(2))))} aria-label="Smaller text">A−</button>
 				<button type="button" class="btn small ghost" onclick={() => (presentSize = Math.min(2.2, Number((presentSize + 0.15).toFixed(2))))} aria-label="Larger text">A+</button>

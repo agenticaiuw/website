@@ -44,7 +44,7 @@
 	<h2 id="passkeys-title" class="section-title" style="margin: 0;">Signing passkeys</h2>
 	<p class="hint" style="margin: 0;">
 		{#if self}
-			A passkey lives on your phone or laptop (Face ID, Touch ID, Windows Hello, or your password manager). When you save a knowledge base change, your device signs it, and the history shows <strong>Signed by {name}</strong>. Only the public half is stored here, so nobody, the Hub included, can sign as you. No GitHub or other account needed.
+			A passkey lives on your phone or laptop (Face ID, Touch ID, Windows Hello, or your password manager). When you save a knowledge base change, your device signs it, and the history shows <strong>Signed by {name}</strong>.
 		{:else}
 			Changes {name} signs with one of these keys show as “Signed by {name}”. Fingerprints are public so anyone can check them.
 		{/if}

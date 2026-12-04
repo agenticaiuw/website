@@ -652,7 +652,7 @@
 						class:done-text={bulletStyle === 'check' && b.checked}
 						contenteditable={!readOnly}
 						spellcheck="true"
-						data-placeholder="Type item… (/ for commands)"
+						data-placeholder="Agenda item (type / for options)"
 						use:richBlock={{ id: b.id, text: b.text }}
 						oninput={(e) => handleInput(i, e)}
 						onkeydown={(e) => handleKeydown(i, e)}
@@ -670,7 +670,7 @@
 						class="doc-rich doc-note-rich"
 						contenteditable={!readOnly}
 						spellcheck="true"
-						data-placeholder="Meeting note… (/ for commands)"
+						data-placeholder="Note (type / for options)"
 						use:richBlock={{ id: b.id, text: b.text }}
 						oninput={(e) => handleInput(i, e)}
 						onkeydown={(e) => handleKeydown(i, e)}
@@ -706,7 +706,7 @@
 						class="doc-rich"
 						contenteditable={!readOnly}
 						spellcheck="true"
-						data-placeholder="Type anything, or / for commands…"
+						data-placeholder="Type here (type / for options)"
 						use:richBlock={{ id: b.id, text: b.text }}
 						oninput={(e) => handleInput(i, e)}
 						onkeydown={(e) => handleKeydown(i, e)}
@@ -721,7 +721,7 @@
 
 	{#if !readOnly}
 		<button type="button" class="doc-append-zone" onclick={appendAndFocusBottom}>
-			{appendLabel || (mode === 'during' ? '+ Add blue meeting note (or press Enter under any item · / for commands)' : '+ Add agenda item (or type / for commands)')}
+			{appendLabel || (mode === 'during' ? '+ Add a note' : '+ Add agenda item')}
 		</button>
 	{/if}
 </div>

@@ -70,14 +70,15 @@
 		<span>{URGENT_LABEL}</span>
 	</label>
 
-	<div class="remind-preview" aria-live="polite">
-		<div class="remind-preview-head">
+	<!-- The schedule follows from the choices above, so it stays one line until someone wants the dates. -->
+	<details class="remind-preview">
+		<summary class="remind-preview-head">
 			<span class="remind-preview-title">When emails will be sent</span>
 			<span class="remind-preview-meta">
 				<span class="remind-badge" class:empty={preview.activeCount === 0}>{badgeText}</span>
 				<span class="muted">Central time · stops once done</span>
 			</span>
-		</div>
+		</summary>
 		{#if preview.steps.length === 0}
 			<p class="remind-empty muted">No automatic emails will be sent for this task. You can still send one manually from the task page.</p>
 		{:else}
@@ -98,5 +99,5 @@
 				{/each}
 			</ol>
 		{/if}
-	</div>
+	</details>
 </fieldset>

@@ -1,10 +1,11 @@
 import { requestsWrittenUpdates } from '$lib/meeting-teams';
 import { boardTasks } from '$lib/server/board';
 import { addDays } from '$lib/dates';
-import { all, first, groupStats, MEETING_EXPECTED, MEETING_SELECT, MEETING_VISIBLE, TASK_SELECT, visible } from '$lib/server/db';
+import { all, first, groupStats, TASK_COUNT, MEETING_EXPECTED, MEETING_SELECT, MEETING_VISIBLE, TASK_SELECT, visible } from '$lib/server/db';
 import { clubNow, notOver } from '$lib/server/meeting-content';
 import { openCheckIns } from '$lib/server/meetings';
 import { canAssign, isExec } from '$lib/perm';
+import { foldDaily } from '$lib/tasks';
 import type { MeetingRow, TaskRow } from '$lib/types';
 import type { PageServerLoad } from './$types';
 
@@ -27,7 +28,7 @@ export const load: PageServerLoad = async ({ locals: { env, viewer: v } }) => {
 			today,
 			nowTime
 		),
-		isExec(v) ? first<{ n: number; people: number }>(db, "SELECT COUNT(*) AS n, COUNT(DISTINCT assignee_id) AS people FROM tasks WHERE status = 'open' AND due_date < ?", today) : Promise.resolve(null),
+		isExec(v) ? first<{ n: number; people: number }>(db, `SELECT ${TASK_COUNT} AS n, COUNT(DISTINCT t.assignee_id) AS people FROM tasks t WHERE t.status = 'open' AND t.due_date < ?`, today) : Promise.resolve(null),
 		boardTasks(db, v.id, { assignee: v.id, status: 'open' }),
 		openCheckIns(db, v, env.TIMEZONE),
 		all<TaskRow>(db, `${TASK_SELECT} WHERE t.assignee_id = ? AND t.status = 'done' ORDER BY t.completed_at DESC, t.updated_at DESC LIMIT 5`, v.id),
@@ -60,7 +61,7 @@ export const load: PageServerLoad = async ({ locals: { env, viewer: v } }) => {
 		active: 'home' as const,
 		today,
 		weekOut: addDays(today, 7),
-		mine,
+		mine: foldDaily(mine),
 		assignedByMe,
 		groups: await groupStats(db, assignedByMe),
 		upcoming,

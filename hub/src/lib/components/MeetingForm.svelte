@@ -59,7 +59,7 @@
 	{:else}
 	<PeoplePicker
 		label="Who’s it for"
-		hint="Tick the teams it’s for. Everyone on them sees it, is on its attendance and gets the reminder, including people who join the team later. Untick anyone who doesn’t need to come. Pick more than one team for a joint meeting. Whole club makes it a club event open to everyone."
+		hint="Tick the teams it’s for. Untick anyone who doesn’t need to come."
 		teams={teamList}
 		{club}
 		{pickedTeams}
@@ -76,7 +76,7 @@
 		<span class="label">Hosts</span>
 		<MemberSelect name="host" members={people} selected={m ? m.host_id : v.id} blank="No host yet" label="Host" />
 		<MemberSelect name="cohost" members={people} selected={m?.cohost_id ?? null} blank="No second host" label="Second host" />
-		<span class="hint">Who’s responsible for running it. They’re emailed when they’re set.</span>
+		<span class="hint">They’re emailed when they’re set.</span>
 	</div>
 	<Field label="Date">
 		<input type="date" name="date" required value={m?.date ?? today} />
@@ -107,27 +107,24 @@
 		<span class="label">Until</span>
 		<input type="date" name="until" value={until} />
 		<input type="hidden" name="until_was" value={until} />
-		<span class="hint">Up to {MAX_REPEATS} dates. Each one gets its own page for notes and attendance.</span>
+		<span class="hint">Up to {MAX_REPEATS} dates.</span>
 	</label>
 	<Field label="Location" hint="Room, Discord channel or Zoom link">
 		<input name="location" maxlength={200} value={m?.location ?? ''} />
 	</Field>
-	<Field label="Agenda" hint="Markdown works: - bullets, **bold**, links." wide>
-		<textarea name="agenda" rows={6} value={m?.agenda ?? ''}></textarea>
-	</Field>
-	<Field label="Notes: what was discussed and decided" hint="Add action items on the meeting page so they become tracked tasks." wide>
-		<textarea name="notes" rows={m ? 12 : 4} value={m?.notes ?? ''}></textarea>
-	</Field>
+	<!-- A new meeting can start with an agenda. After that the agenda and notes are written on the
+	     meeting's own page, so this form never holds a second, older copy of them. -->
+	{#if !m}
+		<Field label="Agenda" hint="Optional" wide>
+			<textarea name="agenda" rows={4}></textarea>
+		</Field>
+	{/if}
 	<div class="field wide">
 		<label class="check">
 			<input type="checkbox" name="notify" value="1" checked />
 			{m ? 'Email people about the change' : 'Email everyone about it now'}
 		</label>
-		<span class="hint">
-			{m
-				? 'Everyone on it hears about a new date, time, place or series; otherwise just anyone you added. Nothing is sent for agenda or notes edits.'
-				: 'Everyone on the meeting gets one announcement and the usual reminders.'}
-		</span>
+		{#if m}<span class="hint">Everyone on it hears about a new date, time, place or series; otherwise just anyone you added.</span>{/if}
 	</div>
 	{#if m && m.date >= today}
 		<!-- Hidden until it's needed: on Cancel or a new date or time. -->

@@ -201,7 +201,9 @@
 			const url = new URL(page.url);
 			url.searchParams.delete('ok');
 			url.searchParams.delete('error');
-			replaceState(url, page.state);
+			// On the first load this runs before the router is ready, where replaceState throws: wait a beat.
+			if (type === 'enter') setTimeout(() => replaceState(url, page.state));
+			else replaceState(url, page.state);
 		}
 	});
 
@@ -497,7 +499,7 @@
 				>
 				<span class="nav-more-text">
 					<span class="nav-more-label">Settings</span>
-					<span class="nav-more-desc">Profile, hours & passkeys</span>
+					<span class="nav-more-desc">Profile & hours</span>
 				</span>
 			</a>
 			<div class="nav-more-sep" role="separator"></div>

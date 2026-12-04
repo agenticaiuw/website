@@ -40,7 +40,7 @@
 	const TABS = [
 		['meeting', 'meeting-tab', 'meeting-main-panel', 'Meeting'],
 		['attendance', 'attendance-tab', 'meeting-attendance-panel', 'Attendance'],
-		['library', 'library-tab', 'meeting-library-panel', 'Library']
+		['library', 'library-tab', 'meeting-library-panel', 'Files']
 	] as const;
 	type View = (typeof TABS)[number][0];
 	let view = $derived<View>(data.selectedView);
@@ -48,8 +48,11 @@
 	let callPeers = $state<CallPeerSummary[]>([]);
 	let callCount = $state(0);
 	$effect(() => {
-		callPeers = data.callPeers ?? [];
-		callCount = callPeers.length;
+		// Read from the page's data only: reading callPeers back here would make this effect depend
+		// on what it just wrote and run forever.
+		const peers = data.callPeers ?? [];
+		callPeers = peers;
+		callCount = peers.length;
 		if (data.autoJoin) callOpen = true;
 	});
 	let tabList: HTMLElement;
@@ -102,16 +105,14 @@
 	});
 </script>
 
-<PageHead
-	eyebrow="{m.all_leads ? 'Leads and execs' : m.kind === 'event' ? 'Club event' : joint ? 'Joint meeting' : m.team_kind === 'exec' ? 'Exec meeting' : 'Project meeting'}{m.all_leads ? '' : ` · ${teamNames(m)}`}"
-	title={m.title}
->
+<!-- The teams are named once, as links in the line under the title. A missing host is only said to someone who can set one. -->
+<PageHead eyebrow={m.all_leads ? 'Leads and execs' : m.kind === 'event' ? 'Club event' : joint ? 'Joint meeting' : ''} title={m.title}>
 	{#snippet sub()}
-		{formatDate(m.date, today)}{#if m.time}{`, ${formatTimeRange(m.time, m.end_time)}`}{/if}{#if m.location}{` · ${m.location}`}{/if}{#if m.host_id && m.host_name}{' · Hosted by '}<a href="/people/{m.host_id}">{m.host_name}</a>{:else}{' · No host yet'}{/if}{#if m.all_leads}{' · '}<a href="/teams/all-leads">All Leads</a>{:else if meetingTeams(m).length}{' · '}{#each meetingTeams(m) as t, i}{#if i}, {/if}<a href="/teams/{t.id}">{t.name}</a>{/each}{/if}
+		{formatDate(m.date, today)}{#if m.time}{`, ${formatTimeRange(m.time, m.end_time)}`}{/if}{#if m.location}{` · ${m.location}`}{/if}{#if m.host_id && m.host_name}{' · Hosted by '}<a href="/people/{m.host_id}">{m.host_name}</a>{:else if data.editable}{' · No host yet'}{/if}{#if m.all_leads}{' · '}<a href="/teams/all-leads">All Leads</a>{:else if meetingTeams(m).length}{' · '}{#each meetingTeams(m) as t, i}{#if i}, {/if}<a href="/teams/{t.id}">{t.name}</a>{/each}{/if}
 	{/snippet}
 	{#snippet actions()}
-		{#if !callOpen}
-			<button type="button" class="btn primary call-join-btn" onclick={() => (callOpen = true)}>
+		{#if !callOpen && (!data.ended || callCount > 0)}
+			<button type="button" class="btn call-join-btn" class:primary={data.started || callCount > 0} onclick={() => (callOpen = true)}>
 				{#if callCount > 0}<span class="call-join-dot" aria-hidden="true"></span>Join call ({callCount}){:else}Join call{/if}
 			</button>
 		{/if}
@@ -157,18 +158,6 @@
 	</nav>
 
 	<div id="meeting-main-panel" class="meeting-tab-panel meeting-unified" role="tabpanel" aria-labelledby="meeting-tab" hidden={view !== 'meeting'}>
-		<!-- The page runs top to bottom in the order a meeting does. The phase is said once, here: it
-		     changes what the cards below put first, and locks nothing. The agenda and the notes are
-		     edited in place, so nothing here goes away while someone is typing. -->
-		{#if !data.ended}
-			<div class="phase-header">
-				<span class="phase-badge" class:phase-before-badge={!data.started} class:phase-during-badge={data.started}
-					>{data.started ? 'During the meeting' : 'Before the meeting'}</span
-				>
-				<span class="phase-rule" aria-hidden="true"></span>
-			</div>
-		{/if}
-
 		{#key m.id}
 			<div class:grid-2={hasBeforeAside} class:wide-left={hasBeforeAside}>
 				<div class="stack">
@@ -328,35 +317,6 @@
 	/* The flex layout above would otherwise show this panel under the other two tabs as well. */
 	.meeting-unified[hidden] {
 		display: none;
-	}
-	.phase-header {
-		display: flex;
-		align-items: center;
-		gap: 12px;
-	}
-	.phase-badge {
-		font-size: 0.74rem;
-		font-weight: 600;
-		letter-spacing: 0.06em;
-		text-transform: uppercase;
-		padding: 4px 10px;
-		border-radius: 999px;
-		white-space: nowrap;
-	}
-	.phase-before-badge {
-		background: color-mix(in srgb, var(--surface) 90%, var(--ink));
-		color: var(--muted);
-		border: 1px solid var(--line);
-	}
-	.phase-during-badge {
-		background: color-mix(in srgb, var(--accent) 16%, transparent);
-		color: var(--accent);
-		border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
-	}
-	.phase-rule {
-		flex: 1;
-		height: 1px;
-		background: var(--line);
 	}
 	.actions-panel {
 		background: color-mix(in srgb, var(--surface) 75%, var(--bg));

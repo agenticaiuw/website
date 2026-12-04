@@ -19,13 +19,7 @@
 	const teamOptions = $derived(canAssign(v) ? data.pickTeams : data.ownTeams);
 </script>
 
-<PageHead
-	eyebrow="Tasks"
-	title={data.survey ? `Assign ${data.surveyTitle}` : data.responseId ? 'Assign follow-up task' : 'New task'}
-	sub={canAssign(v)
-		? 'Give it to one person or a whole team. Choose which emails go out below, and track everyone’s progress on one task.'
-		: 'Track something you committed to. Choose which reminder emails you want below.'}
-/>
+<PageHead eyebrow="Tasks" title={data.survey ? `Assign ${data.surveyTitle}` : data.responseId ? 'Assign follow-up task' : 'New task'} />
 <form method="post" action="/tasks" class="card form-grid">
 	{#if data.survey}
 		<input type="hidden" name="survey" value="club-needs" />
@@ -46,9 +40,8 @@
 		{#if !data.survey}<div>
 			<button type="button" class="btn ghost small js-only" data-add-row use:addRow>+ Another task</button>
 		</div>{/if}
-		<span class="hint">Each line is its own task with its own due date and, if you want, a time (Central time). Everyone you pick gets every task, in one email.</span>
 	</div>
-	<Field label="Details" hint="Optional. Links, context, what “done” looks like. With several tasks, each one gets these details." wide>
+	<Field label="Details" hint="Optional" wide>
 		<textarea name="details" rows={4}></textarea>
 	</Field>
 	{#if !data.survey && teamOptions.length > 0}
@@ -65,7 +58,7 @@
 		{#if canAssign(v)}
 			<PeoplePicker
 				label="Assign to"
-				hint={`Tick a team to add everyone on it, then untick anyone who isn’t needed. Each person’s task goes under their team.${isExec(v) ? '' : ' You can assign people on the teams you lead.'}`}
+				hint={`Tick a team to add everyone on it, then untick anyone who isn’t needed.${isExec(v) ? '' : ' You can assign people on the teams you lead.'}`}
 				teams={data.pickTeams}
 				pickedTeams={new Set(data.preTeam ? [data.preTeam] : [])}
 				people={data.people}

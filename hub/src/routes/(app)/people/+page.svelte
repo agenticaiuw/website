@@ -33,7 +33,7 @@
 {/snippet}
 
 {#if !data.exec}
-	<PageHead title="People" sub="Everyone on the club roster." />
+	<PageHead title="People" />
 	<ul class="roster">
 		{#each data.roster as r}
 			{@const meta = [r.title, r.role === 'exec' && 'Exec', r.major].filter(Boolean).join(' · ')}
@@ -46,7 +46,7 @@
 		{/each}
 	</ul>
 {:else}
-	<PageHead title="People" sub="Who has what, what's late, and who shows up. Sorted by overdue work.">
+	<PageHead title="People">
 		{#snippet actions()}
 			<button type="button" class="btn primary" aria-haspopup="dialog" aria-controls="add-people-dialog" data-members-dialog="add-people-dialog" use:opensDialog={'add-people-dialog'}>Add people</button>
 		{/snippet}

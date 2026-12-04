@@ -29,7 +29,7 @@
 	}
 </script>
 
-<PageHead title="MCP & CLI" sub="Paste one prompt into your AI agent to connect the Hub MCP server and CLI." />
+<PageHead title="MCP & CLI" />
 
 <section class="card stack prompt-card">
 	{#if prompt}

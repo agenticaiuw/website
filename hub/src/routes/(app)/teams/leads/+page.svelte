@@ -27,7 +27,7 @@
 	);
 </script>
 
-<PageHead eyebrow="Team workspace" title="All Leads" />
+<PageHead title="All Leads" />
 
 <div class="stack">
 	{#if comingUp.length > 0 || openTasks.length > 0}
@@ -57,7 +57,7 @@
 				<div>
 					<h2 class="section-title">All Leads knowledge base</h2>
 					{#if data.doc.edited_at && data.doc.editor}
-						<p class="hint" style="margin: 2px 0 0;">Last committed by {data.doc.editor}, {formatTimestamp(data.doc.edited_at, data.zone)}</p>
+						<p class="hint" style="margin: 2px 0 0;">Edited by {data.doc.editor}, {formatTimestamp(data.doc.edited_at, data.zone)}</p>
 					{/if}
 				</div>
 				{#if data.doc.editable}<a class="btn small" href="/handbook/{data.doc.slug}?edit">Edit</a>{/if}
@@ -68,7 +68,6 @@
 
 	<section class="card stack">
 		<h2 class="section-title">Roster <span class="count">{data.roster.length}</span></h2>
-		<p class="hint">Everyone marked Lead on a team, and the execs.</p>
 		<ul class="team-members">
 			{#each data.roster as m (m.id)}
 				<li>

@@ -134,6 +134,8 @@ export type TaskRow = Task & {
 	team_name: string | null;
 	team_kind: 'exec' | 'project' | null;
 	meeting_title: string | null;
+	/** Set by foldDaily: the later open days of this daily task, shown as this one row. */
+	also?: number[];
 };
 
 export type MeetingKind = 'meeting' | 'event';
