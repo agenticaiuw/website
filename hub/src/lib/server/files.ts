@@ -118,13 +118,13 @@ export async function addFiles(
 	return true;
 }
 
-const INLINE_IMAGE = /^image\/(jpeg|png|gif|webp|avif)$/i;
+const INLINE_PREVIEW = /^(image\/(jpeg|png|gif|webp|avif)|text\/(plain|markdown)|application\/pdf)/i;
 
-/** A download (or inline preview for images when `inline` is true) of the file's bytes from R2, or a 500 if they're missing. */
+/** A download (or inline preview for images/text/PDF when `inline` is true) of the file's bytes from R2, or a 500 if they're missing. */
 export async function fileResponse(env: Pick<Env, 'FILES'>, file: Pick<ClubFile, 'key' | 'name' | 'media_type'>, opts?: { inline?: boolean }) {
 	const object = await env.FILES.get(file.key);
 	if (!object) return new Response('File unavailable.', { status: 500 });
-	const showInline = !!opts?.inline && INLINE_IMAGE.test(file.media_type);
+	const showInline = !!opts?.inline && INLINE_PREVIEW.test(file.media_type);
 	return new Response(object.body, {
 		headers: {
 			'Content-Type': file.media_type,

@@ -35,13 +35,6 @@
 		return '';
 	}
 
-	const statusPills = $derived(
-		(r.status ?? '')
-			.split(/[,;]+/)
-			.map((s) => s.trim())
-			.filter(Boolean)
-	);
-
 	function formatSize(bytes: number) {
 		if (bytes < 1024) return `${bytes} B`;
 		if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
@@ -87,10 +80,15 @@
 	let editingMeetingId = $state<number | null>(null);
 	let savingMeeting = $state(false);
 
-	// External discussions / chats (CampusGroups, Slack, Discord, Teams, etc.)
-	let addingDiscussion = $state(false);
-	let editingDiscussionId = $state<number | null>(null);
-	let savingDiscussion = $state(false);
+	const hasLegacyPrimaryPerson = $derived(
+		!!(r.organization && r.name && !data.people.some((p) => p.name.toLowerCase() === r.name.toLowerCase()))
+	);
+	const peopleCount = $derived(data.people.length + (hasLegacyPrimaryPerson ? 1 : 0));
+	const showPeople = $derived(peopleCount > 0 || addingPerson);
+	const showRequests = $derived(data.requests.length > 0 || addingRequest);
+	const showMeetings = $derived(data.meetings.length > 0 || addingMeeting);
+	const showEmails = $derived(data.linkedEmails.length > 0 || pickerKind === 'email');
+	const showFiles = $derived(data.linkedFiles.length > 0 || pickerKind === 'file' || uploading || !!uploadError);
 	const todayIso = $derived(new Date().toLocaleDateString('en-CA', { timeZone: data.zone || 'America/Chicago' }));
 	const contactEmails = $derived(
 		(r.email ?? '')
@@ -229,8 +227,6 @@
 			if (uploadInput) uploadInput.value = '';
 		}
 	}
-
-	const detailFacts: { label: string; value: string }[] = [];
 </script>
 
 <input
@@ -277,13 +273,10 @@
 			</div>
 		</form>
 	{:else}
-		{#if statusPills.length || r.amount || contactEmails.length || data.href || r.outcome || r.notes || detailFacts.length || !data.requests.length}
+		{#if r.amount || contactEmails.length || data.href || r.outcome || r.notes}
 			<section class="card stack">
-				{#if statusPills.length || r.amount || contactEmails.length || data.href}
+				{#if r.amount || contactEmails.length || data.href}
 					<div class="outreach-badges">
-						{#each statusPills as st (st)}
-							<span class="pill status-pill {statusTone(st)}">{st}</span>
-						{/each}
 						{#if r.amount}<span class="tag amount-tag">{r.amount}</span>{/if}
 						{#each contactEmails as addr (addr)}
 							<a class="outreach-chip-link" href="mailto:{addr}">{addr}</a>
@@ -294,7 +287,7 @@
 
 				{#if r.outcome}
 					<div>
-						<h3 class="outreach-label">Outcome</h3>
+						<h3 class="outreach-label">Summary</h3>
 						<div class="outreach-prose"><Markdown text={r.outcome} /></div>
 					</div>
 				{/if}
@@ -304,27 +297,15 @@
 						<h3 class="outreach-label">Notes</h3>
 						<div class="outreach-prose"><Markdown text={r.notes} /></div>
 					</div>
-				{:else if !r.outcome && !data.requests.length}
-					<p class="muted small" style="margin: 0;">No outcome or notes yet. Click <strong>Edit</strong> to add details.</p>
-				{/if}
-
-				{#if detailFacts.length}
-					<dl class="outreach-facts">
-						{#each detailFacts as f (f.label)}
-							<div>
-								<dt>{f.label}</dt>
-								<dd>{f.value}</dd>
-							</div>
-						{/each}
-					</dl>
 				{/if}
 			</section>
 		{/if}
 	{/if}
 
+	{#if showPeople}
 	<section class="card stack">
 		<header class="outreach-sec-head">
-			<h2 class="section-title" style="margin: 0;">People <span class="count">{data.people.length + (r.organization && r.name && !data.people.some((p) => p.name.toLowerCase() === r.name.toLowerCase()) ? 1 : 0)}</span></h2>
+			<h2 class="section-title" style="margin: 0;">People <span class="count">{peopleCount}</span></h2>
 			<button
 				type="button"
 				class="btn small"
@@ -462,11 +443,11 @@
 					</li>
 				{/each}
 			</ul>
-		{:else if !addingPerson}
-			<p class="muted small" style="margin: 0;">No people listed yet.</p>
 		{/if}
 	</section>
+	{/if}
 
+	{#if showRequests}
 	<section class="card stack">
 		<header class="outreach-sec-head">
 			<h2 class="section-title" style="margin: 0;">Grants &amp; requests <span class="count">{data.requests.length}</span></h2>
@@ -594,16 +575,16 @@
 					</li>
 				{/each}
 			</ul>
-		{:else if !addingRequest}
-			<p class="muted small" style="margin: 0;">Track separate grants or funding asks under this contact (e.g. one approved, another denied).</p>
 		{/if}
 		<datalist id="req-statuses">
-			{#each ['Approved', 'Denied', 'Applied', 'In progress', 'Waiting', 'Confirmed', 'Redirected'] as s (s)}
+			{#each ['Approved', 'Denied', 'Applied', 'In progress', 'Waiting'] as s (s)}
 				<option value={s}></option>
 			{/each}
 		</datalist>
 	</section>
+	{/if}
 
+	{#if showMeetings}
 	<section class="card stack">
 		<header class="outreach-sec-head">
 			<h2 class="section-title" style="margin: 0;">Meetings <span class="count">{data.meetings.length}</span></h2>
@@ -731,11 +712,11 @@
 					</li>
 				{/each}
 			</ul>
-		{:else if !addingMeeting}
-			<p class="muted small" style="margin: 0;">No physical or 1:1 meetings logged yet.</p>
 		{/if}
 	</section>
+	{/if}
 
+	{#if showEmails}
 	<section class="card stack">
 		<header class="outreach-sec-head">
 			<h2 class="section-title" style="margin: 0;">Linked emails <span class="count">{data.linkedEmails.length}</span></h2>
@@ -816,174 +797,11 @@
 					</li>
 				{/each}
 			</ul>
-		{:else if pickerKind !== 'email'}
-			<p class="muted small" style="margin: 0;">No linked emails yet.</p>
 		{/if}
 	</section>
+	{/if}
 
-	<section class="card stack">
-		<header class="outreach-sec-head">
-			<h2 class="section-title" style="margin: 0;">Discussions &amp; chats <span class="count">{data.discussions.length}</span></h2>
-			<button
-				type="button"
-				class="btn small"
-				onclick={() => {
-					addingDiscussion = !addingDiscussion;
-					if (addingDiscussion) editingDiscussionId = null;
-				}}
-			>
-				{addingDiscussion ? 'Close' : '+ Add discussion'}
-			</button>
-		</header>
-
-		{#if addingDiscussion}
-			<form
-				method="post"
-				action="?/saveDiscussion"
-				class="outreach-picker stack"
-				use:enhance={() => {
-					savingDiscussion = true;
-					return async ({ update }) => {
-						savingDiscussion = false;
-						addingDiscussion = false;
-						await update();
-					};
-				}}
-			>
-				<div class="field-pair">
-					<label class="outreach-mini-field">
-						<span>Platform</span>
-						<input type="text" name="platform" maxlength={80} placeholder="e.g. CampusGroups, Slack, Discord" />
-					</label>
-					<label class="outreach-mini-field">
-						<span>Started date</span>
-						<input type="date" name="started_on" value={todayIso} />
-					</label>
-				</div>
-				<label class="outreach-mini-field">
-					<span>Title</span>
-					<input type="text" name="title" maxlength={300} placeholder="Discussion subject or title" required />
-				</label>
-				<div class="field-pair">
-					<label class="outreach-mini-field">
-						<span>Participants (optional)</span>
-						<input type="text" name="participants" maxlength={400} placeholder="e.g. Evan Liu, Kayla Lentz" />
-					</label>
-					<label class="outreach-mini-field">
-						<span>Link (optional)</span>
-						<input type="url" name="url" maxlength={600} placeholder="https://…" />
-					</label>
-				</div>
-				<label class="outreach-mini-field">
-					<span>Transcript / summary</span>
-					<textarea name="transcript" rows={5} maxlength={30000} placeholder="Paste or summarize the messages (Markdown supported)…"></textarea>
-				</label>
-				<div style="display: flex; gap: 8px;">
-					<button class="btn small primary" disabled={savingDiscussion}>{savingDiscussion ? 'Saving…' : 'Save discussion'}</button>
-					<button type="button" class="btn small ghost" onclick={() => (addingDiscussion = false)}>Cancel</button>
-				</div>
-			</form>
-		{/if}
-
-		{#if data.discussions.length}
-			<ul class="outreach-meeting-list">
-				{#each data.discussions as d (d.id)}
-					<li class="outreach-meeting-item stack">
-						{#if editingDiscussionId === d.id}
-							<form
-								method="post"
-								action="?/saveDiscussion"
-								class="stack"
-								use:enhance={() => {
-									savingDiscussion = true;
-									return async ({ update }) => {
-										savingDiscussion = false;
-										editingDiscussionId = null;
-										await update();
-									};
-								}}
-							>
-								<input type="hidden" name="discussion_id" value={d.id} />
-								<div class="field-pair">
-									<label class="outreach-mini-field">
-										<span>Platform</span>
-										<input type="text" name="platform" maxlength={80} value={d.platform} />
-									</label>
-									<label class="outreach-mini-field">
-										<span>Started date</span>
-										<input type="date" name="started_on" value={d.started_on} />
-									</label>
-								</div>
-								<label class="outreach-mini-field">
-									<span>Title</span>
-									<input type="text" name="title" maxlength={300} value={d.title} required />
-								</label>
-								<div class="field-pair">
-									<label class="outreach-mini-field">
-										<span>Participants</span>
-										<input type="text" name="participants" maxlength={400} value={d.participants} />
-									</label>
-									<label class="outreach-mini-field">
-										<span>Link</span>
-										<input type="url" name="url" maxlength={600} value={d.url} />
-									</label>
-								</div>
-								<label class="outreach-mini-field">
-									<span>Transcript / summary</span>
-									<textarea name="transcript" rows={6} maxlength={30000} value={d.transcript}></textarea>
-								</label>
-								<div style="display: flex; gap: 8px;">
-									<button class="btn small primary" disabled={savingDiscussion}>{savingDiscussion ? 'Saving…' : 'Save'}</button>
-									<button type="button" class="btn small ghost" onclick={() => (editingDiscussionId = null)}>Cancel</button>
-								</div>
-							</form>
-						{:else}
-							<div class="outreach-meeting-head">
-								<div class="outreach-meeting-meta">
-									{#if d.platform}<span class="tag">{d.platform}</span>{/if}
-									{#if d.url}
-										<a href={d.url} target="_blank" rel="noopener noreferrer"><strong>{d.title || 'Discussion'} ↗</strong></a>
-									{:else}
-										<strong>{d.title || 'Discussion'}</strong>
-									{/if}
-								</div>
-								<div class="outreach-meeting-actions">
-									<button
-										type="button"
-										class="link-btn small muted"
-										onclick={() => {
-											editingDiscussionId = d.id;
-											addingDiscussion = false;
-										}}
-									>
-										Edit
-									</button>
-									<form method="post" action="?/deleteDiscussion" use:enhance>
-										<input type="hidden" name="discussion_id" value={d.id} />
-										<button class="link-btn small muted" title="Delete discussion">Delete</button>
-									</form>
-								</div>
-							</div>
-							{#if d.participants || d.started_on}
-								<p class="muted small" style="margin: 0;">
-									{[d.participants, d.started_on ? `Started ${formatEmailDate(d.started_on) || d.started_on}` : ''].filter(Boolean).join(' · ')}
-								</p>
-							{/if}
-							{#if d.transcript}
-								<details class="outreach-transcript" open>
-									<summary class="muted small">Transcript</summary>
-									<div class="outreach-prose" style="margin-top: 8px;"><Markdown text={d.transcript} /></div>
-								</details>
-							{/if}
-						{/if}
-					</li>
-				{/each}
-			</ul>
-		{:else if !addingDiscussion}
-			<p class="muted small" style="margin: 0;">No CampusGroups, Slack, or other chat threads archived yet.</p>
-		{/if}
-	</section>
-
+	{#if showFiles}
 	<section class="card stack">
 		<header class="outreach-sec-head">
 			<h2 class="section-title" style="margin: 0;">Files <span class="count">{data.linkedFiles.length}</span></h2>
@@ -1056,7 +874,7 @@
 			<ul class="outreach-link-list">
 				{#each data.linkedFiles as f (f.key)}
 					<li>
-						<a href="/files/{encodeURIComponent(f.key)}" target="_blank" rel="noopener noreferrer" class="outreach-link-main">
+						<a href="/files/{encodeURIComponent(f.key)}?inline=1" target="_blank" rel="noopener noreferrer" class="outreach-link-main">
 							<strong>{f.name}</strong>
 							<span class="muted small">{formatSize(f.size)}</span>
 						</a>
@@ -1069,10 +887,32 @@
 					</li>
 				{/each}
 			</ul>
-		{:else if pickerKind !== 'file'}
-			<p class="muted small" style="margin: 0;">No files attached yet.</p>
 		{/if}
 	</section>
+	{/if}
+
+	{#if !showPeople || !showRequests || !showMeetings || !showEmails || !showFiles}
+		<div class="outreach-add-bar" role="toolbar" aria-label="Add to this contact">
+			{#if !showPeople}
+				<button type="button" class="btn small ghost" onclick={() => (addingPerson = true)}>+ Add person</button>
+			{/if}
+			{#if !showRequests}
+				<button type="button" class="btn small ghost" onclick={() => (addingRequest = true)}>+ Add grant / request</button>
+			{/if}
+			{#if !showMeetings}
+				<button type="button" class="btn small ghost" onclick={() => (addingMeeting = true)}>+ Log meeting</button>
+			{/if}
+			{#if !showEmails}
+				<button type="button" class="btn small ghost" onclick={() => openPicker('email')}>+ Link email</button>
+			{/if}
+			{#if !showFiles}
+				<button type="button" class="btn small ghost" disabled={uploading} onclick={() => uploadInput?.click()}>
+					{uploading ? 'Uploading…' : '+ Upload file'}
+				</button>
+				<button type="button" class="btn small ghost" onclick={() => openPicker('file')}>+ Link file</button>
+			{/if}
+		</div>
+	{/if}
 
 	<Backlinks items={data.backlinks} />
 </div>
@@ -1253,14 +1093,16 @@
 		align-items: center;
 		gap: 6px 10px;
 	}
+	.outreach-add-bar {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+		padding-top: 4px;
+	}
 	.outreach-meeting-actions {
 		display: flex;
 		align-items: center;
 		gap: 10px;
-	}
-	.outreach-transcript summary {
-		cursor: pointer;
-		user-select: none;
 	}
 	.status-pill {
 		font-weight: 600;

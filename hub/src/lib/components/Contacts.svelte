@@ -7,7 +7,7 @@
 	/** Grants, funding applications, meetings, and external contacts on the Business team's page. */
 	let { data, root }: { data: ContactsSection; root: string } = $props();
 	const f = $derived(data.filter);
-	const filtered = $derived(!!(f.q || f.status || f.kind));
+	const filtered = $derived(!!(f.q || f.kind));
 
 	type ViewMode = 'outcomes' | 'grants' | 'all';
 	let viewMode = $state<ViewMode>('outcomes');
@@ -17,7 +17,9 @@
 	const hasOutcome = (r: ContactRow) =>
 		isGrant(r) ||
 		!!(r.outcome ?? '').trim() ||
-		['confirmed', 'approved', 'applied', 'in progress', 'waiting', 'denied', 'redirected', 'no response', 'met', 'partial', 'mixed'].includes((r.status ?? '').toLowerCase());
+		!!(r.notes ?? '').trim() ||
+		(r.people?.length ?? 0) > 0 ||
+		!!(r.status ?? '').trim();
 
 	const grantRows = $derived(data.rows.filter(isGrant));
 	const outcomeRows = $derived(data.rows.filter(hasOutcome));
@@ -39,15 +41,9 @@
 		return '';
 	}
 
-	const splitStatuses = (s: string) =>
-		(s ?? '')
-			.split(/[,;]+/)
-			.map((x) => x.trim())
-			.filter(Boolean);
-
 	let selected = $state<number[]>([]);
 	let lastIndex = $state<number | null>(null);
-	let bulkField = $state<BulkField>('status');
+	let bulkField = $state<BulkField>('kind');
 	let bulkValue = $state('');
 
 	const visibleIds = $derived(displayedRows.map((r) => r.id));
@@ -112,15 +108,11 @@
 	<p class="muted small" style="margin: 0;">Track grants, funding applications, people we've met, and outcomes. Only execs and the Business team see this.</p>
 	<form class="toolbar" method="get" action={root} use:submitOnSelect>
 		<input type="hidden" name="tab" value="contacts" />
-		<select name="contact_status" aria-label="Status">
-			<option value="" selected={!f.status}>Any status</option>
-			{#each data.options.statuses as s (s)}<option value={s} selected={f.status === s}>{s}</option>{/each}
-		</select>
 		<select name="contact_kind" aria-label="Kind">
 			<option value="" selected={!f.kind}>Any kind</option>
 			{#each data.options.kinds as k (k)}<option value={k} selected={f.kind === k}>{k}</option>{/each}
 		</select>
-		<input type="search" name="contact_q" value={f.q} placeholder="Search grants, people, or outcomes" aria-label="Search contacts" />
+		<input type="search" name="contact_q" value={f.q} placeholder="Search grants, people, or notes" aria-label="Search contacts" />
 		<button class="btn js-hide">Filter</button>
 	</form>
 	{#if filtered}<p class="muted small">{data.rows.length} of {data.total}</p>{/if}
@@ -135,14 +127,9 @@
 					<input type="hidden" name="id" value={id} />
 				{/each}
 				{#if f.q}<input type="hidden" name="contact_q" value={f.q} />{/if}
-				{#if f.status}<input type="hidden" name="contact_status" value={f.status} />{/if}
 				{#if f.kind}<input type="hidden" name="contact_kind" value={f.kind} />{/if}
 				<select name="field" aria-label="Field to update" bind:value={bulkField} onchange={() => (bulkValue = '')}>
-					<option value="status">Status</option>
-					<option value="priority">Priority</option>
 					<option value="kind">Kind</option>
-					<option value="owner">Handled by</option>
-					<option value="region">Region</option>
 				</select>
 				<input
 					name="value"
@@ -184,15 +171,13 @@
 							/>
 						</th>
 						<th>Name</th>
-						<th>Status</th>
-						<th class="wide-only">Outcome</th>
+						<th class="wide-only">Summary</th>
 						<th class="wide-only">Kind</th>
 						<th class="contact-actions-col"><span class="sr-only">Actions</span></th>
 					</tr>
 				</thead>
 				<tbody>
 					{#each displayedRows as r, i (r.id)}
-						{@const tone = statusTone(r.status)}
 						<tr class:selected={selectedSet.has(r.id)}>
 							<td class="select-col">
 								<input
@@ -205,6 +190,15 @@
 							<td>
 								<a href="/outreach/{r.id}">{r.organization || r.name}</a>
 								{#if r.amount}<span class="tag amount-tag">{r.amount}</span>{/if}
+								{#if r.requests?.length}
+									<div class="status-pill-group" style="margin-top: 4px;">
+										{#each r.requests as req (req.id)}
+											<span class="pill status-pill {statusTone(req.status)}" title={req.title}>
+												{[req.title, req.amount, req.status].filter(Boolean).join(' · ')}
+											</span>
+										{/each}
+									</div>
+								{/if}
 								{#if r.organization && (r.people?.length || r.name)}
 									<div class="muted small">
 										{[r.name, ...(r.people ?? []).map((p) => p.name)]
@@ -213,25 +207,6 @@
 									</div>
 								{/if}
 								{#if r.outcome}<div class="mobile-outcome small">{r.outcome}</div>{/if}
-							</td>
-							<td class="status-cell">
-								{#if r.requests?.length}
-									<div class="status-pill-group">
-										{#each r.requests as req (req.id)}
-											<span class="pill status-pill {statusTone(req.status)}" title={req.title}>
-												{[req.status || 'Open', req.amount].filter(Boolean).join(' · ')}
-											</span>
-										{/each}
-									</div>
-								{:else if splitStatuses(r.status).length}
-									<div class="status-pill-group">
-										{#each splitStatuses(r.status) as st (st)}
-											<span class="pill status-pill {statusTone(st)}">{st}</span>
-										{/each}
-									</div>
-								{:else}
-									<span class="muted">—</span>
-								{/if}
 							</td>
 							<td class="wide-only outcome-col">
 								{#if r.outcome}
