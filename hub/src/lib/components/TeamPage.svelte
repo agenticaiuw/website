@@ -236,7 +236,7 @@
 			{ key: 'files', label: 'Files', count: fileCount || undefined },
 			{ key: 'members', label: 'Members', count: data.members.length || undefined }
 		];
-		if (data.contacts) list.push({ key: 'contacts', label: 'Grants & Contacts', count: data.contacts.total || undefined });
+		if (data.contacts) list.push({ key: 'contacts', label: 'Outreach', count: data.contacts.total || undefined });
 		return list;
 	});
 

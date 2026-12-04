@@ -86,7 +86,7 @@ export function listOutreach(db: D1Database, f: OutreachFilter) {
 	return all<Outreach>(
 		db,
 		`SELECT * FROM outreach${where.length ? ` WHERE ${where.join(' AND ')}` : ''}
-		 ORDER BY CASE priority WHEN 'High' THEN 0 WHEN 'Medium' THEN 1 WHEN 'Low' THEN 2 ELSE 3 END, (organization = ''), organization COLLATE NOCASE, name COLLATE NOCASE`,
+		 ORDER BY CASE priority WHEN 'Focus' THEN 0 WHEN 'High' THEN 1 WHEN 'Medium' THEN 2 WHEN 'Low' THEN 3 WHEN 'Archive' THEN 5 ELSE 4 END, (organization = ''), organization COLLATE NOCASE, name COLLATE NOCASE`,
 		...args
 	);
 }

@@ -14,12 +14,17 @@
 
 	type ContactRow = ContactsSection['rows'][number];
 	const isGrant = (r: ContactRow) => (r.kind ?? '').toLowerCase() === 'grant' || !!(r.amount ?? '').trim() || (r.requests?.length ?? 0) > 0;
-	const hasOutcome = (r: ContactRow) =>
-		isGrant(r) ||
-		!!(r.outcome ?? '').trim() ||
-		(r.people?.length ?? 0) > 0 ||
-		!!r.hasActivity ||
-		['confirmed', 'approved', 'applied', 'in progress', 'waiting', 'denied', 'redirected', 'no response', 'met', 'partial', 'mixed'].includes((r.status ?? '').toLowerCase());
+	const hasOutcome = (r: ContactRow) => {
+		if (r.priority === 'Focus') return true;
+		if (r.priority === 'Archive') return false;
+		return (
+			isGrant(r) ||
+			!!(r.outcome ?? '').trim() ||
+			(r.people?.length ?? 0) > 0 ||
+			!!r.hasActivity ||
+			['confirmed', 'approved', 'applied', 'in progress', 'waiting', 'denied', 'redirected', 'no response', 'met', 'partial', 'mixed'].includes((r.status ?? '').toLowerCase())
+		);
+	};
 
 	const grantRows = $derived(data.rows.filter(isGrant));
 	const outcomeRows = $derived(data.rows.filter(hasOutcome));
@@ -31,6 +36,10 @@
 		return data.rows;
 	});
 
+	const selectedRows = $derived(displayedRows.filter((r) => selectedSet.has(r.id)));
+	const anySelectedUnfocused = $derived(selectedRows.some((r) => !hasOutcome(r)));
+	const anySelectedFocused = $derived(selectedRows.some((r) => hasOutcome(r)));
+
 	function statusTone(status: string): string {
 		const s = (status ?? '').toLowerCase();
 		if (s.includes('partial') || s.includes('mixed')) return 'warn';
@@ -41,6 +50,7 @@
 		return '';
 	}
 
+	let selectMode = $state(false);
 	let selected = $state<number[]>([]);
 	let lastIndex = $state<number | null>(null);
 	let bulkField = $state<BulkField>('kind');
@@ -49,6 +59,7 @@
 	const visibleIds = $derived(displayedRows.map((r) => r.id));
 	const selectedSet = $derived(new Set(selected));
 	const activeSelected = $derived(visibleIds.filter((id) => selectedSet.has(id)));
+	const selecting = $derived(selectMode || activeSelected.length > 0);
 	const allSelected = $derived(visibleIds.length > 0 && activeSelected.length === visibleIds.length);
 	const someSelected = $derived(activeSelected.length > 0 && activeSelected.length < visibleIds.length);
 
@@ -82,78 +93,134 @@
 		lastIndex = index;
 	}
 
+	function handleRowClick(e: MouseEvent, id: number, index: number) {
+		if (!selecting) return;
+		const target = e.target as HTMLElement | null;
+		if (target?.closest('input[type="checkbox"]')) return;
+		e.preventDefault();
+		toggleRow(id, index, !selectedSet.has(id), e.shiftKey);
+	}
+
 	function clearSelection() {
 		selected = [];
 		lastIndex = null;
+		selectMode = false;
 	}
 </script>
 
 <section class="stack" id="contacts">
 	<div class="contacts-head">
-		<h2 class="section-title" style="margin: 0;">Grants &amp; Contacts <span class="count">{displayedRows.length}</span></h2>
-		{#if !filtered}
-			<div class="seg view-switch" role="group" aria-label="Filter view">
-				<button type="button" class:active={viewMode === 'outcomes'} onclick={() => (viewMode = 'outcomes')}>
-					Grants &amp; outcomes ({outcomeRows.length})
+		<h2 class="section-title" style="margin: 0;">Outreach <span class="count">{displayedRows.length}</span></h2>
+		<div class="contacts-head-actions">
+			{#if !filtered}
+				<div class="seg view-switch" role="group" aria-label="Filter view">
+					<button type="button" class:active={viewMode === 'outcomes'} onclick={() => (viewMode = 'outcomes')}>
+						Priority ({outcomeRows.length})
+					</button>
+					<button type="button" class:active={viewMode === 'grants'} onclick={() => (viewMode = 'grants')}>
+						Grants ({grantRows.length})
+					</button>
+					<button type="button" class:active={viewMode === 'all'} onclick={() => (viewMode = 'all')}>
+						All ({data.total})
+					</button>
+				</div>
+			{/if}
+			{#if displayedRows.length > 0}
+				<button
+					type="button"
+					class="btn small ghost select-toggle"
+					class:active={selecting}
+					onclick={() => (selecting ? clearSelection() : (selectMode = true))}
+				>
+					{selecting ? 'Done' : 'Select'}
 				</button>
-				<button type="button" class:active={viewMode === 'grants'} onclick={() => (viewMode = 'grants')}>
-					Grants ({grantRows.length})
-				</button>
-				<button type="button" class:active={viewMode === 'all'} onclick={() => (viewMode = 'all')}>
-					All contacts ({data.total})
-				</button>
-			</div>
-		{/if}
+			{/if}
+		</div>
 	</div>
-	<p class="muted small" style="margin: 0;">Track grants, funding applications, people we've met, and outcomes. Only execs and the Business team see this.</p>
+	<p class="muted small" style="margin: 0;">External people, departments, companies, clubs, and grants. Only execs and the Business team see this.</p>
 	<form class="toolbar" method="get" action={root} use:submitOnSelect>
 		<input type="hidden" name="tab" value="contacts" />
-		<select name="contact_kind" aria-label="Kind">
-			<option value="" selected={!f.kind}>Any kind</option>
+		<select name="contact_kind" aria-label="Type">
+			<option value="" selected={!f.kind}>All types</option>
 			{#each data.options.kinds as k (k)}<option value={k} selected={f.kind === k}>{k}</option>{/each}
 		</select>
-		<input type="search" name="contact_q" value={f.q} placeholder="Search grants, people, or notes" aria-label="Search contacts" />
+		<input type="search" name="contact_q" value={f.q} placeholder="Search name, person, or notes" aria-label="Search outreach" />
 		<button class="btn js-hide">Filter</button>
 	</form>
 	{#if filtered}<p class="muted small">{data.rows.length} of {data.total}</p>{/if}
-	{#if activeSelected.length > 0}
+	{#if selecting}
 		<div class="bulk-bar card" role="region" aria-label="Bulk actions">
 			<div class="bulk-meta">
-				<strong>{activeSelected.length} selected</strong>
-				<button type="button" class="link-btn small" onclick={clearSelection}>Clear</button>
+				<label class="bulk-all-check">
+					<input
+						type="checkbox"
+						aria-label="Select all"
+						checked={allSelected}
+						indeterminate={someSelected}
+						onchange={(e) => toggleAll(e.currentTarget.checked)}
+					/>
+					<strong>{activeSelected.length ? `${activeSelected.length} selected` : 'Click any row to select'}</strong>
+				</label>
+				{#if activeSelected.length > 0}
+					<button type="button" class="link-btn small muted" onclick={() => { selected = []; lastIndex = null; }}>Clear</button>
+				{/if}
 			</div>
-			<form class="bulk-form" method="post" action="/outreach?/bulkUpdate">
-				{#each activeSelected as id (id)}
-					<input type="hidden" name="id" value={id} />
-				{/each}
-				{#if f.q}<input type="hidden" name="contact_q" value={f.q} />{/if}
-				{#if f.kind}<input type="hidden" name="contact_kind" value={f.kind} />{/if}
-				<select name="field" aria-label="Field to update" bind:value={bulkField} onchange={() => (bulkValue = '')}>
-					<option value="kind">Kind</option>
-				</select>
-				<input
-					name="value"
-					bind:value={bulkValue}
-					list="bulk-outreach-values"
-					placeholder="New value (blank to clear)"
-					aria-label="New value"
-					autocomplete="off"
-				/>
-				<datalist id="bulk-outreach-values">
-					{#each bulkOptions as opt (opt)}<option value={opt}></option>{/each}
-				</datalist>
-				<button class="btn small primary">Update</button>
-				<button
-					class="btn small danger"
-					formaction="/outreach?/bulkDelete"
-					onclick={(e) => {
-						const n = activeSelected.length;
-						if (!confirm(`Delete ${n} selected ${n === 1 ? 'contact' : 'contacts'}? This can't be undone.`)) e.preventDefault();
-					}}
-				>
-					Delete
-				</button>
-			</form>
+			{#if activeSelected.length > 0}
+				<div class="bulk-actions-wrap">
+					{#if anySelectedUnfocused}
+						<form method="post" action="/outreach?/bulkUpdate" style="display: contents;">
+							{#each activeSelected as id (id)}<input type="hidden" name="id" value={id} />{/each}
+							{#if f.q}<input type="hidden" name="contact_q" value={f.q} />{/if}
+							{#if f.kind}<input type="hidden" name="contact_kind" value={f.kind} />{/if}
+							<input type="hidden" name="field" value="priority" />
+							<input type="hidden" name="value" value="Focus" />
+							<button class="btn small primary">Move to priority</button>
+						</form>
+					{/if}
+					{#if anySelectedFocused}
+						<form method="post" action="/outreach?/bulkUpdate" style="display: contents;">
+							{#each activeSelected as id (id)}<input type="hidden" name="id" value={id} />{/each}
+							{#if f.q}<input type="hidden" name="contact_q" value={f.q} />{/if}
+							{#if f.kind}<input type="hidden" name="contact_kind" value={f.kind} />{/if}
+							<input type="hidden" name="field" value="priority" />
+							<input type="hidden" name="value" value="Archive" />
+							<button class="btn small">Remove from priority</button>
+						</form>
+					{/if}
+				</div>
+				<form class="bulk-form" method="post" action="/outreach?/bulkUpdate">
+					{#each activeSelected as id (id)}
+						<input type="hidden" name="id" value={id} />
+					{/each}
+					{#if f.q}<input type="hidden" name="contact_q" value={f.q} />{/if}
+					{#if f.kind}<input type="hidden" name="contact_kind" value={f.kind} />{/if}
+					<select name="field" aria-label="Field to update" bind:value={bulkField} onchange={() => (bulkValue = '')}>
+						<option value="kind">Type</option>
+					</select>
+					<input
+						name="value"
+						bind:value={bulkValue}
+						list="bulk-outreach-values"
+						placeholder="New type"
+						aria-label="New value"
+						autocomplete="off"
+					/>
+					<datalist id="bulk-outreach-values">
+						{#each bulkOptions as opt (opt)}<option value={opt}></option>{/each}
+					</datalist>
+					<button class="btn small primary">Update</button>
+					<button
+						class="btn small danger"
+						formaction="/outreach?/bulkDelete"
+						onclick={(e) => {
+							const n = activeSelected.length;
+							if (!confirm(`Delete ${n} selected ${n === 1 ? 'entry' : 'entries'}? You can restore them from Edit history.`)) e.preventDefault();
+						}}
+					>
+						Delete
+					</button>
+				</form>
+			{/if}
 		</div>
 	{/if}
 	{#if displayedRows.length}
@@ -161,32 +228,39 @@
 			<table class="table contacts-table">
 				<thead>
 					<tr>
-						<th class="select-col">
-							<input
-								type="checkbox"
-								aria-label="Select all contacts"
-								checked={allSelected}
-								indeterminate={someSelected}
-								onchange={(e) => toggleAll(e.currentTarget.checked)}
-							/>
-						</th>
+						{#if selecting}
+							<th class="select-col">
+								<input
+									type="checkbox"
+									aria-label="Select all"
+									checked={allSelected}
+									indeterminate={someSelected}
+									onchange={(e) => toggleAll(e.currentTarget.checked)}
+								/>
+							</th>
+						{/if}
 						<th class="name-col">Name</th>
 						<th class="wide-only">Summary</th>
-						<th class="wide-only kind-col">Kind</th>
-						<th class="contact-actions-col"><span class="sr-only">Actions</span></th>
+						<th class="wide-only kind-col">Type</th>
 					</tr>
 				</thead>
 				<tbody>
 					{#each displayedRows as r, i (r.id)}
-						<tr class:selected={selectedSet.has(r.id)}>
-							<td class="select-col">
-								<input
-									type="checkbox"
-									aria-label="Select {r.organization || r.name}"
-									checked={selectedSet.has(r.id)}
-									onclick={(e) => toggleRow(r.id, i, e.currentTarget.checked, e.shiftKey)}
-								/>
-							</td>
+						<tr
+							class:selectable={selecting}
+							class:selected={selectedSet.has(r.id)}
+							onclick={(e) => handleRowClick(e, r.id, i)}
+						>
+							{#if selecting}
+								<td class="select-col">
+									<input
+										type="checkbox"
+										aria-label="Select {r.organization || r.name}"
+										checked={selectedSet.has(r.id)}
+										onclick={(e) => toggleRow(r.id, i, e.currentTarget.checked, e.shiftKey)}
+									/>
+								</td>
+							{/if}
 							<td>
 								<a href="/outreach/{r.id}">{r.organization || r.name}</a>
 								{#if r.amount}<span class="tag amount-tag">{r.amount}</span>{/if}
@@ -218,17 +292,6 @@
 								{/if}
 							</td>
 							<td class="wide-only nowrap">{r.kind || '—'}</td>
-							<td class="contact-actions-col">
-								<form
-									method="post"
-									action="/outreach/{r.id}?/delete"
-									onsubmit={(e) => {
-										if (!confirm(`Remove ${r.organization || r.name} from contacts?`)) e.preventDefault();
-									}}
-								>
-									<button class="btn small danger" aria-label="Delete {r.organization || r.name}">Remove</button>
-								</form>
-							</td>
 						</tr>
 					{/each}
 				</tbody>
@@ -238,7 +301,7 @@
 		<Empty>{filtered ? 'No contacts match.' : 'Nothing here yet.'}</Empty>
 	{/if}
 	<details class="card disclose">
-		<summary>Add a grant or contact</summary>
+		<summary>Add outreach</summary>
 		<form method="post" action="/outreach?/add" class="stack">
 			<OutreachFields options={data.options} />
 			<div><button class="btn primary">Add</button></div>
@@ -253,6 +316,16 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 10px 14px;
+	}
+	.contacts-head-actions {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px;
+	}
+	.select-toggle.active {
+		color: var(--fg);
+		background: var(--raised);
 	}
 	.view-switch {
 		display: inline-flex;
@@ -277,6 +350,14 @@
 		color: var(--good);
 		border-color: color-mix(in srgb, var(--good) 40%, var(--line));
 		background: color-mix(in srgb, var(--good-surface) 75%, transparent);
+	}
+	.status-pill {
+		white-space: normal;
+		max-width: 100%;
+		overflow-wrap: anywhere;
+		word-break: break-word;
+		line-height: 1.3;
+		text-align: left;
 	}
 	.status-pill.good {
 		color: var(--good);
@@ -335,8 +416,27 @@
 		padding-right: 0;
 		vertical-align: middle;
 	}
-	tr.selected td {
-		background: color-mix(in srgb, var(--accent) 8%, transparent);
+	tr.selectable {
+		cursor: pointer;
+		user-select: none;
+	}
+	tr.selectable:hover td {
+		background: rgba(255, 255, 255, 0.04);
+	}
+	tr.selected td,
+	tr.selectable.selected:hover td {
+		background: color-mix(in srgb, var(--accent) 12%, transparent);
+	}
+	.bulk-all-check {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		cursor: pointer;
+	}
+	.bulk-all-check input {
+		width: auto;
+		margin: 0;
+		accent-color: var(--accent, #c5050c);
 	}
 	.bulk-bar {
 		display: flex;
@@ -352,6 +452,12 @@
 		gap: 10px;
 		font-size: 14px;
 		white-space: nowrap;
+	}
+	.bulk-actions-wrap {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px;
 	}
 	.bulk-form {
 		display: flex;
@@ -381,11 +487,6 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 4px;
-	}
-	.contact-actions-col {
-		width: 86px;
-		white-space: nowrap;
-		text-align: right;
 	}
 	@media (max-width: 760px) {
 		.wide-only {

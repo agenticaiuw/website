@@ -38,7 +38,7 @@
 	<PageHead
 		eyebrow="Exec audit log"
 		title="Edit history"
-		sub="Every edit across the Hub is recorded here. Grants & Contacts snapshots can be restored with one click — even deleted records."
+		sub="Every edit across the Hub is recorded here. Outreach snapshots can be restored with one click — even deleted records."
 	/>
 
 	<div class="history-controls">
@@ -47,7 +47,7 @@
 				All ({counts.all})
 			</button>
 			<button type="button" class:active={filter === 'outreach'} onclick={() => (filter = 'outreach')}>
-				Grants &amp; Contacts ({counts.outreach})
+				Outreach ({counts.outreach})
 			</button>
 			<button type="button" class:active={filter === 'knowledge'} onclick={() => (filter = 'knowledge')}>
 				Knowledge base ({counts.knowledge})
@@ -104,7 +104,7 @@
 								action="?/restoreOutreach"
 								use:enhance
 								onsubmit={(ev) => {
-									if (!confirm('Restore this Grants & Contacts record (notes, people, requests, meetings, emails, and files) to its state right before this edit?')) {
+									if (!confirm('Restore this Outreach record (notes, people, requests, meetings, emails, and files) to its state right before this edit?')) {
 										ev.preventDefault();
 									}
 								}}

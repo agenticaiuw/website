@@ -136,11 +136,26 @@ export const load: PageServerLoad = async ({ params, locals: { env, viewer } }) 
 		link_id: fileLinkMap.get(f.key) ?? null
 	}));
 
+	const isGrant = (row.kind ?? '').toLowerCase() === 'grant' || !!(row.amount ?? '').trim() || requests.length > 0;
+	const inPriority =
+		row.priority === 'Focus'
+			? true
+			: row.priority === 'Archive'
+				? false
+				: isGrant ||
+					!!(row.outcome ?? '').trim() ||
+					people.length > 0 ||
+					meetings.length > 0 ||
+					linkedEmails.length > 0 ||
+					linkedFiles.length > 0 ||
+					['confirmed', 'approved', 'applied', 'in progress', 'waiting', 'denied', 'redirected', 'no response', 'met', 'partial', 'mixed'].includes((row.status ?? '').toLowerCase());
+
 	return {
 		title: row.organization || row.name,
 		active: 'teams' as const,
 		zone: env.TIMEZONE,
 		row,
+		inPriority,
 		href: linkHref(row.link),
 		options,
 		people,
@@ -161,6 +176,31 @@ export const load: PageServerLoad = async ({ params, locals: { env, viewer } }) 
 };
 
 export const actions: Actions = {
+	togglePriority: async ({ params, request, locals: { env, viewer } }) => {
+		businessOnly(viewer);
+		const row = await outreachById(env.DB, id(params.id) ?? 0);
+		if (!row) error(404, 'Not found');
+		const form = await readForm(request);
+		const nextPriority = str(form.priority, 20) === 'Focus' ? 'Focus' : 'Archive';
+		const before = await snapshotOutreach(env.DB, row.id);
+		await run(
+			env.DB,
+			`UPDATE outreach SET priority = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?`,
+			nextPriority,
+			row.id
+		);
+		const after = await snapshotOutreach(env.DB, row.id);
+		await recordEdit(env.DB, {
+			entityType: 'outreach',
+			entityId: row.id,
+			action: 'priority',
+			summary: `${nextPriority === 'Focus' ? 'Moved to Priority' : 'Removed from Priority'}: ${row.organization || row.name}`,
+			before,
+			after,
+			editor: viewer
+		});
+		redirect(303, `/outreach/${row.id}?ok=saved`);
+	},
 	save: async ({ params, request, locals: { env, viewer } }) => {
 		businessOnly(viewer);
 		const row = await outreachById(env.DB, id(params.id) ?? 0);

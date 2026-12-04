@@ -56,7 +56,7 @@ function entityLink(type: string, id: string): string {
 }
 
 function categoryFor(type: string): { category: HistoryEntry['category']; badge: string } {
-	if (type === 'outreach') return { category: 'outreach', badge: 'Grants & Contacts' };
+	if (type === 'outreach') return { category: 'outreach', badge: 'Outreach' };
 	if (type === 'meeting') return { category: 'meeting', badge: 'Meeting' };
 	if (type === 'task' || type === 'board_task') return { category: 'task', badge: 'Task' };
 	if (type === 'team') return { category: 'other', badge: 'Team' };

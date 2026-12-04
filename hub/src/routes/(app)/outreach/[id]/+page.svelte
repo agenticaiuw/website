@@ -238,41 +238,53 @@
 	onchange={(e) => uploadAndLink(e.currentTarget.files)}
 />
 
-<PageHead eyebrow="Grants & Contacts" title={r.organization || r.name} sub={sub || false}>
+<PageHead eyebrow="Outreach" title={r.organization || r.name} sub={sub || false}>
 	{#snippet actions()}
 		<a class="btn ghost" href="/outreach">Back</a>
+		<form method="post" action="?/togglePriority" use:enhance style="display: contents;">
+			<input type="hidden" name="priority" value={data.inPriority ? 'Archive' : 'Focus'} />
+			<button class="btn {data.inPriority ? 'ghost' : ''}" title={data.inPriority ? 'Remove from Priority view' : 'Move to Priority view'}>
+				{data.inPriority ? 'In priority' : '+ Priority'}
+			</button>
+		</form>
 		{#if editing}
 			<button type="button" class="btn ghost" onclick={() => (editing = false)}>Cancel</button>
 		{:else}
 			<button type="button" class="btn primary" onclick={() => (editing = true)}>Edit</button>
 		{/if}
-		<PostButton action="?/delete" label="Delete" cls="btn danger" confirm="Delete this contact? This can't be undone." />
 	{/snippet}
 </PageHead>
 
 <div class="outreach-wrap stack">
 	{#if editing}
-		<form
-			method="post"
-			action="?/save"
-			class="card stack"
-			use:enhance={() => {
-				saving = true;
-				return async ({ result, update }) => {
-					saving = false;
-					await update();
-					if (result.type === 'success' || (result.type === 'redirect' && !result.location.includes('edit=1'))) {
-						editing = false;
-					}
-				};
-			}}
-		>
-			<Fields options={data.options} row={r} />
-			<div style="display: flex; gap: 10px;">
-				<button class="btn primary" disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
-				<button type="button" class="btn ghost" disabled={saving} onclick={() => (editing = false)}>Cancel</button>
+		<div class="card stack">
+			<form
+				method="post"
+				action="?/save"
+				class="stack"
+				use:enhance={() => {
+					saving = true;
+					return async ({ result, update }) => {
+						saving = false;
+						await update();
+						if (result.type === 'success' || (result.type === 'redirect' && !result.location.includes('edit=1'))) {
+							editing = false;
+						}
+					};
+				}}
+			>
+				<Fields options={data.options} row={r} />
+				<div class="outreach-edit-bar">
+					<div style="display: flex; gap: 10px;">
+						<button class="btn primary" disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
+						<button type="button" class="btn ghost" disabled={saving} onclick={() => (editing = false)}>Cancel</button>
+					</div>
+				</div>
+			</form>
+			<div class="outreach-danger-row">
+				<PostButton action="?/delete" label="Delete entry" cls="link-btn small muted" confirm="Delete this outreach entry? You can restore it anytime from Edit history." />
 			</div>
-		</form>
+		</div>
 	{:else}
 		{#if r.amount || contactEmails.length || data.href || r.outcome || r.notes}
 			<section class="card stack">
@@ -968,6 +980,18 @@
 <style>
 	.outreach-wrap {
 		max-width: 780px;
+	}
+	.outreach-edit-bar {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px;
+	}
+	.outreach-danger-row {
+		display: flex;
+		justify-content: flex-end;
+		padding-top: 8px;
+		border-top: 1px solid var(--line);
 	}
 	.outreach-badges {
 		display: flex;
