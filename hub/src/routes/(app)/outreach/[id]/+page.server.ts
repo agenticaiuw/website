@@ -65,7 +65,24 @@ export const load: PageServerLoad = async ({ params, locals: { env, viewer } }) 
 		if (key && !fileLinkMap.has(key)) fileLinkMap.set(key, null);
 	}
 
-	const emailIds = [...emailLinkMap.keys()];
+	// Resolve any merged threads to their canonical thread id.
+	const rawEmailIds = [...emailLinkMap.keys()];
+	const mergedRows = rawEmailIds.length
+		? await all<{ id: number; target_id: number }>(
+				env.DB,
+				`SELECT id, COALESCE(merged_into, id) AS target_id FROM inbox_threads WHERE id IN (${rawEmailIds.map(() => '?').join(', ')})`,
+				...rawEmailIds
+			).catch(() => [])
+		: [];
+	const canonicalLinkMap = new Map<number, number | null>();
+	for (const [origId, linkId] of emailLinkMap) {
+		const target = mergedRows.find((m) => m.id === origId)?.target_id ?? origId;
+		if (!canonicalLinkMap.has(target) || canonicalLinkMap.get(target) === null) {
+			canonicalLinkMap.set(target, linkId);
+		}
+	}
+
+	const emailIds = [...canonicalLinkMap.keys()];
 	const fileKeys = [...fileLinkMap.keys()];
 
 	const [emailsRaw, emailMsgs, filesRaw] = await Promise.all([
@@ -109,7 +126,7 @@ export const load: PageServerLoad = async ({ params, locals: { env, viewer } }) 
 		.map((e) => ({
 			...e,
 			first_on: earliestThreadDate(msgsByThread.get(e.id) ?? [], e.last_at),
-			link_id: emailLinkMap.get(e.id) ?? null
+			link_id: canonicalLinkMap.get(e.id) ?? null
 		}))
 		.sort((a, b) => (b.first_on || b.last_at).localeCompare(a.first_on || a.last_at));
 	const linkedFiles: LinkedFile[] = filesRaw.map((f) => ({

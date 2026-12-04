@@ -113,14 +113,28 @@ async function findThread(db: D1Database, email: Parsed, from: string): Promise<
 		);
 		if (hit) return hit.thread_id;
 	}
-	// Some mail programs drop the headers. A "Re:" from someone already in a thread from the last 60 days still joins it.
+	// Ticket-keyed emails (e.g. Jira "CAIIT-1812 ...") often drop In-Reply-To headers; group by ticket key.
 	const subject = baseSubject(email.subject ?? '');
+	const ticketMatch = subject.match(/^([a-z]{2,12}-\d+)\b/);
+	if (ticketMatch) {
+		const prefix = ticketMatch[1];
+		const ticketRows = await all<{ id: number; subject: string }>(
+			db,
+			`SELECT id, subject FROM inbox_threads
+			 WHERE merged_into IS NULL AND lower(subject) LIKE ?
+			 ORDER BY id ASC LIMIT 25`,
+			`%${prefix}%`
+		);
+		const match = ticketRows.find((r) => baseSubject(r.subject).startsWith(`${prefix} `) || baseSubject(r.subject) === prefix);
+		if (match) return match.id;
+	}
+	// Some mail programs drop the headers. A "Re:" from someone already in a thread from the last 60 days still joins it.
 	if (!subject || subject === (email.subject ?? '').trim().toLowerCase()) return null;
 	const since = new Date(Date.now() - 60 * 86_400_000).toISOString();
 	const rows = await all<{ thread_id: number; subject: string }>(
 		db,
 		`SELECT m.thread_id, t.subject FROM inbox_messages m JOIN inbox_threads t ON t.id = m.thread_id
-		 WHERE t.last_at > ? AND (lower(m.from_email) = ? OR replace(',' || lower(m.to_emails) || ',' || lower(m.cc_emails) || ',', ' ', '') LIKE '%,' || ? || ',%')
+		 WHERE t.merged_into IS NULL AND t.last_at > ? AND (lower(m.from_email) = ? OR replace(',' || lower(m.to_emails) || ',' || lower(m.cc_emails) || ',', ' ', '') LIKE '%,' || ? || ',%')
 		 ORDER BY m.id DESC LIMIT 50`,
 		since,
 		from,

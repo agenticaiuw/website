@@ -369,3 +369,14 @@ test('recipientsOk enforces at least one recipient and Cloudflare visible recipi
 	assert.equal(recipientsOk([fifty[0]], fifty.slice(1), []), true);
 	assert.equal(recipientsOk([fifty[0]], fifty.slice(1), ['extra@example.com']), false);
 });
+
+test('ticket-prefixed emails without In-Reply-To headers thread together by ticket key', async () => {
+	const { env } = fakeEnv();
+	const t1 = await receiveEmail(env, eml(['From: jira@cai-wisc.atlassian.net', 'To: team@agenticaiuw.com', 'Subject: CAIIT-1812 Re: Hardware Request', 'Message-ID: <j1@jira>', '', 'Opened']));
+	const t2 = await receiveEmail(env, eml(['From: jira@cai-wisc.atlassian.net', 'To: team@agenticaiuw.com', 'Subject: CAIIT-1812 Re: Hardware Request', 'Message-ID: <j2@jira>', '', 'Update']));
+	const t3 = await receiveEmail(env, eml(['From: eliu59@wisc.edu', 'To: team@agenticaiuw.com', 'Subject: FW: CAIIT-1812 Re: Hardware Request', 'Message-ID: <j3@wisc>', '', 'Forwarded']));
+	const other = await receiveEmail(env, eml(['From: jira@cai-wisc.atlassian.net', 'To: team@agenticaiuw.com', 'Subject: CAIIT-9999 Different Ticket', 'Message-ID: <j4@jira>', '', 'Other']));
+	assert.equal(t2, t1);
+	assert.equal(t3, t1);
+	assert.notEqual(other, t1);
+});
