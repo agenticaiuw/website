@@ -1592,7 +1592,7 @@ const TOOLS: ToolEntry[] = [
 			required: ['ids', 'op']
 		},
 		run: async (_env, _v, args, dispatch) => {
-			const ids = intList(args.ids).map(String);
+			const ids = numList(args.ids).map(String);
 			if (!ids.length) throw new Error('ids must be a non-empty array of integers.');
 			const op = s(args.op, 20);
 			return dispatch('/email/bulk', { id: ids, op });
@@ -1611,7 +1611,7 @@ const TOOLS: ToolEntry[] = [
 			required: ['ids', 'op']
 		},
 		run: async (_env, _v, args, dispatch) => {
-			const ids = intList(args.ids).map(String);
+			const ids = numList(args.ids).map(String);
 			if (!ids.length) throw new Error('ids must be a non-empty array of integers.');
 			const op = s(args.op, 20);
 			return dispatch('/tasks/bulk', { id: ids, op, due_date: s(args.due_date, 20) });

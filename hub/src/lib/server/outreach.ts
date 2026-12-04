@@ -55,7 +55,14 @@ export function readOutreach(form: FormData): {
 	const values = Object.fromEntries(Object.entries(FIELDS).map(([k, max]) => [k, str(form[k], max)])) as OutreachInput;
 	values.email = values.email.toLowerCase();
 	if (!values.organization && !values.name) return { values, error: 'missing' };
-	if (values.email && !isEmail(values.email)) return { values, error: 'email' };
+	if (values.email) {
+		const addrs = values.email
+			.split(/[,\n;]+/)
+			.map((a) => a.trim())
+			.filter(Boolean);
+		if (!addrs.length || addrs.some((a) => !isEmail(a))) return { values, error: 'email' };
+		values.email = addrs.join(', ');
+	}
 	return { values };
 }
 

@@ -350,8 +350,8 @@
 		</nav>
 
 		{#if tab === 'docs'}
-			{@const recentDone = data.legacy.filter((t) => t.status === 'done').slice(0, 5)}
-			{@const recentMeetings = data.past.slice(0, 4)}
+			{@const recentDone = (data.legacy ?? []).filter((t) => t.status === 'done').slice(0, 5)}
+			{@const recentMeetings = (data.recent ?? []).slice(0, 4)}
 			{#if data.onTeam && (data.upcoming.length > 0 || openTasks.length > 0 || recentDone.length > 0 || recentMeetings.length > 0)}
 				<div class="team-next">
 					{#if data.upcoming.length > 0}

@@ -55,5 +55,5 @@ export const POST: RequestHandler = async ({ params, request, url, locals: { env
 	if (!saved.ok) {
 		return json({ ok: false, error: saved.reason, latestId }, { status: saved.reason === 'stale' ? 409 : 400 });
 	}
-	return json({ ok: true, latestId: saved.versionId, savedAt: nowIso() });
+	return json({ ok: true, latestId: saved.id, savedAt: nowIso() });
 };

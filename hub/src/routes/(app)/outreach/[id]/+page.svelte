@@ -8,7 +8,7 @@
 	import PageHead from '$lib/components/PageHead.svelte';
 	import PostButton from '$lib/components/PostButton.svelte';
 	import { formatTimestamp } from '$lib/dates';
-	import type { HubLinkItem } from '../hub-links/+server';
+	import type { HubLinkItem } from '../../hub-links/+server';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
