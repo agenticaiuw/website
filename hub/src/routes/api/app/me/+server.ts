@@ -4,12 +4,11 @@ import { bearerMember } from '$lib/server/auth';
 import { boardTasks } from '$lib/server/board';
 import { all, loadViewer, TASK_SELECT } from '$lib/server/db';
 import { liveValues } from '$lib/server/live';
-import { addDays, formatTimeRange, todayIn } from '$lib/dates';
+import { addDays, todayIn } from '$lib/dates';
 import { fillLive, hasLive } from '$lib/live';
+import { nextTeamMeetings } from '$lib/server/meeting-times';
 import { isExec } from '$lib/perm';
 import type { MeetingRow, TaskRow } from '$lib/types';
-
-const WEEKDAYS = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'];
 
 export async function GET(e) {
 	const env = e.locals.env;
@@ -19,7 +18,7 @@ export async function GET(e) {
 	const exec = isExec(viewer) ? 1 : 0;
 	const today = todayIn(env.TIMEZONE);
 	const since = addDays(today, -PAST_DAYS);
-	const [tasks, board, meetings, teamRows, rosterRows, recurringRows, openTaskRows, kbRows, peopleRows] = await Promise.all([
+	const [tasks, board, meetings, teamRows, rosterRows, meetingByTeam, openTaskRows, kbRows, peopleRows] = await Promise.all([
 		all<TaskRow>(
 			env.DB,
 			`${TASK_SELECT} WHERE t.assignee_id = ?1 AND (t.status = 'open' OR (t.status = 'done' AND t.completed_at >= ?2)) ORDER BY t.status = 'done', t.due_date, t.id`,
@@ -43,15 +42,7 @@ export async function GET(e) {
 			 WHERE m.active = 1
 			 ORDER BY m.role = 'exec' DESC, tm.is_lead DESC, tm.title = '', m.name COLLATE NOCASE`
 		),
-		all<{ team_id: number; date: string; time: string; end_time: string; location: string }>(
-			env.DB,
-			`SELECT COALESCE(mt.team_id, m.team_id) AS team_id, m.date, m.time, m.end_time, m.location
-			 FROM meetings m
-			 LEFT JOIN meeting_teams mt ON mt.meeting_id = m.id
-			 WHERE m.kind = 'meeting' AND m.series_id IS NOT NULL AND m.time != ''
-			 ORDER BY CASE WHEN m.date >= ?1 THEN 0 ELSE 1 END, m.date ASC, m.time ASC`,
-			today
-		),
+		nextTeamMeetings(env.DB, env.TIMEZONE),
 		all<{ team_id: number; n: number }>(
 			env.DB,
 			`SELECT team_id, SUM(n) AS n FROM (
@@ -89,17 +80,6 @@ export async function GET(e) {
 		const list = rosterByTeam.get(r.team_id) ?? [];
 		list.push({ name: r.name, role });
 		rosterByTeam.set(r.team_id, list);
-	}
-
-	const meetingByTeam = new Map<number, string>();
-	for (const r of recurringRows) {
-		if (!r.team_id || meetingByTeam.has(r.team_id)) continue;
-		const match = r.date.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-		if (!match) continue;
-		const day = WEEKDAYS[new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12)).getUTCDay()];
-		const range = formatTimeRange(r.time, r.end_time);
-		const when = range ? `${day}, ${range}` : day;
-		meetingByTeam.set(r.team_id, r.location ? `${when} · ${r.location}` : when);
 	}
 
 	const openCountByTeam = new Map(openTaskRows.map((r) => [r.team_id, r.n]));

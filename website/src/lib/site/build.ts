@@ -14,8 +14,9 @@ export type ClubEvent = { date: string; dateEnd?: string; time?: string; kind: s
 export type TeamLead = { name: string; title: string };
 /** A folder in the project's repository, linked on GitHub. */
 export type CodeLink = { label: string; href: string };
+/** `meeting` is the team's next meeting from the hub ("Sun, Dec 6, 12:00–4:00 PM · Room"); absent when none is coming. */
 export type Team = { k: string; name: string; short: string; line: string; heads: string[]; leads: TeamLead[]; goals: string[]; code: CodeLink[]; meeting?: string };
-type RawTeam = Omit<Team, 'heads' | 'leads' | 'goals' | 'code'> & { heads?: string[]; leads?: TeamLead[]; lead?: string; goals?: string[]; code?: string[]; meeting?: string };
+type RawTeam = Omit<Team, 'heads' | 'leads' | 'goals' | 'code'> & { heads?: string[]; leads?: TeamLead[]; lead?: string; goals?: string[]; code?: string[] };
 const toTeam =
 	(repo: string) =>
 	(t: RawTeam): Team => ({

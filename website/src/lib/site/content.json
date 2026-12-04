@@ -247,7 +247,7 @@
 					"Evan Liu"
 				],
 				"leads": [],
-				"meeting": "Sundays, 3:00–4:00 PM · Wisconsin Entrepreneurship Hub 2nd floor (1403 University Ave)"
+				"meeting": "Sun, Dec 6, 12:00–4:00 PM · Wisconsin Entrepreneurship Hub 2nd floor (1403 University Ave)"
 			},
 			{
 				"k": "automation",
@@ -283,7 +283,7 @@
 						"title": ""
 					}
 				],
-				"meeting": "Sundays, 2:00–4:00 PM · Wisconsin Entrepreneurship Hub 2nd floor (1403 University Ave)"
+				"meeting": "Sun, Dec 6, 2:00–4:00 PM · Wisconsin Entrepreneurship Hub 2nd floor (1403 University Ave)"
 			},
 			{
 				"k": "cloud",
@@ -306,11 +306,15 @@
 				],
 				"leads": [
 					{
+						"name": "Arvind Srinivasan",
+						"title": ""
+					},
+					{
 						"name": "Evan Scamehorn",
 						"title": "Platform Lead"
 					}
 				],
-				"meeting": "Sundays, 1:00–2:00 PM · Wisconsin Entrepreneurship Hub 2nd floor (1403 University Ave)"
+				"meeting": "Sun, Dec 6, 1:00–3:00 PM · Wisconsin Entrepreneurship Hub 2nd floor (1403 University Ave)"
 			},
 			{
 				"k": "research",
@@ -345,7 +349,7 @@
 						"title": ""
 					}
 				],
-				"meeting": "Sundays, 3:00–4:00 PM · Wisconsin Entrepreneurship Hub 1st Floor Meeting Room (1403 University Ave)"
+				"meeting": "Sun, Dec 6, 1:30–4:00 PM · Wisconsin Entrepreneurship Hub 1st Floor Meeting Room (1403 University Ave)"
 			},
 			{
 				"k": "design",
@@ -370,7 +374,7 @@
 						"title": ""
 					}
 				],
-				"meeting": "Sundays, 12:00–1:00 PM · Wisconsin Entrepreneurship Hub 2nd floor (1403 University Ave)"
+				"meeting": "Sun, Dec 6, 12:00–2:00 PM · Wisconsin Entrepreneurship Hub 2nd floor (1403 University Ave)"
 			},
 			{
 				"k": "business",
@@ -389,7 +393,7 @@
 						"title": ""
 					}
 				],
-				"meeting": "Sundays, 2:00–3:00 PM · Wisconsin Entrepreneurship Hub 1st Floor Meeting Room (1403 University Ave)"
+				"meeting": "Sun, Dec 6, 2:00–3:00 PM · Wisconsin Entrepreneurship Hub 1st Floor Meeting Room (1403 University Ave)"
 			}
 		]
 	},
