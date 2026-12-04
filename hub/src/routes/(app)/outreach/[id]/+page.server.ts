@@ -1,8 +1,9 @@
 import { error, json, redirect } from '@sveltejs/kit';
 import { backlinksFor } from '$lib/server/backlinks';
-import { all, run } from '$lib/server/db';
+import { all, first, run } from '$lib/server/db';
 import { earliestThreadDate } from '$lib/server/email-date';
 import { id, readForm, str } from '$lib/server/form';
+import { listEntityHistory, recordEdit, restoreOutreachSnapshot, snapshotOutreach, type OutreachSnapshot } from '$lib/server/history';
 import { deleteOutreach, linkHref, outreachById, outreachOptions, readOutreach, saveOutreach, type OutreachPerson, type OutreachRequest } from '$lib/server/outreach';
 import { businessOnly } from '$lib/server/perm';
 import type { Actions, PageServerLoad } from './$types';
@@ -23,7 +24,7 @@ export const load: PageServerLoad = async ({ params, locals: { env, viewer } }) 
 	const row = await outreachById(env.DB, id(params.id) ?? 0);
 	if (!row) error(404, 'Not found');
 
-	const [options, linkRows, people, requests, meetings, backlinks] = await Promise.all([
+	const [options, linkRows, people, requests, meetings, backlinks, history] = await Promise.all([
 		outreachOptions(env.DB),
 		all<{ id: number; kind: 'email' | 'file'; ref_id: string; label: string }>(
 			env.DB,
@@ -54,23 +55,16 @@ export const load: PageServerLoad = async ({ params, locals: { env, viewer } }) 
 			 ORDER BY meeting_date DESC, id DESC`,
 			row.id
 		).catch(() => []),
-		backlinksFor(env.DB, viewer, `/outreach/${row.id}`)
+		backlinksFor(env.DB, viewer, `/outreach/${row.id}`),
+		listEntityHistory(env.DB, 'outreach', row.id, 30)
 	]);
 
-	// Also auto-detect any /email/<id> or /files/<key> references already pasted into Notes so nothing gets lost.
+	// Linked emails and files live strictly in outreach_links — editing Notes never removes them.
 	const emailLinkMap = new Map<number, number | null>();
 	const fileLinkMap = new Map<string, number | null>();
 	for (const l of linkRows) {
 		if (l.kind === 'email' && /^\d+$/.test(l.ref_id)) emailLinkMap.set(Number(l.ref_id), l.id);
 		else if (l.kind === 'file' && l.ref_id) fileLinkMap.set(l.ref_id, l.id);
-	}
-	for (const m of (row.notes ?? '').matchAll(/\/email\/(\d+)/g)) {
-		const eid = Number(m[1]);
-		if (!emailLinkMap.has(eid)) emailLinkMap.set(eid, null);
-	}
-	for (const m of (row.notes ?? '').matchAll(/\/files\/([^)\s?#]+)/g)) {
-		const key = decodeURIComponent(m[1]);
-		if (key && !fileLinkMap.has(key)) fileLinkMap.set(key, null);
 	}
 
 	// Resolve any merged threads to their canonical thread id.
@@ -154,7 +148,15 @@ export const load: PageServerLoad = async ({ params, locals: { env, viewer } }) 
 		meetings,
 		linkedEmails,
 		linkedFiles,
-		backlinks
+		backlinks,
+		history: history.map((h) => ({
+			id: h.id,
+			action: h.action,
+			summary: h.summary,
+			editor_name: h.editor_name,
+			created_at: h.created_at,
+			restorable: !!h.before_json
+		}))
 	};
 };
 
@@ -165,7 +167,18 @@ export const actions: Actions = {
 		if (!row) error(404, 'Not found');
 		const { values, error: bad } = readOutreach(await readForm(request));
 		if (bad) redirect(303, `/outreach/${row.id}?edit=1&error=${bad}`);
+		const before = await snapshotOutreach(env.DB, row.id);
 		await saveOutreach(env.DB, row.id, values);
+		const after = await snapshotOutreach(env.DB, row.id);
+		await recordEdit(env.DB, {
+			entityType: 'outreach',
+			entityId: row.id,
+			action: 'save',
+			summary: `Edited ${values.organization || values.name || row.organization || row.name}`,
+			before,
+			after,
+			editor: viewer
+		});
 		redirect(303, `/outreach/${row.id}?ok=saved`);
 	},
 	link: async ({ params, request, locals: { env, viewer } }) => {
@@ -197,6 +210,7 @@ export const actions: Actions = {
 		if (!batch.length) {
 			redirect(303, `/outreach/${row.id}?error=missing`);
 		}
+		const before = await snapshotOutreach(env.DB, row.id);
 		for (const item of batch) {
 			await run(
 				env.DB,
@@ -207,6 +221,16 @@ export const actions: Actions = {
 				item.label
 			);
 		}
+		const after = await snapshotOutreach(env.DB, row.id);
+		await recordEdit(env.DB, {
+			entityType: 'outreach',
+			entityId: row.id,
+			action: 'link',
+			summary: `Linked ${batch.length} ${kind}${batch.length === 1 ? '' : 's'} on ${row.organization || row.name}`,
+			before,
+			after,
+			editor: viewer
+		});
 		if ((request.headers.get('accept') ?? '').includes('application/json')) {
 			return json({ ok: true, count: batch.length });
 		}
@@ -219,7 +243,24 @@ export const actions: Actions = {
 		const form = await readForm(request);
 		const linkId = id(form.link_id);
 		if (linkId) {
+			const before = await snapshotOutreach(env.DB, row.id);
+			const removed = await first<{ kind: string; label: string; ref_id: string }>(
+				env.DB,
+				'SELECT kind, label, ref_id FROM outreach_links WHERE id = ? AND outreach_id = ?',
+				linkId,
+				row.id
+			);
 			await run(env.DB, 'DELETE FROM outreach_links WHERE id = ? AND outreach_id = ?', linkId, row.id);
+			const after = await snapshotOutreach(env.DB, row.id);
+			await recordEdit(env.DB, {
+				entityType: 'outreach',
+				entityId: row.id,
+				action: 'unlink',
+				summary: `Unlinked ${removed?.kind ?? 'item'} "${removed?.label || removed?.ref_id || linkId}" from ${row.organization || row.name}`,
+				before,
+				after,
+				editor: viewer
+			});
 		}
 		redirect(303, `/outreach/${row.id}?ok=saved`);
 	},
@@ -236,6 +277,7 @@ export const actions: Actions = {
 		if (!name && !email) {
 			redirect(303, `/outreach/${row.id}?error=missing`);
 		}
+		const before = await snapshotOutreach(env.DB, row.id);
 		if (personId) {
 			await run(
 				env.DB,
@@ -262,6 +304,16 @@ export const actions: Actions = {
 				notes
 			);
 		}
+		const after = await snapshotOutreach(env.DB, row.id);
+		await recordEdit(env.DB, {
+			entityType: 'outreach',
+			entityId: row.id,
+			action: personId ? 'edit_person' : 'add_person',
+			summary: `${personId ? 'Updated' : 'Added'} person ${name || email} on ${row.organization || row.name}`,
+			before,
+			after,
+			editor: viewer
+		});
 		redirect(303, `/outreach/${row.id}?ok=saved`);
 	},
 	deletePerson: async ({ params, request, locals: { env, viewer } }) => {
@@ -271,7 +323,18 @@ export const actions: Actions = {
 		const form = await readForm(request);
 		const personId = id(form.person_id);
 		if (personId) {
+			const before = await snapshotOutreach(env.DB, row.id);
 			await run(env.DB, 'DELETE FROM outreach_people WHERE id = ? AND outreach_id = ?', personId, row.id);
+			const after = await snapshotOutreach(env.DB, row.id);
+			await recordEdit(env.DB, {
+				entityType: 'outreach',
+				entityId: row.id,
+				action: 'delete_person',
+				summary: `Removed person from ${row.organization || row.name}`,
+				before,
+				after,
+				editor: viewer
+			});
 		}
 		redirect(303, `/outreach/${row.id}?ok=saved`);
 	},
@@ -288,6 +351,7 @@ export const actions: Actions = {
 		if (!title && !amount && !status && !notes) {
 			redirect(303, `/outreach/${row.id}?error=missing`);
 		}
+		const before = await snapshotOutreach(env.DB, row.id);
 		if (requestId) {
 			await run(
 				env.DB,
@@ -314,6 +378,16 @@ export const actions: Actions = {
 				notes
 			);
 		}
+		const after = await snapshotOutreach(env.DB, row.id);
+		await recordEdit(env.DB, {
+			entityType: 'outreach',
+			entityId: row.id,
+			action: requestId ? 'edit_request' : 'add_request',
+			summary: `${requestId ? 'Updated' : 'Added'} request "${title || amount}" on ${row.organization || row.name}`,
+			before,
+			after,
+			editor: viewer
+		});
 		redirect(303, `/outreach/${row.id}?ok=saved`);
 	},
 	deleteRequest: async ({ params, request, locals: { env, viewer } }) => {
@@ -323,7 +397,18 @@ export const actions: Actions = {
 		const form = await readForm(request);
 		const requestId = id(form.request_id);
 		if (requestId) {
+			const before = await snapshotOutreach(env.DB, row.id);
 			await run(env.DB, 'DELETE FROM outreach_requests WHERE id = ? AND outreach_id = ?', requestId, row.id);
+			const after = await snapshotOutreach(env.DB, row.id);
+			await recordEdit(env.DB, {
+				entityType: 'outreach',
+				entityId: row.id,
+				action: 'delete_request',
+				summary: `Deleted request on ${row.organization || row.name}`,
+				before,
+				after,
+				editor: viewer
+			});
 		}
 		redirect(303, `/outreach/${row.id}?ok=saved`);
 	},
@@ -340,6 +425,7 @@ export const actions: Actions = {
 		if (!meetingDate && !location && !attendees && !summary) {
 			redirect(303, `/outreach/${row.id}?error=missing`);
 		}
+		const before = await snapshotOutreach(env.DB, row.id);
 		if (meetingId) {
 			await run(
 				env.DB,
@@ -366,6 +452,16 @@ export const actions: Actions = {
 				summary
 			);
 		}
+		const after = await snapshotOutreach(env.DB, row.id);
+		await recordEdit(env.DB, {
+			entityType: 'outreach',
+			entityId: row.id,
+			action: meetingId ? 'edit_meeting' : 'add_meeting',
+			summary: `${meetingId ? 'Updated' : 'Logged'} meeting (${meetingDate || 'undated'}) on ${row.organization || row.name}`,
+			before,
+			after,
+			editor: viewer
+		});
 		redirect(303, `/outreach/${row.id}?ok=saved`);
 	},
 	deleteMeeting: async ({ params, request, locals: { env, viewer } }) => {
@@ -375,15 +471,53 @@ export const actions: Actions = {
 		const form = await readForm(request);
 		const meetingId = id(form.meeting_id);
 		if (meetingId) {
+			const before = await snapshotOutreach(env.DB, row.id);
 			await run(env.DB, 'DELETE FROM outreach_meetings WHERE id = ? AND outreach_id = ?', meetingId, row.id);
+			const after = await snapshotOutreach(env.DB, row.id);
+			await recordEdit(env.DB, {
+				entityType: 'outreach',
+				entityId: row.id,
+				action: 'delete_meeting',
+				summary: `Deleted meeting log on ${row.organization || row.name}`,
+				before,
+				after,
+				editor: viewer
+			});
 		}
 		redirect(303, `/outreach/${row.id}?ok=saved`);
+	},
+	restore: async ({ params, request, locals: { env, viewer } }) => {
+		businessOnly(viewer);
+		const targetId = id(params.id) ?? 0;
+		const form = await readForm(request);
+		const historyId = id(form.history_id);
+		if (!historyId) redirect(303, `/outreach/${targetId}?error=missing`);
+		const hist = await first<{ before_json: string }>(
+			env.DB,
+			"SELECT before_json FROM edit_history WHERE id = ? AND entity_type = 'outreach' AND entity_id = ?",
+			historyId,
+			String(targetId)
+		);
+		if (!hist?.before_json) redirect(303, `/outreach/${targetId}?error=missing`);
+		const snap = JSON.parse(hist.before_json) as OutreachSnapshot;
+		await restoreOutreachSnapshot(env.DB, targetId, snap, viewer);
+		redirect(303, `/outreach/${targetId}?ok=saved`);
 	},
 	delete: async ({ params, locals: { env, viewer } }) => {
 		businessOnly(viewer);
 		const row = await outreachById(env.DB, id(params.id) ?? 0);
 		if (!row) error(404, 'Not found');
+		const before = await snapshotOutreach(env.DB, row.id);
 		await deleteOutreach(env.DB, row.id);
+		await recordEdit(env.DB, {
+			entityType: 'outreach',
+			entityId: row.id,
+			action: 'delete',
+			summary: `Deleted ${row.organization || row.name}`,
+			before,
+			after: null,
+			editor: viewer
+		});
 		redirect(303, '/outreach?ok=deleted');
 	}
 };

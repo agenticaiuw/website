@@ -89,6 +89,7 @@
 	const showMeetings = $derived(data.meetings.length > 0 || addingMeeting);
 	const showEmails = $derived(data.linkedEmails.length > 0 || pickerKind === 'email');
 	const showFiles = $derived(data.linkedFiles.length > 0 || pickerKind === 'file' || uploading || !!uploadError);
+	let showHistory = $state(false);
 	const todayIso = $derived(new Date().toLocaleDateString('en-CA', { timeZone: data.zone || 'America/Chicago' }));
 	const contactEmails = $derived(
 		(r.email ?? '')
@@ -911,7 +912,54 @@
 				</button>
 				<button type="button" class="btn small ghost" onclick={() => openPicker('file')}>+ Link file</button>
 			{/if}
+			{#if data.history.length}
+				<button type="button" class="btn small ghost" onclick={() => (showHistory = !showHistory)}>
+					{showHistory ? 'Hide history' : `History (${data.history.length})`}
+				</button>
+			{/if}
 		</div>
+	{:else if data.history.length}
+		<div class="outreach-add-bar">
+			<button type="button" class="btn small ghost" onclick={() => (showHistory = !showHistory)}>
+				{showHistory ? 'Hide history' : `History (${data.history.length})`}
+			</button>
+		</div>
+	{/if}
+
+	{#if showHistory && data.history.length}
+		<section class="card stack">
+			<header class="outreach-sec-head">
+				<h2 class="section-title" style="margin: 0;">Edit history <span class="count">{data.history.length}</span></h2>
+				<a class="link-btn small muted" href="/history">All Hub history →</a>
+			</header>
+			<ul class="outreach-link-list">
+				{#each data.history as h (h.id)}
+					<li>
+						<div class="outreach-link-main">
+							<strong>{h.summary || h.action}</strong>
+							<span class="muted small">
+								{[h.editor_name || 'Member', formatTimestamp(h.created_at, data.zone)].filter(Boolean).join(' · ')}
+							</span>
+						</div>
+						{#if h.restorable}
+							<form
+								method="post"
+								action="?/restore"
+								use:enhance
+								onsubmit={(e) => {
+									if (!confirm('Restore this page (including notes, people, requests, meetings, emails, and files) to how it looked right before this edit?')) {
+										e.preventDefault();
+									}
+								}}
+							>
+								<input type="hidden" name="history_id" value={h.id} />
+								<button class="link-btn small muted" title="Restore state before this edit">Restore</button>
+							</form>
+						{/if}
+					</li>
+				{/each}
+			</ul>
+		</section>
 	{/if}
 
 	<Backlinks items={data.backlinks} />

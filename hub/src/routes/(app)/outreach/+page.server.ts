@@ -1,5 +1,6 @@
 import { error, redirect } from '@sveltejs/kit';
 import { readForm, str, type FormData } from '$lib/server/form';
+import { recordEdit, snapshotOutreach } from '$lib/server/history';
 import { addOutreach, bulkDeleteOutreach, bulkUpdateOutreach, businessTeamId, isBulkField, parseOutreachIds, readOutreach } from '$lib/server/outreach';
 import { businessOnly } from '$lib/server/perm';
 import type { Actions, PageServerLoad } from './$types';
@@ -30,7 +31,16 @@ export const actions: Actions = {
 		businessOnly(viewer);
 		const { values, error } = readOutreach(await readForm(request));
 		if (error) redirect(303, `/outreach?error=${error}`);
-		await addOutreach(env.DB, values);
+		const newId = await addOutreach(env.DB, values);
+		const after = await snapshotOutreach(env.DB, newId);
+		await recordEdit(env.DB, {
+			entityType: 'outreach',
+			entityId: newId,
+			action: 'create',
+			summary: `Added ${values.organization || values.name}`,
+			after,
+			editor: viewer
+		});
 		redirect(303, '/outreach?ok=created');
 	},
 
@@ -41,7 +51,21 @@ export const actions: Actions = {
 		if (!ids.length) redirect(303, backToOutreach(form, 'error', 'contacts-none'));
 		const field = str(form.field, 40);
 		if (!isBulkField(field)) redirect(303, backToOutreach(form, 'error', 'missing'));
-		await bulkUpdateOutreach(env.DB, ids, field, str(form.value, 200));
+		const value = str(form.value, 200);
+		const befores = await Promise.all(ids.map((cid) => snapshotOutreach(env.DB, cid)));
+		await bulkUpdateOutreach(env.DB, ids, field, value);
+		for (let i = 0; i < ids.length; i++) {
+			const after = await snapshotOutreach(env.DB, ids[i]);
+			await recordEdit(env.DB, {
+				entityType: 'outreach',
+				entityId: ids[i],
+				action: 'bulk_update',
+				summary: `Bulk set ${field} to "${value}" on ${befores[i]?.row.organization || befores[i]?.row.name || `#${ids[i]}`}`,
+				before: befores[i],
+				after,
+				editor: viewer
+			});
+		}
 		redirect(303, backToOutreach(form, 'ok', 'contacts-updated'));
 	},
 
@@ -50,7 +74,19 @@ export const actions: Actions = {
 		const form = await readForm(request);
 		const ids = parseOutreachIds(form.id);
 		if (!ids.length) redirect(303, backToOutreach(form, 'error', 'contacts-none'));
+		const befores = await Promise.all(ids.map((cid) => snapshotOutreach(env.DB, cid)));
 		await bulkDeleteOutreach(env.DB, ids);
+		for (let i = 0; i < ids.length; i++) {
+			await recordEdit(env.DB, {
+				entityType: 'outreach',
+				entityId: ids[i],
+				action: 'delete',
+				summary: `Deleted ${befores[i]?.row.organization || befores[i]?.row.name || `#${ids[i]}`}`,
+				before: befores[i],
+				after: null,
+				editor: viewer
+			});
+		}
 		redirect(303, backToOutreach(form, 'ok', 'contacts-deleted'));
 	}
 };

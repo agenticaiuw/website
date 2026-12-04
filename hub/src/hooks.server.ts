@@ -2,6 +2,7 @@ import { redirect, type Handle, type HandleServerError } from '@sveltejs/kit';
 import { bearerMember, sessionMember } from '$lib/server/auth';
 import { loadViewer } from '$lib/server/db';
 import { badgerDiscordMember } from '$lib/server/discord-member';
+import { recordEdit } from '$lib/server/history';
 import { isLinkPreviewBot, renderOgHtml } from '$lib/server/share';
 import { rebuildWebsiteQuietly } from '$lib/server/website';
 
@@ -20,6 +21,58 @@ function safePagePreview(url: URL): { title: string; description: string } {
 
 /** Endpoints called from outside the Hub's browser session (check their own origin, Bearer token, or signed enrollment token). */
 const CROSS_ORIGIN_OK = /^(\/api\/newsletter|\/api\/hive-iphone\/enroll|\/mcp)$/;
+/** Routes that either have their own dedicated snapshot/revision logging or are read-only/auth endpoints. */
+const SKIP_GENERIC_HISTORY = /^(\/login|\/verify|\/logout|\/hub-links|\/hub-assistant|\/outreach(\/|$)|\/handbook(\/|$)|\/history(\/|$)|\/api\/newsletter|\/api\/hive-iphone\/enroll|\/mcp)/;
+const SECRET_FIELD = /pass|secret|token|cookie|auth|code|credential|signature/i;
+
+async function captureSafeMutationPayload(request: Request, pathname: string): Promise<Record<string, unknown> | undefined> {
+	const ct = (request.headers.get('content-type') ?? '').toLowerCase();
+	const len = Number(request.headers.get('content-length') ?? '0');
+	if (len > 40_000 || ct.includes('application/octet-stream')) return undefined;
+	if (ct.includes('multipart/form-data') && (pathname.startsWith('/files') || pathname.startsWith('/photos'))) return undefined;
+	try {
+		const clone = request.clone();
+		if (ct.includes('application/json')) {
+			const obj = (await clone.json()) as Record<string, unknown>;
+			if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return undefined;
+			const safe: Record<string, unknown> = {};
+			for (const [k, v] of Object.entries(obj)) {
+				if (SECRET_FIELD.test(k)) continue;
+				if (typeof v === 'string') safe[k] = v.slice(0, 1500);
+				else if (typeof v === 'number' || typeof v === 'boolean' || v === null) safe[k] = v;
+			}
+			return Object.keys(safe).length ? safe : undefined;
+		}
+		if (ct.includes('application/x-www-form-urlencoded') || ct.includes('multipart/form-data')) {
+			const fd = await clone.formData();
+			const safe: Record<string, unknown> = {};
+			for (const [k, v] of fd.entries()) {
+				if (SECRET_FIELD.test(k)) continue;
+				if (typeof v === 'string') safe[k] = v.slice(0, 1500);
+				else if (v && typeof v === 'object' && 'name' in v) safe[k] = `[file: ${String(v.name).slice(0, 120)}]`;
+			}
+			return Object.keys(safe).length ? safe : undefined;
+		}
+	} catch {
+		// ignore unreadable bodies
+	}
+	return undefined;
+}
+
+function classifyPath(pathname: string): { entityType: string; entityId: string } {
+	const parts = pathname.split('/').filter(Boolean);
+	const head = parts[0] ?? 'hub';
+	const idPart = parts[1] ?? '';
+	if (head === 'meetings') return { entityType: 'meeting', entityId: idPart || 'all' };
+	if (head === 'tasks') return { entityType: 'task', entityId: idPart || 'all' };
+	if (head === 'board-tasks') return { entityType: 'board_task', entityId: idPart || 'all' };
+	if (head === 'teams') return { entityType: 'team', entityId: idPart || 'all' };
+	if (head === 'people') return { entityType: 'person', entityId: idPart || 'all' };
+	if (head === 'email') return { entityType: 'email', entityId: idPart || 'all' };
+	if (head === 'files' || head === 'photos') return { entityType: 'file', entityId: idPart || 'all' };
+	if (head === 'forms') return { entityType: 'form', entityId: idPart || 'all' };
+	return { entityType: head, entityId: idPart || pathname };
+}
 
 export const handle: Handle = async ({ event, resolve }) => {
 	event.locals.env = event.platform!.env;
@@ -57,10 +110,37 @@ export const handle: Handle = async ({ event, resolve }) => {
 		event.locals.viewer = await loadViewer(event.locals.env.DB, member);
 	}
 
+	const isMutation =
+		request.method !== 'GET' &&
+		request.method !== 'HEAD' &&
+		request.method !== 'OPTIONS' &&
+		!!event.locals.viewer &&
+		!SKIP_GENERIC_HISTORY.test(url.pathname);
+	const payloadPromise = isMutation ? captureSafeMutationPayload(request, url.pathname) : null;
+
 	const response = await resolve(event);
 	if (response.status === 101) return response;
 	// A save may have changed the website's text (a section, a team's people): rebuild it if so.
 	if (request.method === 'POST' && response.status < 400 && !CROSS_ORIGIN_OK.test(url.pathname)) event.platform?.ctx.waitUntil(rebuildWebsiteQuietly(event.locals.env));
+	// Universal edit history safety net across the Hub (meetings, tasks, teams, people, files, forms, settings).
+	if (isMutation && response.status < 400) {
+		const viewer = event.locals.viewer;
+		const { entityType, entityId } = classifyPath(url.pathname);
+		const actionKey = url.search.startsWith('?/') ? url.search.slice(2).split('&')[0] : request.method.toLowerCase();
+		event.platform?.ctx.waitUntil(
+			(async () => {
+				const after = payloadPromise ? await payloadPromise : undefined;
+				await recordEdit(event.locals.env.DB, {
+					entityType,
+					entityId,
+					action: actionKey,
+					summary: `${request.method} ${url.pathname}${url.search.startsWith('?/') ? url.search.split('&')[0] : ''}`,
+					after,
+					editor: viewer
+				});
+			})()
+		);
+	}
 	try {
 		response.headers.set('X-Frame-Options', 'DENY');
 		response.headers.set('Referrer-Policy', 'same-origin');

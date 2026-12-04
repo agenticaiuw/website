@@ -9,6 +9,7 @@ import { canAssign, canCompleteTask, canRunBusiness, canSeeTask, isExec } from '
 import { DEFAULT_TASK_REMINDERS_STR } from '../task-reminders.ts';
 import type { Env, MeetingRow, Member, RosterMember, Subteam, TaskRow, Team, Viewer } from '../types.ts';
 import { all, first, logTask, MEETING_EXPECTED, MEETING_SELECT, meetingTeams, nowIso, run, TASK_SELECT, TASK_VISIBLE, visible } from './db.ts';
+import { recordEdit, snapshotOutreach } from './history.ts';
 import { addressList, recipientsOk, sendNewMessage, threadById, threadList, threadMessages } from './inbox.ts';
 import { canRead, latestVersion } from './knowledge.ts';
 import { ALL_LEADS_PATH, ALL_LEADS_SLUG, allLeadsRoster, onAllLeads } from './leads.ts';
@@ -1409,13 +1410,24 @@ const TOOLS: ToolEntry[] = [
 				source: { type: 'string' }
 			}
 		},
-		run: async (env, _v, args) => {
+		run: async (env, v, args) => {
 			const form: Record<string, string> = {};
 			for (const [k, val] of Object.entries(args)) if (typeof val === 'string') form[k] = val;
 			const { values, error } = readOutreach(form);
 			if (error === 'missing') throw new Error('Provide at least organization or name.');
 			if (error === 'email') throw new Error('Invalid email address.');
 			const id = await addOutreach(env.DB, values);
+			if (id) {
+				const after = await snapshotOutreach(env.DB, id);
+				await recordEdit(env.DB, {
+					entityType: 'outreach',
+					entityId: id,
+					action: 'create',
+					summary: `Created ${values.organization || values.name || `contact #${id}`}`,
+					after,
+					editor: v
+				});
+			}
 			return { id, url: `${env.APP_URL}/outreach/${id}` };
 		}
 	},
@@ -1485,12 +1497,28 @@ const TOOLS: ToolEntry[] = [
 			},
 			required: ['ids', 'field', 'value']
 		},
-		run: async (env, _v, args) => {
+		run: async (env, v, args) => {
 			const ids = numList(args.ids);
 			const field = s(args.field, 40);
 			if (!ids.length) throw new Error('ids must be a non-empty list of contact IDs.');
 			if (!isBulkField(field)) throw new Error('field must be status, priority, kind, owner, or region.');
-			const updated = await bulkUpdateOutreach(env.DB, ids, field, typeof args.value === 'string' ? args.value : '');
+			const value = typeof args.value === 'string' ? args.value : '';
+			const befores = await Promise.all(ids.map((id) => snapshotOutreach(env.DB, id)));
+			const updated = await bulkUpdateOutreach(env.DB, ids, field, value);
+			for (let i = 0; i < ids.length; i++) {
+				const before = befores[i];
+				if (!before) continue;
+				const after = await snapshotOutreach(env.DB, ids[i]);
+				await recordEdit(env.DB, {
+					entityType: 'outreach',
+					entityId: ids[i],
+					action: 'bulk_update',
+					summary: `Bulk set ${field} to "${value}" on ${before.row.organization || before.row.name || `contact #${ids[i]}`}`,
+					before,
+					after,
+					editor: v
+				});
+			}
 			return { updated, field };
 		}
 	},
@@ -1503,10 +1531,23 @@ const TOOLS: ToolEntry[] = [
 			properties: { ids: { type: 'array', items: { type: 'integer' }, description: 'Contact IDs to delete' } },
 			required: ['ids']
 		},
-		run: async (env, _v, args) => {
+		run: async (env, v, args) => {
 			const ids = numList(args.ids);
 			if (!ids.length) throw new Error('ids must be a non-empty list of contact IDs.');
+			const befores = await Promise.all(ids.map((id) => snapshotOutreach(env.DB, id)));
 			const deleted = await bulkDeleteOutreach(env.DB, ids);
+			for (let i = 0; i < ids.length; i++) {
+				const before = befores[i];
+				if (!before) continue;
+				await recordEdit(env.DB, {
+					entityType: 'outreach',
+					entityId: ids[i],
+					action: 'bulk_delete',
+					summary: `Deleted ${before.row.organization || before.row.name || `contact #${ids[i]}`}`,
+					before,
+					editor: v
+				});
+			}
 			return { deleted };
 		}
 	},

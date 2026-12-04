@@ -12,7 +12,7 @@
 	type SideTeam = { id: number; name: string; kind: 'exec' | 'project' };
 	let { data, children }: { data: { viewer: import('$lib/types').Viewer; collab: boolean; unread: number; openWork: number; myTeams: SideTeam[]; allLeads?: boolean; allTeams: SideTeam[]; kbLabel?: string }; children: Snippet } = $props();
 
-	type NavKey = 'home' | 'tasks' | 'meetings' | 'people' | 'handbook' | 'photos' | 'files' | 'hive-iphone' | 'site' | 'inbox' | 'collaboration' | 'connect' | 'settings' | 'more';
+	type NavKey = 'home' | 'tasks' | 'meetings' | 'people' | 'handbook' | 'photos' | 'files' | 'hive-iphone' | 'site' | 'inbox' | 'collaboration' | 'history' | 'connect' | 'settings' | 'more';
 
 	/** Simple line icons for the sidebar, drawn on a 24px grid. */
 	const ICONS: Record<NavKey, string> = {
@@ -26,6 +26,7 @@
 		'hive-iphone': '<rect x="7" y="2.5" width="10" height="19" rx="2.2"/><path d="M10.5 18h3"/>',
 		site: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v4.75l3 1.75"/>',
 		collaboration: '<circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="m8.2 10.8 7.6-3.6M8.2 13.2l7.6 3.6"/>',
+		history: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/>',
 		inbox: '<rect width="18" height="14" x="3" y="5" rx="2"/><path d="m3 7 9 6 9-6"/>',
 		connect: '<polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/>',
 		settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>',
@@ -51,8 +52,11 @@
 			{ key: 'photos', href: '/photos', label: 'Photos', desc: 'Club & team photo gallery' },
 			{ key: 'hive-iphone', href: '/hive-iphone', label: 'Hive iPhone', desc: 'Register your iPhone for Hive' }
 		];
+		if (isExec(viewer)) {
+			list.push({ key: 'history', href: '/history', label: 'Edit history', desc: 'All changes & restore', divider: true });
+		}
 		if (isExec(viewer) && data.collab) {
-			list.push({ key: 'collaboration', href: '/collaboration', label: 'Collaboration', desc: 'Agent sessions', divider: true });
+			list.push({ key: 'collaboration', href: '/collaboration', label: 'Collaboration', desc: 'Agent sessions' });
 		}
 		return list;
 	});
