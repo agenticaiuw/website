@@ -27,11 +27,34 @@ export async function recordEdit(
 		before?: unknown;
 		after?: unknown;
 		editor?: EditorRef;
+		/**
+		 * For pages that save as you type: a save by the same person on the same thing within this
+		 * many minutes of their last one updates that record, so an hour of notes is one entry.
+		 */
+		mergeMinutes?: number;
 	}
 ): Promise<void> {
 	try {
 		const beforeJson = entry.before !== undefined ? JSON.stringify(entry.before) : '';
 		const afterJson = entry.after !== undefined ? JSON.stringify(entry.after) : '';
+		if (entry.mergeMinutes) {
+			const last = await first<{ id: number }>(
+				db,
+				`SELECT id FROM edit_history
+				 WHERE entity_type = ? AND entity_id = ? AND summary = ? AND editor_id IS ?
+				   AND created_at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?)
+				 ORDER BY id DESC LIMIT 1`,
+				entry.entityType,
+				String(entry.entityId),
+				entry.summary.slice(0, 300),
+				entry.editor?.id ?? null,
+				`-${entry.mergeMinutes} minutes`
+			);
+			if (last) {
+				await run(db, `UPDATE edit_history SET after_json = ?, created_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?`, afterJson, last.id);
+				return;
+			}
+		}
 		await run(
 			db,
 			`INSERT INTO edit_history (entity_type, entity_id, action, summary, before_json, after_json, editor_id, editor_name)

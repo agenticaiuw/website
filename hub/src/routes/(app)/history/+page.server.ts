@@ -7,6 +7,8 @@ import {
 	type EditHistoryRow,
 	type OutreachSnapshot
 } from '$lib/server/history';
+import { formatDate } from '$lib/dates';
+import { labelFor, type HistoryLabel, type Ref, type RefType } from '$lib/history-labels';
 import type { Actions, PageServerLoad } from './$types';
 
 export type HistoryEntry = {
@@ -34,6 +36,8 @@ type KbRevRow = {
 	edited_at: string;
 	slug: string | null;
 	title: string | null;
+	/** For a website text change: the knowledge page that section is written on. */
+	site_title: string | null;
 	editor_name: string | null;
 };
 
@@ -49,6 +53,7 @@ function entityLink(type: string, id: string): string {
 	if (type === 'outreach' && numeric) return `/outreach/${id}`;
 	if (type === 'meeting' && numeric) return `/meetings/${id}`;
 	if (type === 'task' && numeric) return `/tasks/${id}`;
+	if (type === 'board_task' && id && id !== 'all') return `/board-tasks/${id}`;
 	if (type === 'team' && id && id !== 'all') return `/teams/${id}`;
 	if (type === 'person' && numeric) return `/people/${id}`;
 	if (type === 'email' && numeric) return `/email/${id}`;
@@ -64,8 +69,47 @@ function categoryFor(type: string): { category: HistoryEntry['category']; badge:
 	if (type === 'email') return { category: 'other', badge: 'Email' };
 	if (type === 'file') return { category: 'other', badge: 'Files' };
 	if (type === 'form') return { category: 'other', badge: 'Form' };
-	return { category: 'other', badge: type || 'Hub' };
+	if (type === 'site') return { category: 'other', badge: 'Website' };
+	if (type === 'settings' || type === 'availability' || type === 'passkeys' || type === 'connect') return { category: 'other', badge: 'Account' };
+	return { category: 'other', badge: 'Hub' };
 }
+
+/** Where each kind of thing keeps its name. */
+const NAMES: Record<RefType, string> = {
+	task: 'SELECT id, title AS name FROM tasks',
+	board_task: 'SELECT id, title AS name FROM board_tasks',
+	meeting: 'SELECT id, title AS name, date FROM meetings',
+	team: 'SELECT id, name FROM teams',
+	person: 'SELECT id, name FROM members',
+	email: 'SELECT id, subject AS name FROM inbox_threads'
+};
+
+/** The names of everything the labels point at, one query per kind. A deleted thing has none. */
+async function namesFor(db: D1Database, refs: Ref[]): Promise<Map<string, string>> {
+	const ids = new Map<RefType, Set<string>>();
+	for (const r of refs) ids.set(r.type, (ids.get(r.type) ?? new Set()).add(r.id));
+	const out = new Map<string, string>();
+	await Promise.all(
+		[...ids].map(async ([type, set]) => {
+			const rows = await all<{ id: number | string; name: string; date?: string }>(
+				db,
+				`${NAMES[type]} WHERE CAST(id AS TEXT) IN (SELECT value FROM json_each(?))`,
+				JSON.stringify([...set])
+			).catch(() => []);
+			for (const r of rows) out.set(`${type}:${r.id}`, r.date ? `${r.name} (${formatDate(r.date)})` : r.name);
+		})
+	);
+	return out;
+}
+
+const payloadOf = (row: EditHistoryRow): Record<string, unknown> => {
+	try {
+		const obj = JSON.parse(row.after_json || '{}');
+		return obj && typeof obj === 'object' && !Array.isArray(obj) ? obj : {};
+	} catch {
+		return {};
+	}
+};
 
 function outreachSnapshotMeta(beforeJson: string, afterJson: string): string {
 	const raw = beforeJson || afterJson;
@@ -113,9 +157,11 @@ export const load: PageServerLoad = async ({ locals }) => {
 		all<KbRevRow>(
 			locals.env.DB,
 			`SELECT r.id, r.page_id, r.public_key, r.social_post_id, r.note, r.edited_at,
-			        p.slug, p.title, m.name AS editor_name
+			        p.slug, p.title, wp.title AS site_title, m.name AS editor_name
 			 FROM kb_revisions r
 			 LEFT JOIN kb_pages p ON p.id = r.page_id
+			 LEFT JOIN kb_website_fields wf ON wf.section = r.public_key
+			 LEFT JOIN kb_pages wp ON wp.id = wf.page_id
 			 LEFT JOIN members m ON m.id = r.edited_by
 			 ORDER BY r.id DESC
 			 LIMIT 60`
@@ -124,8 +170,22 @@ export const load: PageServerLoad = async ({ locals }) => {
 
 	const entries: HistoryEntry[] = [];
 
+	// The hub's own records of each change are stored as the request; say them in words, with names.
+	const labels = new Map<number, HistoryLabel>();
+	for (const e of edits) {
+		const label = labelFor(e.summary, payloadOf(e));
+		if (label) labels.set(e.id, label);
+	}
+	const names = await namesFor(
+		locals.env.DB,
+		[...labels.values()].flatMap((l) => [l.of, l.about]).filter((r): r is Ref => !!r)
+	);
+	const nameOf = (r?: Ref) => (r ? (names.get(`${r.type}:${r.id}`) ?? '') : '');
+
 	for (const e of edits) {
 		const { category, badge } = categoryFor(e.entity_type);
+		const label = labels.get(e.id);
+		const named = label ? label.name || nameOf(label.of) : '';
 		entries.push({
 			uid: `eh-${e.id}`,
 			source: 'edit_history',
@@ -133,21 +193,22 @@ export const load: PageServerLoad = async ({ locals }) => {
 			category,
 			badge,
 			action: e.action,
-			summary: e.summary || `${e.entity_type} ${e.action}`,
+			summary: label ? (named ? `${label.text}: ${named}` : label.text) : e.summary || `${e.entity_type} ${e.action}`,
 			href: entityLink(e.entity_type, e.entity_id),
 			editor_name: e.editor_name || 'Member',
 			created_at: e.created_at,
 			restorable: e.entity_type === 'outreach' && !!e.before_json && /^\d+$/.test(e.entity_id),
 			meta: e.entity_type === 'outreach' ? outreachSnapshotMeta(e.before_json, e.after_json) : '',
-			payloadPreview: formatPayloadPreview(e)
+			payloadPreview: label ? [...new Set([nameOf(label.about), label.detail].filter(Boolean))].join(' · ') : formatPayloadPreview(e)
 		});
 	}
 
 	for (const r of kbRevs) {
 		const isSite = !!r.public_key;
 		const isSocial = !!r.social_post_id;
+		// The Website badge already says where; the name is the page that text is written on.
 		const baseTitle = isSite
-			? `Website · ${r.public_key}`
+			? r.site_title || r.public_key!.charAt(0).toUpperCase() + r.public_key!.slice(1)
 			: isSocial
 				? `Social post #${r.social_post_id}`
 				: r.title || r.slug || (r.page_id ? `Knowledge page #${r.page_id}` : 'Knowledge base');

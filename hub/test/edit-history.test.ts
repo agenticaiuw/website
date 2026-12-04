@@ -115,3 +115,34 @@ test('edit_history records full outreach snapshots and restores deleted links/no
 	assert.equal(hist2.length, 2);
 	assert.equal(hist2[0].action, 'restore');
 });
+
+test('saves from a page that saves as you type fold into one entry per person; everything else keeps its own', async () => {
+	const { db } = fakeDb();
+	const rows = async () => (await db.prepare('SELECT summary, after_json, editor_id FROM edit_history ORDER BY id').bind().all()).results as { summary: string; after_json: string; editor_id: number | null }[];
+	const agenda = (text: string, editorId: number) =>
+		recordEdit(db, { entityType: 'meeting', entityId: 29, action: 'post', summary: 'POST /meetings/29/agenda', after: { agenda: text }, editor: { id: editorId, name: 'x' }, mergeMinutes: 30 });
+
+	await agenda('- a', 1);
+	await agenda('- a\n- b', 1);
+	await agenda('- a\n- b\n- c', 1);
+	// Someone else's notes on the same meeting are their own entry.
+	await agenda('- theirs', 2);
+	// A different thing by the same person, and a record that never folds.
+	await recordEdit(db, { entityType: 'meeting', entityId: 30, action: 'post', summary: 'POST /meetings/30/agenda', after: { agenda: '- z' }, editor: { id: 1, name: 'x' }, mergeMinutes: 30 });
+	await recordEdit(db, { entityType: 'task', entityId: 5, action: 'post', summary: 'POST /tasks/5/status', after: { status: 'done' }, editor: { id: 1, name: 'x' } });
+	await recordEdit(db, { entityType: 'task', entityId: 5, action: 'post', summary: 'POST /tasks/5/status', after: { status: 'open' }, editor: { id: 1, name: 'x' } });
+
+	const all = await rows();
+	assert.deepEqual(
+		all.map((r) => [r.summary, r.editor_id]),
+		[
+			['POST /meetings/29/agenda', 1],
+			['POST /meetings/29/agenda', 2],
+			['POST /meetings/30/agenda', 1],
+			['POST /tasks/5/status', 1],
+			['POST /tasks/5/status', 1]
+		]
+	);
+	// The folded entry holds the latest save.
+	assert.equal(JSON.parse(all[0].after_json).agenda, '- a\n- b\n- c');
+});

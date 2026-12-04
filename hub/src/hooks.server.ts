@@ -22,7 +22,10 @@ function safePagePreview(url: URL): { title: string; description: string } {
 /** Endpoints called from outside the Hub's browser session (check their own origin, Bearer token, or signed enrollment token). */
 const CROSS_ORIGIN_OK = /^(\/api\/newsletter|\/api\/hive-iphone\/enroll|\/mcp)$/;
 /** Routes that either have their own dedicated snapshot/revision logging or are read-only/auth endpoints. */
-const SKIP_GENERIC_HISTORY = /^(\/login|\/verify|\/logout|\/hub-links|\/hub-assistant|\/outreach(\/|$)|\/handbook(\/|$)|\/history(\/|$)|\/api\/newsletter|\/api\/hive-iphone\/enroll|\/mcp)/;
+// The last two are steps of signing in a passkey or a commit, not changes.
+const SKIP_GENERIC_HISTORY = /^(\/login|\/verify|\/logout|\/hub-links|\/hub-assistant|\/outreach(\/|$)|\/handbook(\/|$)|\/history(\/|$)|\/api\/newsletter|\/api\/hive-iphone\/enroll|\/mcp|\/passkeys\/options|\/commits\/prepare)/;
+/** Meeting pages that save as you type. Their saves fold into one history entry (recordEdit's mergeMinutes). */
+const SAVES_AS_YOU_TYPE = /^\/meetings\/\d+\/(agenda|attendance|update|summary|checklist|decisions)(\/|$)/;
 const SECRET_FIELD = /pass|secret|token|cookie|auth|code|credential|signature/i;
 
 async function captureSafeMutationPayload(request: Request, pathname: string): Promise<Record<string, unknown> | undefined> {
@@ -65,6 +68,8 @@ function classifyPath(pathname: string): { entityType: string; entityId: string 
 	const idPart = parts[1] ?? '';
 	if (head === 'meetings') return { entityType: 'meeting', entityId: idPart || 'all' };
 	if (head === 'tasks') return { entityType: 'task', entityId: idPart || 'all' };
+	// The phone app's own route for ticking a task off.
+	if (head === 'api' && parts[1] === 'app' && parts[2] === 'tasks') return { entityType: 'task', entityId: parts[3] || 'all' };
 	if (head === 'board-tasks') return { entityType: 'board_task', entityId: idPart || 'all' };
 	if (head === 'teams') return { entityType: 'team', entityId: idPart || 'all' };
 	if (head === 'people') return { entityType: 'person', entityId: idPart || 'all' };
@@ -136,7 +141,8 @@ export const handle: Handle = async ({ event, resolve }) => {
 					action: actionKey,
 					summary: `${request.method} ${url.pathname}${url.search.startsWith('?/') ? url.search.split('&')[0] : ''}`,
 					after,
-					editor: viewer
+					editor: viewer,
+					mergeMinutes: SAVES_AS_YOU_TYPE.test(url.pathname) ? 30 : undefined
 				});
 			})()
 		);

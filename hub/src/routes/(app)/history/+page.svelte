@@ -35,11 +35,7 @@
 </script>
 
 <div class="stack history-wrap">
-	<PageHead
-		eyebrow="Exec audit log"
-		title="Edit history"
-		sub="Every edit across the Hub is recorded here. Outreach snapshots can be restored with one click — even deleted records."
-	/>
+	<PageHead title="Edit history" />
 
 	<div class="history-controls">
 		<div class="seg history-tabs" role="group" aria-label="Filter edit history">
@@ -210,9 +206,6 @@
 	}
 	.history-payload {
 		margin: 2px 0 0;
-		font-family: var(--mono, ui-monospace, monospace);
-		font-size: 0.78rem;
-		opacity: 0.85;
 		overflow-wrap: anywhere;
 	}
 </style>
