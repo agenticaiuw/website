@@ -465,44 +465,79 @@ export async function pickedInlineImages(fileVal: unknown, cidVal: unknown, budg
 }
 
 const INLINE_IMG_RE = /!\[([^\]]*)\]\(cid:([a-zA-Z0-9._@-]+)\)/g;
+const SAFE_LINK_RE = /^https?:\/\/[^\s<>"')]+$|^mailto:[^\s<>"')]+$/i;
 
-/** Builds clean HTML + plain-text bodies, substituting `![alt](cid:...)` tokens with inline `<img>` tags. */
+/** Formats escaped inline markdown (**bold**, *italic*, [label](url)) into clean email HTML. */
+function formatInlineHtml(raw: string): string {
+	const tokens: string[] = [];
+	const stash = (html: string) => {
+		const idx = tokens.push(html) - 1;
+		return `\u0000T${idx}\u0000`;
+	};
+	let s = raw.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (full, label: string, url: string) => {
+		if (!SAFE_LINK_RE.test(url)) return full;
+		return stash(`<a href="${escape(url)}" style="color:#d1121b;text-decoration:underline">${escape(label)}</a>`);
+	});
+	s = escape(s);
+	s = s.replace(/\*\*([^*\n]+?)\*\*/g, '<strong>$1</strong>');
+	s = s.replace(/(^|[^\w*])\*([^*\n]+?)\*(?!\*)/g, '$1<em>$2</em>');
+	s = s.replace(/\n/g, '<br>');
+	return s.replace(/\u0000T(\d+)\u0000/g, (_, i: string) => tokens[Number(i)] ?? '');
+}
+
+/** Builds clean HTML + plain-text bodies, substituting `![alt](cid:...)` tokens and basic formatting (**bold**, *italic*, links, bullets). */
 export function renderComposedBody(text: string, inlineImages: Pick<InlineImageInput, 'cid' | 'name'>[] = []) {
 	const byCid = new Map(inlineImages.map((img) => [img.cid, img]));
 	const referenced = new Set<string>();
+	let hasRichHtml = inlineImages.length > 0;
+
 	const renderSegment = (seg: string) => {
 		let html = '';
 		let last = 0;
 		for (const m of seg.matchAll(INLINE_IMG_RE)) {
 			const idx = m.index ?? 0;
 			const before = seg.slice(last, idx);
-			if (before) html += escape(before).replace(/\n/g, '<br>');
+			if (before) html += formatInlineHtml(before);
 			const alt = m[1] || byCid.get(m[2])?.name || 'Image';
 			const cid = m[2];
 			if (byCid.has(cid)) {
 				referenced.add(cid);
 				html += `<img src="cid:${escape(cid)}" alt="${escape(alt)}" style="max-width:100%;height:auto;border-radius:8px;display:block;margin:10px 0" />`;
 			} else {
-				html += escape(m[0]);
+				html += formatInlineHtml(m[0]);
 			}
 			last = idx + m[0].length;
 		}
 		const rest = seg.slice(last);
-		if (rest) html += escape(rest).replace(/\n/g, '<br>');
+		if (rest) html += formatInlineHtml(rest);
 		return html;
 	};
+
 	let bodyHtml = text
 		.split(/\n{2,}/)
 		.filter((p) => p.trim())
-		.map((p) => `<p>${renderSegment(p)}</p>`)
+		.map((p) => {
+			const lines = p.split('\n').filter((l) => l.trim());
+			if (lines.length > 0 && lines.every((l) => /^[-*]\s+/.test(l.trim()))) {
+				hasRichHtml = true;
+				const items = lines.map((l) => `<li>${renderSegment(l.trim().replace(/^[-*]\s+/, ''))}</li>`).join('');
+				return `<ul style="margin:8px 0;padding-left:20px">${items}</ul>`;
+			}
+			return `<p>${renderSegment(p)}</p>`;
+		})
 		.join('');
+	if (/<strong>|<em>|<a href=/.test(bodyHtml)) hasRichHtml = true;
 	for (const img of inlineImages) {
 		if (!referenced.has(img.cid)) {
 			bodyHtml += `<p><img src="cid:${escape(img.cid)}" alt="${escape(img.name)}" style="max-width:100%;height:auto;border-radius:8px;display:block;margin:10px 0" /></p>`;
 		}
 	}
-	const plainText = text.replace(INLINE_IMG_RE, (_, alt: string, cid: string) => (byCid.has(cid) ? `[Image: ${alt || byCid.get(cid)!.name}]` : _));
-	return { bodyHtml, plainText };
+	const plainText = text
+		.replace(INLINE_IMG_RE, (_, alt: string, cid: string) => (byCid.has(cid) ? `[Image: ${alt || byCid.get(cid)!.name}]` : _))
+		.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '$1 ($2)')
+		.replace(/\*\*([^*\n]+?)\*\*/g, '$1')
+		.replace(/(^|[^\w*])\*([^*\n]+?)\*(?!\*)/g, '$1$2');
+	return { bodyHtml, plainText, hasRichHtml };
 }
 
 const list = (s: string) => s.split(', ').filter(Boolean);
@@ -555,7 +590,7 @@ export async function sendMessage(env: Env, senderId: number | null, threadId: n
 	const carried = (await Promise.all(forwarded.map(async (f) => ({ ...f, bytes: await (await env.MAIL.get(f.key))?.arrayBuffer() })))).filter(
 		(f): f is typeof f & { bytes: ArrayBuffer } => !!f.bytes
 	);
-	const { bodyHtml, plainText } = renderComposedBody(input.text, inlineImages);
+	const { bodyHtml, plainText, hasRichHtml } = renderComposedBody(input.text, inlineImages);
 	const fullHtml = `<div style="font-family:system-ui,sans-serif">${bodyHtml}${quoteHtml}</div>`;
 
 	const [to, ...alsoTo] = input.to;
@@ -601,7 +636,7 @@ export async function sendMessage(env: Env, senderId: number | null, threadId: n
 		input.bcc.join(', '),
 		subject,
 		plainText + (forward ? quoteText : ''),
-		inlineImages.length ? fullHtml : '',
+		hasRichHtml ? fullHtml : '',
 		senderId,
 		result.ok ? '' : (result.error ?? 'Not sent.')
 	);

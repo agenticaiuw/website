@@ -158,6 +158,72 @@
 		}
 	}
 
+	async function wrapSelection(marker: string) {
+		const el = textEl;
+		if (!el) return;
+		const start = el.selectionStart ?? bodyText.length;
+		const end = el.selectionEnd ?? bodyText.length;
+		const selected = bodyText.slice(start, end);
+		const mLen = marker.length;
+		// Toggle off if already wrapped with the same marker.
+		const wrappedInside = selected.length >= mLen * 2 && selected.startsWith(marker) && selected.endsWith(marker);
+		const wrappedOutside =
+			start >= mLen &&
+			bodyText.slice(start - mLen, start) === marker &&
+			bodyText.slice(end, end + mLen) === marker;
+		if (wrappedOutside) {
+			bodyText = `${bodyText.slice(0, start - mLen)}${selected}${bodyText.slice(end + mLen)}`;
+			await tick();
+			el.focus();
+			el.setSelectionRange(start - mLen, end - mLen);
+			return;
+		}
+		if (wrappedInside) {
+			const inner = selected.slice(mLen, -mLen);
+			bodyText = `${bodyText.slice(0, start)}${inner}${bodyText.slice(end)}`;
+			await tick();
+			el.focus();
+			el.setSelectionRange(start, start + inner.length);
+			return;
+		}
+		const replacement = `${marker}${selected}${marker}`;
+		bodyText = `${bodyText.slice(0, start)}${replacement}${bodyText.slice(end)}`;
+		await tick();
+		el.focus();
+		if (selected) el.setSelectionRange(start + mLen, end + mLen);
+		else el.setSelectionRange(start + mLen, start + mLen);
+	}
+
+	async function insertLink() {
+		const el = textEl;
+		if (!el) return;
+		const start = el.selectionStart ?? bodyText.length;
+		const end = el.selectionEnd ?? bodyText.length;
+		const selected = bodyText.slice(start, end) || 'link text';
+		const url = 'https://';
+		const replacement = `[${selected}](${url})`;
+		bodyText = `${bodyText.slice(0, start)}${replacement}${bodyText.slice(end)}`;
+		const urlStart = start + selected.length + 3;
+		await tick();
+		el.focus();
+		el.setSelectionRange(urlStart, urlStart + url.length);
+	}
+
+	function handleBodyKeydown(e: KeyboardEvent) {
+		if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+		const key = e.key.toLowerCase();
+		if (key === 'b') {
+			e.preventDefault();
+			void wrapSelection('**');
+		} else if (key === 'i') {
+			e.preventDefault();
+			void wrapSelection('*');
+		} else if (key === 'k') {
+			e.preventDefault();
+			void insertLink();
+		}
+	}
+
 	// Keeps the draft in place if validation or sending fails; appends pasted/inserted inline images.
 	const submit: SubmitFunction = ({ formData, submitter }) => {
 		for (const img of inlineImages) {
@@ -279,8 +345,11 @@
 			<input id="compose-subject" name="subject" bind:this={subjectEl} bind:value={subject} required maxlength={500} autocomplete="off" />
 		</div>
 		<div class="body-tools">
-			<button type="button" class="btn small ghost" onclick={() => imgInputEl?.click()}>+ Insert image</button>
-			<span class="muted small">You can also paste (⌘V) or drag images directly into the message.</span>
+			<button type="button" class="btn small ghost fmt-btn" title="Bold (⌘B)" onclick={() => wrapSelection('**')}><strong>B</strong></button>
+			<button type="button" class="btn small ghost fmt-btn" title="Italic (⌘I)" onclick={() => wrapSelection('*')}><em>I</em></button>
+			<button type="button" class="btn small ghost" title="Insert link (⌘K)" onclick={insertLink}>Link</button>
+			<button type="button" class="btn small ghost" onclick={() => imgInputEl?.click()}>+ Image</button>
+			<span class="muted small">⌘B bold · ⌘I italic · paste (⌘V) or drag images</span>
 		</div>
 		<textarea
 			name="text"
@@ -290,6 +359,7 @@
 			class:drag-over={draggingImg}
 			bind:this={textEl}
 			bind:value={bodyText}
+			onkeydown={handleBodyKeydown}
 			onpaste={handlePaste}
 			ondragover={(e) => {
 				if (Array.from(e.dataTransfer?.items ?? []).some((i) => i.type.startsWith('image/'))) {
@@ -493,7 +563,11 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 8px 10px;
+		gap: 6px 8px;
+	}
+	.fmt-btn {
+		min-width: 30px;
+		padding-inline: 8px;
 	}
 	textarea.drag-over {
 		border-color: var(--accent);

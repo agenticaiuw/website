@@ -436,8 +436,14 @@ test('inline images render with cid in HTML, send as inline attachments, and sur
 		}
 	};
 	const png = new Uint8Array([137, 80, 78, 71]).buffer;
-	const { bodyHtml, plainText } = renderComposedBody('See flyer:\n\n![Flyer](cid:img-1)\n\nThanks!', [{ cid: 'img-1', name: 'flyer.png' }]);
+	const { bodyHtml, plainText, hasRichHtml } = renderComposedBody('See **bold** and *italic* [site](https://agenticaiuw.com):\n\n- First\n- Second\n\n![Flyer](cid:img-1)\n\nThanks!', [{ cid: 'img-1', name: 'flyer.png' }]);
+	assert.equal(hasRichHtml, true);
+	assert.match(bodyHtml, /<strong>bold<\/strong>/);
+	assert.match(bodyHtml, /<em>italic<\/em>/);
+	assert.match(bodyHtml, /<a href="https:\/\/agenticaiuw\.com"/);
+	assert.match(bodyHtml, /<ul[^>]*><li>First<\/li><li>Second<\/li><\/ul>/);
 	assert.match(bodyHtml, /<img src="cid:img-1" alt="Flyer"/);
+	assert.match(plainText, /See bold and italic site \(https:\/\/agenticaiuw\.com\):/);
 	assert.match(plainText, /\[Image: Flyer\]/);
 
 	const sent = await sendNewMessage(
