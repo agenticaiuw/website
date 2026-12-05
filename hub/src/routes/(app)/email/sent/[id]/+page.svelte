@@ -13,6 +13,13 @@
 	const newer = $derived(at > 0 ? data.sent[at - 1] : null);
 	const older = $derived(at >= 0 && at < data.sent.length - 1 ? data.sent[at + 1] : null);
 	const first = (to: string) => to.split(/[\s,]/)[0];
+	const recipients = $derived(
+		r.to
+			.split(',')
+			.map((s) => s.trim())
+			.filter(Boolean)
+	);
+	const sentQuery = $derived(data.showAuto ? '?auto=1' : '');
 </script>
 
 {#snippet arrow(d: string)}
@@ -22,15 +29,15 @@
 <div class="read card">
 	<header class="read-head">
 		<div class="tools">
-			<a class="btn ghost back" href="/email?show=sent">Back</a>
+			<a class="btn ghost back" href="/email?show=sent{data.showAuto ? '&auto=1' : ''}">Back</a>
 			<span class="steps">
 				{#if newer}
-					<a class="icon-btn" href="/email/sent/{newer.id}" title="Newer" aria-label="Newer">{@render arrow('m15 18-6-6 6-6')}</a>
+					<a class="icon-btn" href="/email/sent/{newer.id}{sentQuery}" title="Newer" aria-label="Newer">{@render arrow('m15 18-6-6 6-6')}</a>
 				{:else}
 					<span class="icon-btn off" aria-hidden="true">{@render arrow('m15 18-6-6 6-6')}</span>
 				{/if}
 				{#if older}
-					<a class="icon-btn" href="/email/sent/{older.id}" title="Older" aria-label="Older">{@render arrow('m9 18 6-6-6-6')}</a>
+					<a class="icon-btn" href="/email/sent/{older.id}{sentQuery}" title="Older" aria-label="Older">{@render arrow('m9 18 6-6-6-6')}</a>
 				{:else}
 					<span class="icon-btn off" aria-hidden="true">{@render arrow('m9 18 6-6-6-6')}</span>
 				{/if}
@@ -43,8 +50,15 @@
 			<span class="pic" style="--hue: {avatarHue(r.to)}" aria-hidden="true">{initials(first(r.to))}</span>
 			<div class="msg-who">
 				<strong>{data.address}</strong>
-				<div class="muted small">To: {r.to}</div>
-				<div class="muted small">{r.kind}</div>
+				{#if recipients.length > 4}
+					<details class="bcc-fold muted small">
+						<summary>To: {recipients.length} recipients</summary>
+						<div class="bcc-all">{r.to}</div>
+					</details>
+				{:else}
+					<div class="muted small">To: {r.to}</div>
+				{/if}
+				{#if r.kind !== 'inbox'}<div class="muted small">{r.kind}</div>{/if}
 			</div>
 			<div class="msg-side">
 				{#if r.status !== 'sent'}<span class="pill mail-{r.status}">{r.status}</span>{/if}
@@ -135,6 +149,23 @@
 		flex: 1 1 220px;
 		min-width: 0;
 		overflow-wrap: anywhere;
+	}
+	.bcc-fold > summary {
+		cursor: pointer;
+		text-decoration: underline;
+		text-decoration-color: var(--line-strong);
+		text-underline-offset: 2px;
+	}
+	.bcc-all {
+		margin-top: 6px;
+		padding: 8px 10px;
+		max-height: 200px;
+		overflow-y: auto;
+		overflow-x: hidden;
+		border-radius: 8px;
+		background: var(--surface-2);
+		overflow-wrap: anywhere;
+		line-height: 1.45;
 	}
 	.msg-side {
 		display: grid;
