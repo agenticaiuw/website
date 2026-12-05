@@ -42,6 +42,7 @@ async function readNewCompose(request: Request, back: string, env: Env) {
 	const audience = audienceRaw === 'students' ? 'students' : audienceRaw === 'members' || str(form.all_members, 10) === '1' ? 'members' : '';
 	const subject = str(form.subject, 500);
 	const text = str(form.text, 50_000);
+	const html = str(form.html, 120_000);
 	if (!to || !cc || !bcc) redirect(303, withNotice(back, 'error', 'inbox-address'));
 	const ccOnly = cc.filter((e) => !to.includes(e));
 	const groupBcc =
@@ -59,7 +60,7 @@ async function readNewCompose(request: Request, back: string, env: Env) {
 	const usedBytes = files.reduce((n, f) => n + f.bytes.byteLength, 0);
 	const inlineImages = await pickedInlineImages(form.inline_image, form.inline_cid, REPLY_FILES_LIMIT - usedBytes);
 	if (!inlineImages) redirect(303, withNotice(back, 'error', 'inbox-files'));
-	return { form, subject, input: { to, cc: ccOnly, bcc: bccOnly, text, files, inlineImages } };
+	return { form, subject, input: { to, cc: ccOnly, bcc: bccOnly, text, html, files, inlineImages } };
 }
 
 export const actions: Actions = {

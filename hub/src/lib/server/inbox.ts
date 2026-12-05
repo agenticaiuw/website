@@ -425,8 +425,10 @@ export type SendInput = {
 	cc: string[];
 	bcc: string[];
 	text: string;
+	/** Optional pre-rendered rich HTML from the WYSIWYG composer (sanitized server-side). */
+	html?: string;
 	files: { name: string; type: string; bytes: ArrayBuffer }[];
-	/** Optional images embedded directly in the email body via `![alt](cid:<cid>)`. */
+	/** Optional images embedded directly in the email body via `![alt](cid:<cid>)` or `<img src="cid:...">`. */
 	inlineImages?: InlineImageInput[];
 };
 
@@ -466,6 +468,41 @@ export async function pickedInlineImages(fileVal: unknown, cidVal: unknown, budg
 
 const INLINE_IMG_RE = /!\[([^\]]*)\]\(cid:([a-zA-Z0-9._@-]+)\)/g;
 const SAFE_LINK_RE = /^https?:\/\/[^\s<>"')]+$|^mailto:[^\s<>"')]+$/i;
+const ALLOWED_HTML_TAGS = new Set(['p', 'div', 'br', 'strong', 'b', 'em', 'i', 'u', 's', 'ul', 'ol', 'li', 'blockquote', 'h1', 'h2', 'h3', 'h4', 'hr', 'a', 'img', 'span']);
+
+/** Strict allowlist sanitizer for WYSIWYG composer HTML before sending or storing. */
+export function sanitizeComposedHtml(rawHtml: string, allowedCids: Set<string>): string {
+	let s = rawHtml
+		.replace(/<!--[\s\S]*?-->/g, '')
+		.replace(/<(script|style|iframe|object|embed|form|svg|math)[^>]*>[\s\S]*?<\/\1>/gi, '');
+	s = s.replace(/<\/?([a-zA-Z][a-zA-Z0-9]*)\b([^>]*)>/g, (full, tagName: string, attrs: string) => {
+		const tag = tagName.toLowerCase();
+		if (!ALLOWED_HTML_TAGS.has(tag)) return '';
+		const closing = full.startsWith('</');
+		if (closing) return tag === 'br' || tag === 'hr' || tag === 'img' ? '' : `</${tag}>`;
+		if (tag === 'br') return '<br>';
+		if (tag === 'hr') return '<hr style="border:0;border-top:1px solid #ddd;margin:14px 0">';
+		if (tag === 'a') {
+			const hrefMatch = attrs.match(/\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
+			const href = (hrefMatch?.[1] ?? hrefMatch?.[2] ?? hrefMatch?.[3] ?? '').trim();
+			if (!SAFE_LINK_RE.test(href)) return '<span>';
+			return `<a href="${escape(href)}" style="color:#d1121b;text-decoration:underline">`;
+		}
+		if (tag === 'img') {
+			const srcMatch = attrs.match(/\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
+			const src = (srcMatch?.[1] ?? srcMatch?.[2] ?? srcMatch?.[3] ?? '').trim();
+			const cid = src.startsWith('cid:') ? src.slice(4) : '';
+			if (!cid || !allowedCids.has(cid)) return '';
+			const altMatch = attrs.match(/\balt\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
+			const alt = altMatch?.[1] ?? altMatch?.[2] ?? 'Image';
+			return `<img src="cid:${escape(cid)}" alt="${escape(alt)}" style="max-width:100%;height:auto;border-radius:8px;display:block;margin:10px 0" />`;
+		}
+		if (tag === 'ul' || tag === 'ol') return `<${tag} style="margin:8px 0;padding-left:22px">`;
+		if (tag === 'blockquote') return '<blockquote style="margin:8px 0;padding-left:12px;border-left:3px solid #ccc;color:#555">';
+		return `<${tag}>`;
+	});
+	return s.trim();
+}
 
 /** Formats escaped inline markdown (**bold**, *italic*, [label](url)) into clean email HTML. */
 function formatInlineHtml(raw: string): string {
@@ -590,8 +627,19 @@ export async function sendMessage(env: Env, senderId: number | null, threadId: n
 	const carried = (await Promise.all(forwarded.map(async (f) => ({ ...f, bytes: await (await env.MAIL.get(f.key))?.arrayBuffer() })))).filter(
 		(f): f is typeof f & { bytes: ArrayBuffer } => !!f.bytes
 	);
-	const { bodyHtml, plainText, hasRichHtml } = renderComposedBody(input.text, inlineImages);
-	const fullHtml = `<div style="font-family:system-ui,sans-serif">${bodyHtml}${quoteHtml}</div>`;
+	const { bodyHtml: fallbackHtml, plainText, hasRichHtml: fallbackRich } = renderComposedBody(input.text, inlineImages);
+	const allowedCids = new Set(inlineImages.map((img) => img.cid));
+	const sanitizedRich = input.html?.trim() ? sanitizeComposedHtml(input.html, allowedCids) : '';
+	let bodyHtml = sanitizedRich || fallbackHtml;
+	if (sanitizedRich) {
+		for (const img of inlineImages) {
+			if (!bodyHtml.includes(`cid:${img.cid}`)) {
+				bodyHtml += `<p><img src="cid:${escape(img.cid)}" alt="${escape(img.name)}" style="max-width:100%;height:auto;border-radius:8px;display:block;margin:10px 0" /></p>`;
+			}
+		}
+	}
+	const hasRichHtml = !!sanitizedRich || fallbackRich;
+	const fullHtml = `<div style="font-family:system-ui,sans-serif;line-height:1.55">${bodyHtml}${quoteHtml}</div>`;
 
 	const [to, ...alsoTo] = input.to;
 	const cc = [...alsoTo, ...input.cc].map((email) => ({ name: '', email }));

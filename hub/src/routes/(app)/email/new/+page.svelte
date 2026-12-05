@@ -6,7 +6,7 @@
 	import { addDays, todayIn } from '$lib/dates';
 	import type { PageData } from './$types';
 
-	// Compose a new email from the club's address in the Inbox reading pane, matching Thread.svelte.
+	// WYSIWYG email composer (Gmail/Outlook style) with live recipient preview and inline images.
 	let { data }: { data: PageData } = $props();
 	const init = () => ({ to: data.initialTo, subject: data.initialSubject });
 
@@ -18,10 +18,13 @@
 	let bcc = $state('');
 	let audience = $state<Audience>('');
 	let subject = $state(init().subject);
-	let bodyText = $state('');
 	let showCc = $state(false);
 	let showBcc = $state(false);
 	let later = $state(false);
+	let previewMode = $state(false);
+	let previewHtml = $state('');
+	let bodyEmpty = $state(true);
+	let bodyError = $state('');
 	let sending = $state<false | 'send' | 'schedule'>(false);
 	let inlineImages = $state<InlineImg[]>([]);
 	let draggingImg = $state(false);
@@ -31,7 +34,7 @@
 	let ccEl = $state<HTMLInputElement>();
 	let bccEl = $state<HTMLInputElement>();
 	let subjectEl = $state<HTMLInputElement>();
-	let textEl = $state<HTMLTextAreaElement>();
+	let editorEl = $state<HTMLDivElement>();
 	let imgInputEl = $state<HTMLInputElement>();
 
 	const backHref = $derived(data.show === 'open' ? '/email' : `/email?show=${data.show}`);
@@ -42,7 +45,7 @@
 	onMount(() => {
 		if (!to) toEl?.focus({ preventScroll: true });
 		else if (!subject) subjectEl?.focus({ preventScroll: true });
-		else textEl?.focus({ preventScroll: true });
+		else editorEl?.focus({ preventScroll: true });
 	});
 
 	onDestroy(() => {
@@ -69,7 +72,7 @@
 		if (hasNewsletterGroup) stripNewsletterFromTo();
 		await tick();
 		if (!subject) subjectEl?.focus();
-		else textEl?.focus();
+		else editorEl?.focus();
 	}
 
 	async function toggleNewsletterGroup() {
@@ -81,7 +84,7 @@
 		to = to.trim() ? `${to.trim()}, ${NEWSLETTER_GROUP}` : NEWSLETTER_GROUP;
 		await tick();
 		if (!subject) subjectEl?.focus();
-		else textEl?.focus();
+		else editorEl?.focus();
 	}
 
 	async function revealCc() {
@@ -96,45 +99,119 @@
 		bccEl?.focus();
 	}
 
+	function syncEditorState() {
+		if (!editorEl) return;
+		const hasText = (editorEl.textContent ?? '').trim().length > 0;
+		const liveCids = new Set(Array.from(editorEl.querySelectorAll('img[data-cid]')).map((el) => el.getAttribute('data-cid') ?? ''));
+		bodyEmpty = !hasText && liveCids.size === 0;
+		if (!bodyEmpty) bodyError = '';
+		// Prune any inline images the user deleted via Backspace/Delete.
+		const removed = inlineImages.filter((img) => !liveCids.has(img.cid));
+		if (removed.length) {
+			for (const img of removed) URL.revokeObjectURL(img.previewUrl);
+			inlineImages = inlineImages.filter((img) => liveCids.has(img.cid));
+		}
+	}
+
+	function execFormat(cmd: string, value?: string) {
+		if (!editorEl) return;
+		previewMode = false;
+		editorEl.focus();
+		document.execCommand(cmd, false, value);
+		syncEditorState();
+	}
+
+	function promptLink() {
+		if (!editorEl) return;
+		previewMode = false;
+		editorEl.focus();
+		const sel = window.getSelection();
+		const selectedText = sel?.toString().trim() ?? '';
+		const raw = window.prompt('Link URL (https://…)', 'https://');
+		if (!raw) return;
+		const url = raw.trim();
+		if (!/^https?:\/\/|^mailto:/i.test(url)) return;
+		if (selectedText) {
+			document.execCommand('createLink', false, url);
+		} else {
+			const a = document.createElement('a');
+			a.href = url;
+			a.textContent = url;
+			insertNodeAtCaret(a);
+		}
+		syncEditorState();
+	}
+
+	function insertNodeAtCaret(node: Node) {
+		if (!editorEl) return;
+		editorEl.focus();
+		const sel = window.getSelection();
+		if (sel && sel.rangeCount > 0 && editorEl.contains(sel.anchorNode)) {
+			const range = sel.getRangeAt(0);
+			range.deleteContents();
+			range.insertNode(node);
+			range.setStartAfter(node);
+			range.collapse(true);
+			sel.removeAllRanges();
+			sel.addRange(range);
+		} else {
+			editorEl.appendChild(node);
+		}
+	}
+
 	async function insertImages(fileList: FileList | File[]) {
 		const imgs = Array.from(fileList).filter((f) => f.type.startsWith('image/') && f.size > 0);
-		if (!imgs.length) return;
-		const tokens: string[] = [];
+		if (!imgs.length || !editorEl) return;
+		previewMode = false;
+		await tick();
+		editorEl.focus();
 		const added: InlineImg[] = [];
 		for (const file of imgs) {
 			imgCounter += 1;
 			const cid = `img-${imgCounter}`;
-			const alt = file.name.replace(/[\[\]]/g, '') || `image-${imgCounter}.png`;
-			added.push({ cid, file, previewUrl: URL.createObjectURL(file) });
-			tokens.push(`![${alt}](cid:${cid})`);
+			const previewUrl = URL.createObjectURL(file);
+			added.push({ cid, file, previewUrl });
+			const img = document.createElement('img');
+			img.src = previewUrl;
+			img.alt = file.name || `image-${imgCounter}.png`;
+			img.setAttribute('data-cid', cid);
+			img.className = 'inline-img';
+			insertNodeAtCaret(img);
+			const br = document.createElement('br');
+			insertNodeAtCaret(br);
 		}
 		inlineImages = [...inlineImages, ...added];
-		const insert = tokens.join('\n');
-		const el = textEl;
-		if (el) {
-			const start = el.selectionStart ?? bodyText.length;
-			const end = el.selectionEnd ?? bodyText.length;
-			const prefix = start > 0 && !bodyText.slice(0, start).endsWith('\n') ? '\n\n' : '';
-			const suffix = end < bodyText.length && !bodyText.slice(end).startsWith('\n') ? '\n\n' : '\n';
-			bodyText = `${bodyText.slice(0, start)}${prefix}${insert}${suffix}${bodyText.slice(end)}`;
-			const cursor = start + prefix.length + insert.length + suffix.length;
-			await tick();
-			el.focus();
-			el.setSelectionRange(cursor, cursor);
-		} else {
-			bodyText = bodyText ? `${bodyText}\n\n${insert}` : insert;
-		}
+		syncEditorState();
 	}
 
 	function removeInlineImage(cid: string) {
 		const found = inlineImages.find((i) => i.cid === cid);
 		if (found) URL.revokeObjectURL(found.previewUrl);
 		inlineImages = inlineImages.filter((i) => i.cid !== cid);
-		const escaped = cid.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-		bodyText = bodyText
-			.replace(new RegExp(`\\n?!\\[[^\\]]*\\]\\(cid:${escaped}\\)\\n?`, 'g'), '\n')
-			.replace(/\n{3,}/g, '\n\n')
-			.trimStart();
+		if (editorEl) {
+			for (const el of editorEl.querySelectorAll(`img[data-cid="${CSS.escape(cid)}"]`)) {
+				el.remove();
+			}
+			syncEditorState();
+		}
+	}
+
+	function handleEditorKeydown(e: KeyboardEvent) {
+		if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+		const key = e.key.toLowerCase();
+		if (key === 'b') {
+			e.preventDefault();
+			execFormat('bold');
+		} else if (key === 'i') {
+			e.preventDefault();
+			execFormat('italic');
+		} else if (key === 'u') {
+			e.preventDefault();
+			execFormat('underline');
+		} else if (key === 'k') {
+			e.preventDefault();
+			promptLink();
+		}
 	}
 
 	function handlePaste(e: ClipboardEvent) {
@@ -145,7 +222,17 @@
 			.filter((f): f is File => !!f);
 		if (files.length) {
 			e.preventDefault();
+			e.stopPropagation();
 			void insertImages(files);
+			return;
+		}
+		// Paste plain text cleanly so external background colors/fonts don't pollute the email.
+		const plain = e.clipboardData?.getData('text/plain');
+		if (plain !== undefined) {
+			e.preventDefault();
+			e.stopPropagation();
+			document.execCommand('insertText', false, plain);
+			syncEditorState();
 		}
 	}
 
@@ -154,79 +241,94 @@
 		const files = Array.from(e.dataTransfer?.files ?? []).filter((f) => f.type.startsWith('image/'));
 		if (files.length) {
 			e.preventDefault();
+			e.stopPropagation();
 			void insertImages(files);
 		}
 	}
 
-	async function wrapSelection(marker: string) {
-		const el = textEl;
-		if (!el) return;
-		const start = el.selectionStart ?? bodyText.length;
-		const end = el.selectionEnd ?? bodyText.length;
-		const selected = bodyText.slice(start, end);
-		const mLen = marker.length;
-		// Toggle off if already wrapped with the same marker.
-		const wrappedInside = selected.length >= mLen * 2 && selected.startsWith(marker) && selected.endsWith(marker);
-		const wrappedOutside =
-			start >= mLen &&
-			bodyText.slice(start - mLen, start) === marker &&
-			bodyText.slice(end, end + mLen) === marker;
-		if (wrappedOutside) {
-			bodyText = `${bodyText.slice(0, start - mLen)}${selected}${bodyText.slice(end + mLen)}`;
-			await tick();
-			el.focus();
-			el.setSelectionRange(start - mLen, end - mLen);
+	/** Converts the WYSIWYG DOM into clean sendable HTML (using cid: URLs) + readable Markdown/plain text. */
+	function serializeEditor(): { html: string; text: string; activeCids: Set<string> } {
+		if (!editorEl) return { html: '', text: '', activeCids: new Set() };
+		const clone = editorEl.cloneNode(true) as HTMLDivElement;
+		const activeCids = new Set<string>();
+		for (const img of clone.querySelectorAll('img[data-cid]')) {
+			const cid = img.getAttribute('data-cid') ?? '';
+			if (!cid) {
+				img.remove();
+				continue;
+			}
+			activeCids.add(cid);
+			img.setAttribute('src', `cid:${cid}`);
+			img.removeAttribute('data-cid');
+			img.removeAttribute('class');
+		}
+		const html = clone.innerHTML.trim();
+
+		const toText = (node: Node): string => {
+			if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? '';
+			if (node.nodeType !== Node.ELEMENT_NODE) return '';
+			const el = node as HTMLElement;
+			const tag = el.tagName.toLowerCase();
+			if (tag === 'br') return '\n';
+			if (tag === 'img') {
+				const src = el.getAttribute('src') ?? '';
+				const alt = el.getAttribute('alt') || 'image';
+				return src.startsWith('cid:') ? `\n![${alt}](${src})\n` : '';
+			}
+			const inner = Array.from(el.childNodes).map(toText).join('');
+			if (tag === 'strong' || tag === 'b') return inner.trim() ? `**${inner}**` : inner;
+			if (tag === 'em' || tag === 'i') return inner.trim() ? `*${inner}*` : inner;
+			if (tag === 'a') {
+				const href = el.getAttribute('href') ?? '';
+				return href && inner.trim() ? `[${inner.trim()}](${href})` : inner;
+			}
+			if (tag === 'li') return `- ${inner.trim()}\n`;
+			if (tag === 'ul' || tag === 'ol') return `\n${inner}\n`;
+			if (tag === 'p' || tag === 'div' || /^h[1-4]$/.test(tag)) return `${inner}\n`;
+			return inner;
+		};
+		const text = Array.from(clone.childNodes)
+			.map(toText)
+			.join('')
+			.replace(/\n{3,}/g, '\n\n')
+			.trim();
+		return { html, text, activeCids };
+	}
+
+	function togglePreview() {
+		if (!previewMode && editorEl) {
+			previewHtml = editorEl.innerHTML;
+		}
+		previewMode = !previewMode;
+	}
+
+	const recipientSummary = $derived.by(() => {
+		const parts: string[] = [];
+		if (to.trim()) parts.push(`To: ${to.trim()}`);
+		if (cc.trim()) parts.push(`Cc: ${cc.trim()}`);
+		const bccParts: string[] = [];
+		if (audience === 'members') bccParts.push(`Official members (${data.memberCount})`);
+		else if (audience === 'students') bccParts.push(`Students — no ForwardFest (${data.studentCount})`);
+		if (bcc.trim()) bccParts.push(bcc.trim());
+		if (bccParts.length) parts.push(`Bcc: ${bccParts.join(', ')}`);
+		return parts;
+	});
+
+	// Keeps the draft in place if validation or sending fails; serializes WYSIWYG HTML + active inline images.
+	const submit: SubmitFunction = ({ formData, submitter, cancel }) => {
+		syncEditorState();
+		const { html, text, activeCids } = serializeEditor();
+		if (!text && activeCids.size === 0) {
+			bodyError = 'Write a message or insert an image before sending.';
+			previewMode = false;
+			editorEl?.focus();
+			cancel();
 			return;
 		}
-		if (wrappedInside) {
-			const inner = selected.slice(mLen, -mLen);
-			bodyText = `${bodyText.slice(0, start)}${inner}${bodyText.slice(end)}`;
-			await tick();
-			el.focus();
-			el.setSelectionRange(start, start + inner.length);
-			return;
-		}
-		const replacement = `${marker}${selected}${marker}`;
-		bodyText = `${bodyText.slice(0, start)}${replacement}${bodyText.slice(end)}`;
-		await tick();
-		el.focus();
-		if (selected) el.setSelectionRange(start + mLen, end + mLen);
-		else el.setSelectionRange(start + mLen, start + mLen);
-	}
-
-	async function insertLink() {
-		const el = textEl;
-		if (!el) return;
-		const start = el.selectionStart ?? bodyText.length;
-		const end = el.selectionEnd ?? bodyText.length;
-		const selected = bodyText.slice(start, end) || 'link text';
-		const url = 'https://';
-		const replacement = `[${selected}](${url})`;
-		bodyText = `${bodyText.slice(0, start)}${replacement}${bodyText.slice(end)}`;
-		const urlStart = start + selected.length + 3;
-		await tick();
-		el.focus();
-		el.setSelectionRange(urlStart, urlStart + url.length);
-	}
-
-	function handleBodyKeydown(e: KeyboardEvent) {
-		if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
-		const key = e.key.toLowerCase();
-		if (key === 'b') {
-			e.preventDefault();
-			void wrapSelection('**');
-		} else if (key === 'i') {
-			e.preventDefault();
-			void wrapSelection('*');
-		} else if (key === 'k') {
-			e.preventDefault();
-			void insertLink();
-		}
-	}
-
-	// Keeps the draft in place if validation or sending fails; appends pasted/inserted inline images.
-	const submit: SubmitFunction = ({ formData, submitter }) => {
+		formData.set('text', text || '[Image]');
+		formData.set('html', html);
 		for (const img of inlineImages) {
+			if (!activeCids.has(img.cid)) continue;
 			formData.append('inline_image', img.file, img.file.name || `${img.cid}.png`);
 			formData.append('inline_cid', img.cid);
 		}
@@ -344,22 +446,33 @@
 			<label for="compose-subject">Subject</label>
 			<input id="compose-subject" name="subject" bind:this={subjectEl} bind:value={subject} required maxlength={500} autocomplete="off" />
 		</div>
+
 		<div class="body-tools">
-			<button type="button" class="btn small ghost fmt-btn" title="Bold (⌘B)" onclick={() => wrapSelection('**')}><strong>B</strong></button>
-			<button type="button" class="btn small ghost fmt-btn" title="Italic (⌘I)" onclick={() => wrapSelection('*')}><em>I</em></button>
-			<button type="button" class="btn small ghost" title="Insert link (⌘K)" onclick={insertLink}>Link</button>
+			<button type="button" class="btn small ghost fmt-btn" title="Bold (⌘B)" onmousedown={(e) => e.preventDefault()} onclick={() => execFormat('bold')}><strong>B</strong></button>
+			<button type="button" class="btn small ghost fmt-btn" title="Italic (⌘I)" onmousedown={(e) => e.preventDefault()} onclick={() => execFormat('italic')}><em>I</em></button>
+			<button type="button" class="btn small ghost fmt-btn" title="Underline (⌘U)" onmousedown={(e) => e.preventDefault()} onclick={() => execFormat('underline')}><u>U</u></button>
+			<button type="button" class="btn small ghost" title="Bullet list" onmousedown={(e) => e.preventDefault()} onclick={() => execFormat('insertUnorderedList')}>• List</button>
+			<button type="button" class="btn small ghost" title="Insert link (⌘K)" onmousedown={(e) => e.preventDefault()} onclick={promptLink}>Link</button>
 			<button type="button" class="btn small ghost" onclick={() => imgInputEl?.click()}>+ Image</button>
-			<span class="muted small">⌘B bold · ⌘I italic · paste (⌘V) or drag images</span>
+			<button type="button" class="btn small {previewMode ? 'primary' : 'ghost'} preview-toggle" onclick={togglePreview}>
+				{previewMode ? 'Back to edit' : 'Preview email'}
+			</button>
 		</div>
-		<textarea
-			name="text"
-			rows="10"
-			aria-label="Message"
-			placeholder="Write your email…"
+
+		<div
+			class="rich-editor"
+			class:is-empty={bodyEmpty}
 			class:drag-over={draggingImg}
-			bind:this={textEl}
-			bind:value={bodyText}
-			onkeydown={handleBodyKeydown}
+			hidden={previewMode}
+			contenteditable="true"
+			role="textbox"
+			tabindex="0"
+			aria-multiline="true"
+			aria-label="Message"
+			data-placeholder="Write your email… (⌘B bold, ⌘I italic, paste or drag images)"
+			bind:this={editorEl}
+			oninput={syncEditorState}
+			onkeydown={handleEditorKeydown}
 			onpaste={handlePaste}
 			ondragover={(e) => {
 				if (Array.from(e.dataTransfer?.items ?? []).some((i) => i.type.startsWith('image/'))) {
@@ -369,9 +482,30 @@
 			}}
 			ondragleave={() => (draggingImg = false)}
 			ondrop={handleDrop}
-			required
-		></textarea>
-		{#if inlineImages.length > 0}
+		></div>
+
+		{#if previewMode}
+			<div class="email-preview-card" aria-label="Email preview">
+				<div class="preview-meta">
+					<div><strong>Agentic AI UW</strong> <span class="preview-muted">&lt;{data.address}&gt;</span></div>
+					{#each recipientSummary as line}
+						<div class="preview-muted">{line}</div>
+					{/each}
+					<div class="preview-subject">{subject || '(no subject)'}</div>
+				</div>
+				<div class="preview-body">
+					{#if previewHtml.trim()}
+						{@html previewHtml}
+					{:else}
+						<p class="preview-muted">(empty message)</p>
+					{/if}
+				</div>
+			</div>
+		{/if}
+
+		{#if bodyError}<p class="bad small" style="margin: 0;">{bodyError}</p>{/if}
+
+		{#if inlineImages.length > 0 && !previewMode}
 			<div class="inline-strip" aria-label="Inline images">
 				{#each inlineImages as img (img.cid)}
 					<div class="inline-thumb">
@@ -563,15 +697,109 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 6px 8px;
+		gap: 6px;
 	}
 	.fmt-btn {
 		min-width: 30px;
 		padding-inline: 8px;
 	}
-	textarea.drag-over {
+	.preview-toggle {
+		margin-left: auto;
+	}
+	.rich-editor {
+		position: relative;
+		min-height: 240px;
+		max-height: 60vh;
+		overflow-y: auto;
+		overflow-x: hidden;
+		padding: 12px 14px;
+		border-radius: var(--radius-sm);
+		border: 1px solid var(--line-strong);
+		background: var(--bg);
+		color: var(--fg);
+		font: 15px/1.55 var(--sans);
+		overflow-wrap: anywhere;
+		word-break: break-word;
+		box-shadow: var(--shadow-sm);
+		transition: border-color 0.12s, box-shadow 0.12s;
+	}
+	.rich-editor:focus {
+		outline: none;
 		border-color: var(--accent);
 		box-shadow: var(--ring);
+	}
+	.rich-editor.drag-over {
+		border-color: var(--accent);
+		box-shadow: var(--ring);
+	}
+	.rich-editor.is-empty::before {
+		content: attr(data-placeholder);
+		color: var(--faint);
+		pointer-events: none;
+	}
+	.rich-editor :global(img.inline-img),
+	.rich-editor :global(img) {
+		display: block;
+		max-width: 100%;
+		height: auto;
+		border-radius: 8px;
+		margin: 10px 0;
+		border: 1px solid var(--line);
+	}
+	.rich-editor :global(a) {
+		color: var(--accent);
+		text-decoration: underline;
+	}
+	.rich-editor :global(ul),
+	.rich-editor :global(ol) {
+		margin: 6px 0;
+		padding-left: 22px;
+	}
+	.email-preview-card {
+		border-radius: var(--radius-sm);
+		border: 1px solid var(--line-strong);
+		background: var(--bg);
+		color: var(--fg);
+		overflow: hidden;
+	}
+	.preview-meta {
+		padding: 12px 16px;
+		background: var(--surface-2);
+		border-bottom: 1px solid var(--line);
+		font-size: 13px;
+		line-height: 1.45;
+		display: grid;
+		gap: 2px;
+	}
+	.preview-muted {
+		color: var(--muted);
+	}
+	.preview-subject {
+		margin-top: 4px;
+		font-size: 16px;
+		font-weight: 700;
+		color: var(--fg);
+	}
+	.preview-body {
+		padding: 16px;
+		font: 15px/1.55 var(--sans);
+		overflow-wrap: anywhere;
+	}
+	.preview-body :global(img) {
+		display: block;
+		max-width: 100%;
+		height: auto;
+		border-radius: 8px;
+		margin: 10px 0;
+	}
+	.preview-body :global(a) {
+		color: var(--accent);
+		text-decoration: underline;
+	}
+	.preview-body :global(ul),
+	.preview-body :global(ol) {
+		margin: 8px 0;
+		padding-left: 22px;
 	}
 	.inline-strip {
 		display: flex;

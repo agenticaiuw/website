@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import type { Env, SendEmailBinding } from '../src/lib/types.ts';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import { activeMemberEmails, baseSubject, cancelScheduled, htmlToText, frameHtml, messageIds, receiveEmail, recipientsOk, renderComposedBody, replyTargets, scheduledIn, scheduleMessage, scheduleNewMessage, sendDueScheduled, sendMessage, sendNewMessage, splitQuote, studentAudienceEmails, threadById, threadList, threadMessages } from '../src/lib/server/inbox.ts';
+import { activeMemberEmails, baseSubject, cancelScheduled, htmlToText, frameHtml, messageIds, receiveEmail, recipientsOk, renderComposedBody, replyTargets, sanitizeComposedHtml, scheduledIn, scheduleMessage, scheduleNewMessage, sendDueScheduled, sendMessage, sendNewMessage, splitQuote, studentAudienceEmails, threadById, threadList, threadMessages } from '../src/lib/server/inbox.ts';
 import { dayGroup, listDate } from '../src/lib/inbox.ts';
 
 function fakeEnv() {
@@ -494,4 +494,18 @@ test('inline images render with cid in HTML, send as inline attachments, and sur
 	assert.equal(schedMsg.files[0].inline, 1);
 	assert.equal(schedMsg.files[0].content_id, 'img-2');
 	assert.equal((sql.prepare('SELECT COUNT(*) AS n FROM inbox_scheduled').get() as { n: number }).n, 0);
+
+	// WYSIWYG HTML sanitizer keeps safe tags + valid cid images and strips scripts/handlers/bad links.
+	const clean = sanitizeComposedHtml(
+		'<p><b>Bold</b> <i>Italic</i> <a href="https://agenticaiuw.com" onclick="alert(1)">Link</a> <a href="javascript:alert(1)">Bad</a><script>evil()</script><img src="cid:img-1" alt="Flyer" onerror="x()"><img src="cid:unknown" alt="Nope"></p>',
+		new Set(['img-1'])
+	);
+	assert.match(clean, /<b>Bold<\/b>/);
+	assert.match(clean, /<i>Italic<\/i>/);
+	assert.match(clean, /<a href="https:\/\/agenticaiuw\.com"/);
+	assert.ok(!clean.includes('javascript:'));
+	assert.ok(!clean.includes('onclick'));
+	assert.ok(!clean.includes('<script'));
+	assert.match(clean, /<img src="cid:img-1" alt="Flyer"/);
+	assert.ok(!clean.includes('cid:unknown'));
 });
