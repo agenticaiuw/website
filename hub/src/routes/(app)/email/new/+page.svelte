@@ -11,7 +11,19 @@
 	const init = () => ({ to: data.initialTo, subject: data.initialSubject });
 
 	type Audience = '' | 'members' | 'students';
-	type InlineImg = { cid: string; file: File; previewUrl: string };
+	type InlineImg = { cid: string; file: File; previewUrl: string; dataUrl?: string };
+	type SavedDraft = {
+		to: string;
+		cc: string;
+		bcc: string;
+		audience: Audience;
+		subject: string;
+		html: string;
+		showCc: boolean;
+		showBcc: boolean;
+		images?: { cid: string; name: string; type: string; dataUrl: string }[];
+	};
+	const DRAFT_KEY = 'hub:email-draft:new';
 
 	let to = $state(init().to);
 	let cc = $state('');
@@ -25,6 +37,9 @@
 	let previewHtml = $state('');
 	let bodyEmpty = $state(true);
 	let bodyError = $state('');
+	let draftSaved = $state(false);
+	let draftReady = false;
+	let saveTimer: ReturnType<typeof setTimeout> | null = null;
 	let sending = $state<false | 'send' | 'schedule'>(false);
 	let inlineImages = $state<InlineImg[]>([]);
 	let draggingImg = $state(false);
@@ -42,13 +57,139 @@
 	// Outlook's first Schedule send choice: tomorrow, 8 AM.
 	const tomorrow = $derived(`${addDays(todayIn(data.zone), 1)}T08:00`);
 
+	function fileToDataUrl(file: File): Promise<string> {
+		return new Promise((resolve, reject) => {
+			const reader = new FileReader();
+			reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+			reader.onerror = () => reject(reader.error);
+			reader.readAsDataURL(file);
+		});
+	}
+
+	async function dataUrlToFile(dataUrl: string, name: string, type: string): Promise<File> {
+		const res = await fetch(dataUrl);
+		const blob = await res.blob();
+		return new File([blob], name, { type: type || blob.type || 'image/png' });
+	}
+
+	function clearDraft() {
+		if (saveTimer) clearTimeout(saveTimer);
+		draftSaved = false;
+		try {
+			localStorage.removeItem(DRAFT_KEY);
+		} catch {
+			// ignore storage errors
+		}
+	}
+
+	function persistDraftNow() {
+		if (!draftReady) return;
+		const { html, text, activeCids } = serializeEditor();
+		const hasAnything = !!(to.trim() || cc.trim() || bcc.trim() || audience || subject.trim() || text || activeCids.size);
+		if (!hasAnything) {
+			clearDraft();
+			return;
+		}
+		const savedImages = inlineImages
+			.filter((img) => activeCids.has(img.cid) && img.dataUrl)
+			.map((img) => ({ cid: img.cid, name: img.file.name, type: img.file.type, dataUrl: img.dataUrl! }));
+		const payload: SavedDraft = { to, cc, bcc, audience, subject, html, showCc, showBcc, images: savedImages };
+		try {
+			localStorage.setItem(DRAFT_KEY, JSON.stringify(payload));
+			draftSaved = true;
+		} catch {
+			// If embedded images exceed localStorage quota, still save the text & recipients so writing is never lost.
+			try {
+				localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...payload, images: [] }));
+				draftSaved = true;
+			} catch {
+				// ignore
+			}
+		}
+	}
+
+	function scheduleDraftSave() {
+		if (!draftReady) return;
+		if (saveTimer) clearTimeout(saveTimer);
+		saveTimer = setTimeout(persistDraftNow, 250);
+	}
+
+	$effect(() => {
+		// Track reactive header fields so edits to To/Cc/Bcc/Subject/Audience autosave immediately.
+		void [to, cc, bcc, audience, subject, showCc, showBcc, inlineImages.length];
+		scheduleDraftSave();
+	});
+
 	onMount(() => {
-		if (!to) toEl?.focus({ preventScroll: true });
-		else if (!subject) subjectEl?.focus({ preventScroll: true });
-		else editorEl?.focus({ preventScroll: true });
+		const restore = async () => {
+			if (!data.initialTo && !data.initialSubject) {
+				try {
+					const raw = localStorage.getItem(DRAFT_KEY);
+					if (raw) {
+						const d = JSON.parse(raw) as Partial<SavedDraft>;
+						if (typeof d.to === 'string') to = d.to;
+						if (typeof d.cc === 'string') cc = d.cc;
+						if (typeof d.bcc === 'string') bcc = d.bcc;
+						if (d.audience === 'members' || d.audience === 'students') audience = d.audience;
+						if (typeof d.subject === 'string') subject = d.subject;
+						if (d.showCc || d.cc) showCc = true;
+						if (d.showBcc || d.bcc) showBcc = true;
+
+						const restoredImgs: InlineImg[] = [];
+						const urlByCid = new Map<string, string>();
+						for (const item of d.images ?? []) {
+							if (!item?.cid || !item?.dataUrl) continue;
+							try {
+								const file = await dataUrlToFile(item.dataUrl, item.name || `${item.cid}.png`, item.type || 'image/png');
+								const previewUrl = URL.createObjectURL(file);
+								restoredImgs.push({ cid: item.cid, file, previewUrl, dataUrl: item.dataUrl });
+								urlByCid.set(item.cid, previewUrl);
+								const num = Number(item.cid.replace(/^img-/, ''));
+								if (Number.isFinite(num) && num > imgCounter) imgCounter = num;
+							} catch {
+								// skip broken image
+							}
+						}
+						if (restoredImgs.length) inlineImages = restoredImgs;
+						if (editorEl && typeof d.html === 'string' && d.html.trim()) {
+							editorEl.innerHTML = d.html;
+							for (const img of editorEl.querySelectorAll('img')) {
+								const src = img.getAttribute('src') ?? '';
+								const cid = src.startsWith('cid:') ? src.slice(4) : '';
+								const blobUrl = cid ? urlByCid.get(cid) : undefined;
+								if (cid && blobUrl) {
+									img.setAttribute('src', blobUrl);
+									img.setAttribute('data-cid', cid);
+									img.className = 'inline-img';
+								} else if (src.startsWith('cid:')) {
+									img.remove();
+								}
+							}
+							syncEditorState();
+						}
+						draftSaved = true;
+					}
+				} catch {
+					// ignore corrupt localStorage
+				}
+			}
+			draftReady = true;
+			if (!to && !audience) toEl?.focus({ preventScroll: true });
+			else if (!subject) subjectEl?.focus({ preventScroll: true });
+			else editorEl?.focus({ preventScroll: true });
+		};
+		void restore();
+		const flush = () => persistDraftNow();
+		window.addEventListener('beforeunload', flush);
+		window.addEventListener('pagehide', flush);
+		return () => {
+			window.removeEventListener('beforeunload', flush);
+			window.removeEventListener('pagehide', flush);
+		};
 	});
 
 	onDestroy(() => {
+		if (saveTimer) clearTimeout(saveTimer);
 		for (const img of inlineImages) URL.revokeObjectURL(img.previewUrl);
 	});
 
@@ -111,6 +252,7 @@
 			for (const img of removed) URL.revokeObjectURL(img.previewUrl);
 			inlineImages = inlineImages.filter((img) => liveCids.has(img.cid));
 		}
+		scheduleDraftSave();
 	}
 
 	function execFormat(cmd: string, value?: string) {
@@ -170,7 +312,8 @@
 			imgCounter += 1;
 			const cid = `img-${imgCounter}`;
 			const previewUrl = URL.createObjectURL(file);
-			added.push({ cid, file, previewUrl });
+			const dataUrl = file.size <= 3 * 1024 * 1024 ? await fileToDataUrl(file).catch(() => undefined) : undefined;
+			added.push({ cid, file, previewUrl, dataUrl });
 			const img = document.createElement('img');
 			img.src = previewUrl;
 			img.alt = file.name || `image-${imgCounter}.png`;
@@ -333,8 +476,11 @@
 			formData.append('inline_cid', img.cid);
 		}
 		sending = submitter?.getAttribute('formaction')?.includes('schedule') ? 'schedule' : 'send';
-		return async ({ update }) => {
+		return async ({ result, update }) => {
 			sending = false;
+			if (result.type === 'redirect' && /[?&]ok=/.test(result.location)) {
+				clearDraft();
+			}
 			await update();
 		};
 	};
@@ -357,6 +503,7 @@
 		<div class="head-row">
 			<a class="btn ghost back" href={backHref}>Back</a>
 			<h2 class="title">New email</h2>
+			{#if draftSaved}<span class="muted small">Draft saved</span>{/if}
 			<span class="muted small from">From {data.address}</span>
 		</div>
 	</header>
@@ -529,7 +676,7 @@
 					</svg>
 				</button>
 			</span>
-			<a class="btn ghost" href={backHref}>Discard</a>
+			<a class="btn ghost" href={backHref} onclick={clearDraft}>Discard</a>
 		</div>
 		{#if later}
 			<div class="later">
