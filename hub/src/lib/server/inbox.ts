@@ -259,15 +259,16 @@ export async function threadList(db: D1Database, status: 'open' | 'done', query 
 	return rows.map((t) => ({ ...t, preview: splitQuote(t.preview ?? '').text.replace(/\s+/g, ' ').trim().slice(0, 300) }));
 }
 
-/** The Sent folder: every email the hub has sent from the club's address, newest first. Sign-in codes stay out. */
+/** The Sent folder: manual emails sent from the club's address (and optionally automatic Hub emails), newest first. Sign-in codes stay out. */
 export type SentEmail = { id: number; to_email: string; subject: string; kind: string; status: string; error: string; created_at: string };
-export const sentList = (db: D1Database, query = '') => {
+export const sentList = (db: D1Database, query = '', includeAuto = false) => {
 	const q = query.trim();
-	if (!q) return all<SentEmail>(db, "SELECT id, to_email, subject, kind, status, error, created_at FROM email_log WHERE kind != 'login' ORDER BY id DESC LIMIT 150");
+	const kindWhere = includeAuto ? "kind != 'login'" : "kind = 'inbox'";
+	if (!q) return all<SentEmail>(db, `SELECT id, to_email, subject, kind, status, error, created_at FROM email_log WHERE ${kindWhere} ORDER BY id DESC LIMIT 150`);
 	const like = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 	return all<SentEmail>(
 		db,
-		"SELECT id, to_email, subject, kind, status, error, created_at FROM email_log WHERE kind != 'login' AND (to_email LIKE ?1 ESCAPE '\\' OR subject LIKE ?1 ESCAPE '\\' OR kind LIKE ?1 ESCAPE '\\') ORDER BY id DESC LIMIT 150",
+		`SELECT id, to_email, subject, kind, status, error, created_at FROM email_log WHERE ${kindWhere} AND (to_email LIKE ?1 ESCAPE '\\' OR subject LIKE ?1 ESCAPE '\\' OR kind LIKE ?1 ESCAPE '\\') ORDER BY id DESC LIMIT 150`,
 		like
 	);
 };
@@ -638,6 +639,17 @@ export async function sendMessage(env: Env, senderId: number | null, threadId: n
 			}
 		}
 	}
+	// Host inline images at public HTTPS URLs (/s/mail-img/<uuid>) so Outlook, Gmail, and Apple Mail
+	// all render them reliably (Cloudflare Email Sending wraps attachments in multipart/mixed where
+	// Outlook refuses to resolve cid: references).
+	const appBase = (env.APP_URL || 'https://hub.agenticaiuw.com').replace(/\/$/, '');
+	const inlineIds = inlineImages.map(() => crypto.randomUUID());
+	const inlineKeys = inlineIds.map((uid) => `inline/${uid}`);
+	await Promise.all(inlineImages.map((img, i) => env.MAIL.put(inlineKeys[i], img.bytes, { httpMetadata: { contentType: img.type || 'image/png' } })));
+	for (let i = 0; i < inlineImages.length; i++) {
+		const url = `${appBase}/s/mail-img/${inlineIds[i]}`;
+		bodyHtml = bodyHtml.replaceAll(`src="cid:${escape(inlineImages[i].cid)}"`, `src="${escape(url)}"`);
+	}
 	const hasRichHtml = !!sanitizedRich || fallbackRich;
 	const fullHtml = `<div style="font-family:system-ui,sans-serif;line-height:1.55">${bodyHtml}${quoteHtml}</div>`;
 
@@ -656,14 +668,7 @@ export async function sendMessage(env: Env, senderId: number | null, threadId: n
 		},
 		attachments: [
 			...carried.map((f) => ({ filename: cleanName(f.name), content: toBase64(f.bytes), mimeType: f.media_type })),
-			...input.files.map((f) => ({ filename: cleanName(f.name), content: toBase64(f.bytes), mimeType: f.type })),
-			...inlineImages.map((img) => ({
-				filename: cleanName(img.name),
-				content: toBase64(img.bytes),
-				mimeType: img.type,
-				disposition: 'inline' as const,
-				contentId: img.cid
-			}))
+			...input.files.map((f) => ({ filename: cleanName(f.name), content: toBase64(f.bytes), mimeType: f.type }))
 		]
 	};
 	const result = await sendMail(env, to ? { ...mailBase, to: { name: '', email: to }, bcc } : { ...mailBase, bcc });
@@ -689,11 +694,7 @@ export async function sendMessage(env: Env, senderId: number | null, threadId: n
 		result.ok ? '' : (result.error ?? 'Not sent.')
 	);
 	const keys = input.files.map(() => `att/${crypto.randomUUID()}`);
-	const inlineKeys = inlineImages.map(() => `att/${crypto.randomUUID()}`);
-	await Promise.all([
-		...input.files.map((f, i) => env.MAIL.put(keys[i], f.bytes, { httpMetadata: { contentType: f.type } })),
-		...inlineImages.map((img, i) => env.MAIL.put(inlineKeys[i], img.bytes, { httpMetadata: { contentType: img.type } }))
-	]);
+	await Promise.all(input.files.map((f, i) => env.MAIL.put(keys[i], f.bytes, { httpMetadata: { contentType: f.type } })));
 	const kept = [
 		// A forward's files are the same objects as the original's.
 		...carried.map((f) => [f.key, f.name, f.media_type, f.size, '', 0] as const),

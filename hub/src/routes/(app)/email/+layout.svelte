@@ -37,6 +37,7 @@
 		e.preventDefault();
 		const params = new URLSearchParams();
 		if (data.show !== 'open') params.set('show', data.show);
+		if (data.show === 'sent' && data.showAuto) params.set('auto', '1');
 		if (searchText.trim()) params.set('q', searchText.trim());
 		goto(`/email${params.size ? `?${params}` : ''}`, { keepFocus: true });
 	}
@@ -45,8 +46,24 @@
 		searchText = '';
 		const params = new URLSearchParams();
 		if (data.show !== 'open') params.set('show', data.show);
+		if (data.show === 'sent' && data.showAuto) params.set('auto', '1');
 		goto(`/email${params.size ? `?${params}` : ''}`, { keepFocus: true });
 	}
+
+	function toggleAutoSent() {
+		const params = new URLSearchParams();
+		params.set('show', 'sent');
+		if (!data.showAuto) params.set('auto', '1');
+		if (data.q) params.set('q', data.q);
+		goto(`/email?${params}`, { keepFocus: true });
+	}
+
+	const sentHref = (id: number) => {
+		const params = new URLSearchParams();
+		if (data.showAuto) params.set('auto', '1');
+		if (data.q) params.set('q', data.q);
+		return `/email/sent/${id}${params.size ? `?${params}` : ''}`;
+	};
 
 	function toggleThread(id: number, checked: boolean, shiftKey: boolean) {
 		const idx = visibleThreadIds.indexOf(id);
@@ -81,10 +98,18 @@
 			for (const id of activeSelected) fd.append('id', String(id));
 			const res = await fetch('/email/bulk', { method: 'POST', body: fd, headers: { accept: 'application/json' } });
 			if (res.ok) {
+				const movedCurrentOut =
+					current !== null &&
+					activeSelected.includes(current) &&
+					((op === 'done' && data.show === 'open') || (op === 'open' && data.show === 'done'));
 				selected = [];
 				lastIdx = null;
 				selectMode = false;
-				await invalidateAll();
+				if (movedCurrentOut) {
+					await goto(data.show === 'open' ? '/email' : '/email?show=done');
+				} else {
+					await invalidateAll();
+				}
 			}
 		} finally {
 			bulkBusy = false;
@@ -135,7 +160,17 @@
 				<div class="list-tabs">
 					<div class="list-tabs-row">
 						<Tabs label="Folder" options={folders} current={data.show} href={(v) => (v === 'open' ? '/email' : `/email?show=${v}`)} />
-						{#if data.show !== 'sent' && data.threads.length > 0}
+						{#if data.show === 'sent'}
+							<button
+								type="button"
+								class="btn small ghost select-toggle"
+								class:active={data.showAuto}
+								title={data.showAuto ? 'Hide automatic Hub emails (reminders, meeting notices, etc.)' : 'Show automatic Hub emails'}
+								onclick={toggleAutoSent}
+							>
+								{data.showAuto ? 'Hide auto' : 'Show auto'}
+							</button>
+						{:else if data.threads.length > 0}
 							<button
 								type="button"
 								class="btn small ghost select-toggle"
@@ -148,6 +183,7 @@
 					</div>
 					<form class="mail-search" method="get" action="/email" onsubmit={submitSearch}>
 						{#if data.show !== 'open'}<input type="hidden" name="show" value={data.show} />{/if}
+						{#if data.show === 'sent' && data.showAuto}<input type="hidden" name="auto" value="1" />{/if}
 						<input
 							type="search"
 							name="q"
@@ -193,12 +229,12 @@
 						<ul class="rows">
 							{#each g.rows as r (r.id)}
 								<li>
-									<a href="/email/sent/{r.id}" class="row" aria-current={r.id === current ? 'page' : undefined}>
+									<a href={sentHref(r.id)} class="row" aria-current={r.id === current ? 'page' : undefined}>
 										<span class="pic" style="--hue: {avatarHue(r.to_email)}" aria-hidden="true">{initials(r.to_email.split(/[\s,]/)[0])}</span>
 										<span class="sender">{r.to_email}</span>
 										<time class="when" datetime={r.created_at}>{listDate(r.created_at, data.zone)}</time>
 										<span class="subject">{r.subject}</span>
-										<span class="preview">{#if r.status !== 'sent'}<span class="pill mail-{r.status}">{r.status}</span> {/if}{r.kind}</span>
+										<span class="preview">{#if r.status !== 'sent'}<span class="pill mail-{r.status}">{r.status}</span> {/if}{r.kind === 'inbox' ? '' : r.kind}</span>
 									</a>
 								</li>
 							{/each}

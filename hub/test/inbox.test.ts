@@ -462,13 +462,11 @@ test('inline images render with cid in HTML, send as inline attachments, and sur
 	);
 	assert.equal(sent.ok, true);
 	assert.equal(deliveries.length, 1);
-	assert.equal(deliveries[0].attachments?.[0].disposition, 'inline');
-	assert.equal(deliveries[0].attachments?.[0].contentId, 'img-1');
-	assert.match(deliveries[0].html ?? '', /<img src="cid:img-1"/);
+	assert.match(deliveries[0].html ?? '', /<img src="https:\/\/hub\.agenticaiuw\.com\/s\/mail-img\/[0-9a-f-]{36}"/);
 	const [msg] = await threadMessages(env.DB, sent.threadId!);
 	assert.equal(msg.files[0].inline, 1);
 	assert.equal(msg.files[0].content_id, 'img-1');
-	assert.match(msg.html, /cid:img-1/);
+	assert.match(msg.html, /\/s\/mail-img\/[0-9a-f-]{36}/);
 
 	// Scheduled email with an inline image preserves it when sent by the cron.
 	const at = Date.parse('2026-12-10T14:00:00Z');
@@ -488,8 +486,7 @@ test('inline images render with cid in HTML, send as inline attachments, and sur
 	);
 	assert.deepEqual(await sendDueScheduled(env, new Date(at)), { sent: 1, failed: 0 });
 	assert.equal(deliveries.length, 2);
-	assert.equal(deliveries[1].attachments?.[0].disposition, 'inline');
-	assert.equal(deliveries[1].attachments?.[0].contentId, 'img-2');
+	assert.match(deliveries[1].html ?? '', /<img src="https:\/\/hub\.agenticaiuw\.com\/s\/mail-img\/[0-9a-f-]{36}"/);
 	const [schedMsg] = await threadMessages(env.DB, schedTid);
 	assert.equal(schedMsg.files[0].inline, 1);
 	assert.equal(schedMsg.files[0].content_id, 'img-2');
