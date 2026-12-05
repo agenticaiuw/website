@@ -348,14 +348,53 @@ export function frameHtml(html: string, files: Pick<InboxAttachment, 'id' | 'con
 
 const escape = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
+const EMAIL_RE = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/;
+
 /** A list of addresses typed into a field, or null if one isn't an address. */
 export function addressList(input: string): string[] | null {
 	const parts = input
 		.split(/[,;\s]+/)
 		.map((s) => s.trim().replace(/^.*<([^>]+)>$/, '$1').toLowerCase())
 		.filter(Boolean);
-	if (parts.some((p) => !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(p))) return null;
+	if (parts.some((p) => !EMAIL_RE.test(p))) return null;
 	return [...new Set(parts)].slice(0, 30);
+}
+
+/** Group 1 (smallest): all active official club members. */
+export async function activeMemberEmails(db: D1Database, excludeEmail = ''): Promise<string[]> {
+	const exclude = excludeEmail.trim().toLowerCase();
+	const rows = await all<{ email: string }>(
+		db,
+		`SELECT DISTINCT lower(trim(email)) AS email
+		 FROM members
+		 WHERE active = 1 AND trim(email) != ''
+		 ORDER BY email`
+	);
+	return rows.map((r) => r.email).filter((e) => e && e !== exclude && EMAIL_RE.test(e));
+}
+
+/**
+ * Group 2 (middle, strict superset of Official members): all active official club members
+ * plus newsletter signups excluding ForwardFest-only signups (who are mostly non-students).
+ */
+export async function studentAudienceEmails(db: D1Database, excludeEmail = ''): Promise<string[]> {
+	const exclude = excludeEmail.trim().toLowerCase();
+	const [members, nl] = await Promise.all([
+		activeMemberEmails(db, exclude),
+		all<{ email: string }>(
+			db,
+			`SELECT DISTINCT lower(trim(email)) AS email
+			 FROM newsletter
+			 WHERE trim(email) != ''
+			   AND NOT (lower(sources) LIKE '%forward%' AND lower(sources) NOT LIKE '%;%')
+			 ORDER BY email`
+		).catch(() => [] as { email: string }[])
+	]);
+	const allSet = new Set<string>(members);
+	for (const r of nl) {
+		if (r.email && r.email !== exclude && EMAIL_RE.test(r.email)) allSet.add(r.email);
+	}
+	return [...allSet].sort();
 }
 
 /** Who a reply goes to by default: the newest outside sender (their Reply-To if they set one), with everyone else on it copied. */
@@ -375,6 +414,8 @@ const toBase64 = (bytes: ArrayBuffer) => {
 	return btoa(s);
 };
 
+export type InlineImageInput = { cid: string; name: string; type: string; bytes: ArrayBuffer };
+
 /** What sendMessage sends: a reply to one email in the thread, that email forwarded, or a new email starting a thread. */
 export type SendInput = {
 	mode: 'reply' | 'forward' | 'new';
@@ -385,6 +426,8 @@ export type SendInput = {
 	bcc: string[];
 	text: string;
 	files: { name: string; type: string; bytes: ArrayBuffer }[];
+	/** Optional images embedded directly in the email body via `![alt](cid:<cid>)`. */
+	inlineImages?: InlineImageInput[];
 };
 
 /** True if the To/Cc/Bcc lists have at least one destination and fit within Cloudflare's per-email visible limit. */
@@ -395,10 +438,71 @@ export function recipientsOk(to: string[], cc: string[], bcc: string[]) {
 }
 
 /** Every file picked in a form, any kind, together under the limit; null if they're too big. */
-export async function pickedFiles(value: unknown) {
+export async function pickedFiles(value: unknown, budget = REPLY_FILES_LIMIT) {
 	const values = (Array.isArray(value) ? value : value === undefined ? [] : [value]).filter((f): f is File => f instanceof File && f.size > 0);
-	if (values.reduce((n, f) => n + f.size, 0) > REPLY_FILES_LIMIT) return null;
+	if (values.reduce((n, f) => n + f.size, 0) > budget) return null;
 	return Promise.all(values.map(async (f) => ({ name: f.name || 'file', type: f.type || 'application/octet-stream', bytes: await f.arrayBuffer() })));
+}
+
+/** Inline images uploaded alongside their cid tokens; must be image/* and fit within budget. */
+export async function pickedInlineImages(fileVal: unknown, cidVal: unknown, budget = REPLY_FILES_LIMIT): Promise<InlineImageInput[] | null> {
+	const rawFiles = (Array.isArray(fileVal) ? fileVal : fileVal === undefined ? [] : [fileVal]).filter((f): f is File => f instanceof File && f.size > 0);
+	const rawCids = (Array.isArray(cidVal) ? cidVal : cidVal === undefined ? [] : [cidVal]).map((v) => String(v ?? '').trim());
+	if (rawFiles.reduce((n, f) => n + f.size, 0) > budget) return null;
+	const out: InlineImageInput[] = [];
+	const used = new Set<string>();
+	for (let i = 0; i < rawFiles.length; i++) {
+		const f = rawFiles[i];
+		if (f.type && !f.type.startsWith('image/')) continue;
+		const baseCid = (rawCids[i] || `img-${i + 1}`).replace(/[^a-zA-Z0-9._@-]/g, '').slice(0, 80) || `img-${i + 1}`;
+		let cid = baseCid;
+		let n = 2;
+		while (used.has(cid)) cid = `${baseCid}-${n++}`;
+		used.add(cid);
+		out.push({ cid, name: f.name || `image-${i + 1}.png`, type: f.type || 'image/png', bytes: await f.arrayBuffer() });
+	}
+	return out;
+}
+
+const INLINE_IMG_RE = /!\[([^\]]*)\]\(cid:([a-zA-Z0-9._@-]+)\)/g;
+
+/** Builds clean HTML + plain-text bodies, substituting `![alt](cid:...)` tokens with inline `<img>` tags. */
+export function renderComposedBody(text: string, inlineImages: Pick<InlineImageInput, 'cid' | 'name'>[] = []) {
+	const byCid = new Map(inlineImages.map((img) => [img.cid, img]));
+	const referenced = new Set<string>();
+	const renderSegment = (seg: string) => {
+		let html = '';
+		let last = 0;
+		for (const m of seg.matchAll(INLINE_IMG_RE)) {
+			const idx = m.index ?? 0;
+			const before = seg.slice(last, idx);
+			if (before) html += escape(before).replace(/\n/g, '<br>');
+			const alt = m[1] || byCid.get(m[2])?.name || 'Image';
+			const cid = m[2];
+			if (byCid.has(cid)) {
+				referenced.add(cid);
+				html += `<img src="cid:${escape(cid)}" alt="${escape(alt)}" style="max-width:100%;height:auto;border-radius:8px;display:block;margin:10px 0" />`;
+			} else {
+				html += escape(m[0]);
+			}
+			last = idx + m[0].length;
+		}
+		const rest = seg.slice(last);
+		if (rest) html += escape(rest).replace(/\n/g, '<br>');
+		return html;
+	};
+	let bodyHtml = text
+		.split(/\n{2,}/)
+		.filter((p) => p.trim())
+		.map((p) => `<p>${renderSegment(p)}</p>`)
+		.join('');
+	for (const img of inlineImages) {
+		if (!referenced.has(img.cid)) {
+			bodyHtml += `<p><img src="cid:${escape(img.cid)}" alt="${escape(img.name)}" style="max-width:100%;height:auto;border-radius:8px;display:block;margin:10px 0" /></p>`;
+		}
+	}
+	const plainText = text.replace(INLINE_IMG_RE, (_, alt: string, cid: string) => (byCid.has(cid) ? `[Image: ${alt || byCid.get(cid)!.name}]` : _));
+	return { bodyHtml, plainText };
 }
 
 const list = (s: string) => s.split(', ').filter(Boolean);
@@ -444,16 +548,15 @@ export async function sendMessage(env: Env, senderId: number | null, threadId: n
 			quoteHtml = `<p style="color:#666">On ${escape(when)}, ${escape(author(env, of))} wrote:</p><blockquote type="cite" style="margin:0 0 0 .8ex;border-left:1px solid #ccc;padding-left:1ex">${escape(quoted).replace(/\n/g, '<br>')}</blockquote>`;
 		}
 	}
-	if (forwarded.reduce((n, f) => n + f.size, 0) + input.files.reduce((n, f) => n + f.bytes.byteLength, 0) > REPLY_FILES_LIMIT)
+	const inlineImages = input.inlineImages ?? [];
+	const totalNewBytes = input.files.reduce((n, f) => n + f.bytes.byteLength, 0) + inlineImages.reduce((n, f) => n + f.bytes.byteLength, 0);
+	if (forwarded.reduce((n, f) => n + f.size, 0) + totalNewBytes > REPLY_FILES_LIMIT)
 		return { ok: false, error: 'The files together have to be under 18 MB.' };
 	const carried = (await Promise.all(forwarded.map(async (f) => ({ ...f, bytes: await (await env.MAIL.get(f.key))?.arrayBuffer() })))).filter(
 		(f): f is typeof f & { bytes: ArrayBuffer } => !!f.bytes
 	);
-	const bodyHtml = input.text
-		.split(/\n{2,}/)
-		.filter((p) => p.trim())
-		.map((p) => `<p>${escape(p).replace(/\n/g, '<br>')}</p>`)
-		.join('');
+	const { bodyHtml, plainText } = renderComposedBody(input.text, inlineImages);
+	const fullHtml = `<div style="font-family:system-ui,sans-serif">${bodyHtml}${quoteHtml}</div>`;
 
 	const [to, ...alsoTo] = input.to;
 	const cc = [...alsoTo, ...input.cc].map((email) => ({ name: '', email }));
@@ -461,8 +564,8 @@ export async function sendMessage(env: Env, senderId: number | null, threadId: n
 	const mailBase = {
 		cc,
 		subject,
-		text: input.text + quoteText,
-		html: `<div style="font-family:system-ui,sans-serif">${bodyHtml}${quoteHtml}</div>`,
+		text: plainText + quoteText,
+		html: fullHtml,
 		kind: 'inbox',
 		headers: {
 			...(!isNew && !forward && of?.message_id ? { 'In-Reply-To': `<${of.message_id}>` } : {}),
@@ -470,15 +573,22 @@ export async function sendMessage(env: Env, senderId: number | null, threadId: n
 		},
 		attachments: [
 			...carried.map((f) => ({ filename: cleanName(f.name), content: toBase64(f.bytes), mimeType: f.media_type })),
-			...input.files.map((f) => ({ filename: cleanName(f.name), content: toBase64(f.bytes), mimeType: f.type }))
+			...input.files.map((f) => ({ filename: cleanName(f.name), content: toBase64(f.bytes), mimeType: f.type })),
+			...inlineImages.map((img) => ({
+				filename: cleanName(img.name),
+				content: toBase64(img.bytes),
+				mimeType: img.type,
+				disposition: 'inline' as const,
+				contentId: img.cid
+			}))
 		]
 	};
 	const result = await sendMail(env, to ? { ...mailBase, to: { name: '', email: to }, bcc } : { ...mailBase, bcc });
 
 	const row = await first<{ id: number }>(
 		env.DB,
-		`INSERT INTO inbox_messages (thread_id, direction, message_id, in_reply_to, refs, from_name, from_email, to_emails, cc_emails, bcc_emails, subject, text, sent_by, error)
-		 VALUES (?, 'out', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+		`INSERT INTO inbox_messages (thread_id, direction, message_id, in_reply_to, refs, from_name, from_email, to_emails, cc_emails, bcc_emails, subject, text, html, sent_by, error)
+		 VALUES (?, 'out', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
 		threadId,
 		// Cloudflare picks the Message-ID; their reply's In-Reply-To names it.
 		result.messageId ?? '',
@@ -490,19 +600,29 @@ export async function sendMessage(env: Env, senderId: number | null, threadId: n
 		input.cc.join(', '),
 		input.bcc.join(', '),
 		subject,
-		input.text + (forward ? quoteText : ''),
+		plainText + (forward ? quoteText : ''),
+		inlineImages.length ? fullHtml : '',
 		senderId,
 		result.ok ? '' : (result.error ?? 'Not sent.')
 	);
 	const keys = input.files.map(() => `att/${crypto.randomUUID()}`);
-	await Promise.all(input.files.map((f, i) => env.MAIL.put(keys[i], f.bytes, { httpMetadata: { contentType: f.type } })));
+	const inlineKeys = inlineImages.map(() => `att/${crypto.randomUUID()}`);
+	await Promise.all([
+		...input.files.map((f, i) => env.MAIL.put(keys[i], f.bytes, { httpMetadata: { contentType: f.type } })),
+		...inlineImages.map((img, i) => env.MAIL.put(inlineKeys[i], img.bytes, { httpMetadata: { contentType: img.type } }))
+	]);
 	const kept = [
 		// A forward's files are the same objects as the original's.
-		...carried.map((f) => [f.key, f.name, f.media_type, f.size] as const),
-		...input.files.map((f, i) => [keys[i], cleanName(f.name), f.type, f.bytes.byteLength] as const)
+		...carried.map((f) => [f.key, f.name, f.media_type, f.size, '', 0] as const),
+		...input.files.map((f, i) => [keys[i], cleanName(f.name), f.type, f.bytes.byteLength, '', 0] as const),
+		...inlineImages.map((img, i) => [inlineKeys[i], cleanName(img.name), img.type, img.bytes.byteLength, img.cid, 1] as const)
 	];
 	if (kept.length)
-		await env.DB.batch(kept.map((k) => env.DB.prepare('INSERT INTO inbox_attachments (message_id, key, name, media_type, size) VALUES (?, ?, ?, ?, ?)').bind(row!.id, ...k)));
+		await env.DB.batch(
+			kept.map((k) =>
+				env.DB.prepare('INSERT INTO inbox_attachments (message_id, key, name, media_type, size, content_id, inline) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(row!.id, ...k)
+			)
+		);
 	if (result.ok) await run(env.DB, "UPDATE inbox_threads SET last_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), unread = 0 WHERE id = ?", threadId);
 	return result;
 }
@@ -515,7 +635,8 @@ export async function sendNewMessage(env: Env, senderId: number | null, subject:
 	const cleanSubject = subject.trim().slice(0, 500);
 	if (!cleanSubject) return { ok: false, error: 'Add a subject.' };
 	if (!recipientsOk(input.to, input.cc, input.bcc)) return { ok: false, error: 'Check the To, Cc and Bcc addresses.' };
-	if (input.files.reduce((n, f) => n + f.bytes.byteLength, 0) > REPLY_FILES_LIMIT)
+	const totalBytes = input.files.reduce((n, f) => n + f.bytes.byteLength, 0) + (input.inlineImages ?? []).reduce((n, f) => n + f.bytes.byteLength, 0);
+	if (totalBytes > REPLY_FILES_LIMIT)
 		return { ok: false, error: 'The files together have to be under 18 MB.' };
 	const row = await first<{ id: number }>(env.DB, "INSERT INTO inbox_threads (subject, status, unread) VALUES (?, 'done', 0) RETURNING id", cleanSubject);
 	const threadId = row!.id;
@@ -541,7 +662,7 @@ export type InboxScheduled = {
 	sender?: string | null;
 };
 
-type WaitingFile = { key: string; name: string; type: string; size: number };
+type WaitingFile = { key: string; name: string; type: string; size: number; inline?: 1; cid?: string };
 
 const waitingFiles = (s: Pick<InboxScheduled, 'files'>): WaitingFile[] => {
 	try {
@@ -553,8 +674,13 @@ const waitingFiles = (s: Pick<InboxScheduled, 'files'>): WaitingFile[] => {
 
 /** Keeps an email to send at sendAt (a UTC time in ms). Its files wait in MAIL under sched/. */
 export async function scheduleMessage(env: Env, senderId: number, threadId: number, input: SendInput, sendAt: number) {
-	const files: WaitingFile[] = input.files.map((f) => ({ key: `sched/${crypto.randomUUID()}`, name: cleanName(f.name), type: f.type, size: f.bytes.byteLength }));
-	await Promise.all(input.files.map((f, i) => env.MAIL.put(files[i].key, f.bytes, { httpMetadata: { contentType: f.type } })));
+	const inlineImages = input.inlineImages ?? [];
+	const files: WaitingFile[] = [
+		...input.files.map((f) => ({ key: `sched/${crypto.randomUUID()}`, name: cleanName(f.name), type: f.type, size: f.bytes.byteLength })),
+		...inlineImages.map((img) => ({ key: `sched/${crypto.randomUUID()}`, name: cleanName(img.name), type: img.type, size: img.bytes.byteLength, inline: 1 as const, cid: img.cid }))
+	];
+	const allBytes = [...input.files.map((f) => ({ bytes: f.bytes, type: f.type })), ...inlineImages.map((img) => ({ bytes: img.bytes, type: img.type }))];
+	await Promise.all(allBytes.map((f, i) => env.MAIL.put(files[i].key, f.bytes, { httpMetadata: { contentType: f.type } })));
 	await run(
 		env.DB,
 		'INSERT INTO inbox_scheduled (thread_id, mode, of_message, to_emails, cc_emails, bcc_emails, text, files, send_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
@@ -629,7 +755,8 @@ export async function sendDueScheduled(env: Env, now = new Date()) {
 			cc: list(s.cc_emails),
 			bcc: list(s.bcc_emails),
 			text: s.text,
-			files: files.flatMap((f, i) => (bodies[i] ? [{ name: f.name, type: f.type, bytes: bodies[i] }] : []))
+			files: files.flatMap((f, i) => (!f.inline && bodies[i] ? [{ name: f.name, type: f.type, bytes: bodies[i] }] : [])),
+			inlineImages: files.flatMap((f, i) => (f.inline && f.cid && bodies[i] ? [{ cid: f.cid, name: f.name, type: f.type, bytes: bodies[i] }] : []))
 		};
 		const result = await sendMessage(env, s.created_by, s.thread_id, input, env.TIMEZONE);
 		if (result.ok) {

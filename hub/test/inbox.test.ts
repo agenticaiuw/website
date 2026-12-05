@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import type { Env, SendEmailBinding } from '../src/lib/types.ts';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import { baseSubject, cancelScheduled, htmlToText, frameHtml, messageIds, receiveEmail, recipientsOk, replyTargets, scheduledIn, scheduleMessage, scheduleNewMessage, sendDueScheduled, sendMessage, sendNewMessage, splitQuote, threadById, threadList, threadMessages } from '../src/lib/server/inbox.ts';
+import { activeMemberEmails, baseSubject, cancelScheduled, htmlToText, frameHtml, messageIds, receiveEmail, recipientsOk, renderComposedBody, replyTargets, scheduledIn, scheduleMessage, scheduleNewMessage, sendDueScheduled, sendMessage, sendNewMessage, splitQuote, studentAudienceEmails, threadById, threadList, threadMessages } from '../src/lib/server/inbox.ts';
 import { dayGroup, listDate } from '../src/lib/inbox.ts';
 
 function fakeEnv() {
@@ -379,4 +379,113 @@ test('ticket-prefixed emails without In-Reply-To headers thread together by tick
 	assert.equal(t2, t1);
 	assert.equal(t3, t1);
 	assert.notEqual(other, t1);
+});
+
+test('nested email groups: official members ⊂ students (no ForwardFest-only) and multi-batch BCC delivery works', async () => {
+	const { env, sql } = fakeEnv();
+	sql.exec('DROP TABLE members; CREATE TABLE members (id INTEGER PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL DEFAULT "", active INTEGER NOT NULL DEFAULT 1);');
+	sql.exec('CREATE TABLE newsletter (id INTEGER PRIMARY KEY, email TEXT NOT NULL, sources TEXT NOT NULL DEFAULT "");');
+	sql.exec(`
+		INSERT INTO members (id, name, email, active) VALUES
+			(1, 'Evan', 'eliu59@wisc.edu', 1),
+			(2, 'Club', 'team@agenticaiuw.com', 1),
+			(3, 'Inactive', 'old@wisc.edu', 0),
+			(4, 'New Member', 'newmember@wisc.edu', 1);
+		INSERT INTO newsletter (id, email, sources) VALUES
+			(1, 'eliu59@wisc.edu', 'New member form 2026-05-05'),
+			(2, 'student@wisc.edu', 'Fall kickoff RSVP'),
+			(3, 'ffonly@corp.com', 'ForwardFest talk 2026-08-20'),
+			(4, 'ffandstudent@wisc.edu', 'ForwardFest talk 2026-08-20; Fall kickoff RSVP');
+	`);
+
+	const official = await activeMemberEmails(env.DB, env.MAIL_FROM);
+	assert.deepEqual(official, ['eliu59@wisc.edu', 'newmember@wisc.edu']);
+
+	const students = await studentAudienceEmails(env.DB, env.MAIL_FROM);
+	assert.deepEqual(students, ['eliu59@wisc.edu', 'ffandstudent@wisc.edu', 'newmember@wisc.edu', 'student@wisc.edu']);
+	for (const e of official) assert.ok(students.includes(e), 'every official member must be inside students');
+	assert.ok(!students.includes('ffonly@corp.com'), 'ForwardFest-only signups must be excluded from students');
+
+	// Sending to 81 BCC recipients splits into two batches (50 + 31).
+	const deliveries: Parameters<SendEmailBinding['send']>[0][] = [];
+	env.DEV_MODE = undefined;
+	env.EMAIL = {
+		send: async (m) => {
+			deliveries.push(m);
+			return { messageId: `<batch-${deliveries.length}@agenticaiuw.com>` };
+		}
+	};
+	const eightyOne = Array.from({ length: 81 }, (_, i) => `member${i}@wisc.edu`);
+	const res = await sendNewMessage(env, 1, 'Club update', { to: [], cc: [], bcc: eightyOne, text: 'Hello everyone', files: [] }, 'America/Chicago');
+	assert.equal(res.ok, true);
+	assert.equal(deliveries.length, 2);
+	assert.equal(deliveries[0].bcc?.length, 50);
+	assert.equal(deliveries[1].bcc?.length, 31);
+	assert.equal(deliveries[0].to, undefined);
+});
+
+test('inline images render with cid in HTML, send as inline attachments, and survive scheduled sends', async () => {
+	const { env, sql } = fakeEnv();
+	sql.exec("INSERT INTO members (id, name) VALUES (1, 'Evan Liu')");
+	const deliveries: Parameters<SendEmailBinding['send']>[0][] = [];
+	env.DEV_MODE = undefined;
+	env.EMAIL = {
+		send: async (m) => {
+			deliveries.push(m);
+			return { messageId: `<img-${deliveries.length}@agenticaiuw.com>` };
+		}
+	};
+	const png = new Uint8Array([137, 80, 78, 71]).buffer;
+	const { bodyHtml, plainText } = renderComposedBody('See flyer:\n\n![Flyer](cid:img-1)\n\nThanks!', [{ cid: 'img-1', name: 'flyer.png' }]);
+	assert.match(bodyHtml, /<img src="cid:img-1" alt="Flyer"/);
+	assert.match(plainText, /\[Image: Flyer\]/);
+
+	const sent = await sendNewMessage(
+		env,
+		null,
+		'Demo Day',
+		{
+			to: ['a@wisc.edu'],
+			cc: [],
+			bcc: [],
+			text: 'See flyer:\n\n![Flyer](cid:img-1)',
+			files: [],
+			inlineImages: [{ cid: 'img-1', name: 'flyer.png', type: 'image/png', bytes: png }]
+		},
+		'America/Chicago'
+	);
+	assert.equal(sent.ok, true);
+	assert.equal(deliveries.length, 1);
+	assert.equal(deliveries[0].attachments?.[0].disposition, 'inline');
+	assert.equal(deliveries[0].attachments?.[0].contentId, 'img-1');
+	assert.match(deliveries[0].html ?? '', /<img src="cid:img-1"/);
+	const [msg] = await threadMessages(env.DB, sent.threadId!);
+	assert.equal(msg.files[0].inline, 1);
+	assert.equal(msg.files[0].content_id, 'img-1');
+	assert.match(msg.html, /cid:img-1/);
+
+	// Scheduled email with an inline image preserves it when sent by the cron.
+	const at = Date.parse('2026-12-10T14:00:00Z');
+	const schedTid = await scheduleNewMessage(
+		env,
+		1,
+		'Scheduled Flyer',
+		{
+			to: ['b@wisc.edu'],
+			cc: [],
+			bcc: [],
+			text: 'Coming soon:\n\n![Poster](cid:img-2)',
+			files: [],
+			inlineImages: [{ cid: 'img-2', name: 'poster.png', type: 'image/png', bytes: png }]
+		},
+		at
+	);
+	assert.deepEqual(await sendDueScheduled(env, new Date(at)), { sent: 1, failed: 0 });
+	assert.equal(deliveries.length, 2);
+	assert.equal(deliveries[1].attachments?.[0].disposition, 'inline');
+	assert.equal(deliveries[1].attachments?.[0].contentId, 'img-2');
+	const [schedMsg] = await threadMessages(env.DB, schedTid);
+	assert.equal(schedMsg.files[0].inline, 1);
+	assert.equal(schedMsg.files[0].content_id, 'img-2');
+	assert.equal((sql.prepare('SELECT COUNT(*) AS n FROM inbox_scheduled').get() as { n: number }).n, 0);
 });

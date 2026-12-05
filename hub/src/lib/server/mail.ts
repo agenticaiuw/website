@@ -18,7 +18,7 @@ export type Mail = Destinations & {
 	/** Extra headers Cloudflare allows, like In-Reply-To and References on an inbox reply. It sets Message-ID itself. */
 	headers?: Record<string, string>;
 	/** Files, their content base64. */
-	attachments?: { filename: string; content: string; mimeType: string }[];
+	attachments?: { filename: string; content: string; mimeType: string; disposition?: 'attachment' | 'inline'; contentId?: string }[];
 };
 
 /** messageId: the Message-ID Cloudflare gave the (first) email, without brackets. */
@@ -50,7 +50,13 @@ const message = (env: Env, mail: Mail, fromName?: string) => ({
 	html: mail.html,
 	headers: mail.headers && Object.keys(mail.headers).length ? mail.headers : undefined,
 	attachments: mail.attachments?.length
-		? mail.attachments.map((a) => ({ content: a.content, filename: a.filename, type: a.mimeType, disposition: 'attachment' as const }))
+		? mail.attachments.map((a) => ({
+				content: a.content,
+				filename: a.filename,
+				type: a.mimeType,
+				disposition: a.disposition ?? ('attachment' as const),
+				...(a.contentId ? { contentId: a.contentId } : {})
+			}))
 		: undefined
 });
 

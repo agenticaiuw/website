@@ -10,7 +10,7 @@ import { DEFAULT_TASK_REMINDERS_STR } from '../task-reminders.ts';
 import type { Env, MeetingRow, Member, RosterMember, Subteam, TaskRow, Team, Viewer } from '../types.ts';
 import { all, first, logTask, MEETING_EXPECTED, MEETING_SELECT, meetingTeams, nowIso, run, TASK_SELECT, TASK_VISIBLE, visible } from './db.ts';
 import { recordEdit, snapshotOutreach } from './history.ts';
-import { addressList, recipientsOk, sendNewMessage, threadById, threadList, threadMessages } from './inbox.ts';
+import { activeMemberEmails, addressList, recipientsOk, sendNewMessage, studentAudienceEmails, threadById, threadList, threadMessages } from './inbox.ts';
 import { canRead, latestVersion } from './knowledge.ts';
 import { ALL_LEADS_PATH, ALL_LEADS_SLUG, allLeadsRoster, onAllLeads } from './leads.ts';
 import { addOutreach, bulkDeleteOutreach, bulkUpdateOutreach, isBulkField, listOutreach, outreachById, readOutreach } from './outreach.ts';
@@ -1703,6 +1703,8 @@ const TOOLS: ToolEntry[] = [
 				to: { type: 'string', description: 'Comma-separated recipient addresses' },
 				cc: { type: 'string', description: 'Optional comma-separated Cc addresses' },
 				bcc: { type: 'string', description: 'Optional comma-separated Bcc addresses' },
+				audience: { type: 'string', enum: ['members', 'students'], description: 'Optional nested private-Bcc group: members (active official members) or students (official members + newsletter excluding ForwardFest-only non-students)' },
+				all_members: { type: 'boolean', description: 'Shorthand for audience="members"' },
 				subject: { type: 'string', description: 'Email subject' },
 				text: { type: 'string', description: 'Plain-text email body' }
 			},
@@ -1711,12 +1713,19 @@ const TOOLS: ToolEntry[] = [
 		run: async (env, v, args) => {
 			const to = addressList(s(args.to, 2000));
 			const cc = addressList(s(args.cc, 2000));
-			const bcc = addressList(s(args.bcc, 2000));
+			const bcc = addressList(s(args.bcc, 20_000));
 			const subject = s(args.subject, 500);
 			const text = s(args.text, 50_000);
 			if (!to || !cc || !bcc) throw new Error('Check the To, Cc and Bcc addresses.');
 			const ccOnly = cc.filter((e) => !to.includes(e));
-			const bccOnly = bcc.filter((e) => !to.includes(e) && !ccOnly.includes(e));
+			const aud = args.audience === 'students' ? 'students' : args.audience === 'members' || args.all_members === true ? 'members' : '';
+			const groupBcc =
+				aud === 'students'
+					? await studentAudienceEmails(env.DB, env.MAIL_FROM)
+					: aud === 'members'
+						? await activeMemberEmails(env.DB, env.MAIL_FROM)
+						: [];
+			const bccOnly = [...new Set([...bcc, ...groupBcc])].filter((e) => !to.includes(e) && !ccOnly.includes(e));
 			if (!recipientsOk(to, ccOnly, bccOnly)) throw new Error('Provide at least one valid To or Bcc recipient (at most 50 visible addresses).');
 			if (!subject) throw new Error('subject is required.');
 			if (!text) throw new Error('text is required.');
@@ -1769,6 +1778,8 @@ const TOOLS: ToolEntry[] = [
 				to: { type: 'string' },
 				cc: { type: 'string' },
 				bcc: { type: 'string' },
+				audience: { type: 'string', enum: ['members', 'students'], description: 'Optional private-Bcc group for new emails: members or students' },
+				all_members: { type: 'boolean', description: 'Shorthand for audience="members"' },
 				subject: { type: 'string', description: 'Required for new emails' },
 				text: { type: 'string' },
 				send_at: { type: 'string', description: 'Club local time YYYY-MM-DDTHH:MM' }
@@ -1778,11 +1789,13 @@ const TOOLS: ToolEntry[] = [
 		run: async (_env, _v, args, dispatch) => {
 			const tid = n(args.thread_id);
 			const path = tid ? `/email/${tid}?/schedule` : '/email/new?/schedule';
+			const aud = args.audience === 'students' ? 'students' : args.audience === 'members' || args.all_members === true ? 'members' : '';
 			return dispatch(path, {
 				...(tid ? { mode: args.mode === 'forward' ? 'forward' : 'reply' } : { subject: s(args.subject, 500) }),
 				to: s(args.to, 2000),
 				cc: s(args.cc, 2000),
-				bcc: s(args.bcc, 2000),
+				bcc: s(args.bcc, 20_000),
+				...(!tid && aud ? { audience: aud } : {}),
 				text: s(args.text, 50_000),
 				send_at: s(args.send_at, 20)
 			});

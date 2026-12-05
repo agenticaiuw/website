@@ -17,6 +17,7 @@
 
 	const size = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
 	const line = (s: string) => s.replace(/\s+/g, ' ').trim();
+	const bccList = (s: string) => s.split(',').map((x) => x.trim()).filter(Boolean);
 	const nameOf = (m: Msg) => (m.direction === 'out' ? (m.sender ?? 'Someone') : m.from_name || m.from_email);
 
 	let opened = $state<Record<number, boolean>>({});
@@ -135,7 +136,17 @@
 							{/if}
 							{#if m.to_emails || !m.bcc_emails}<div class="muted small">To: {m.to_emails || '—'}</div>{/if}
 							{#if m.cc_emails}<div class="muted small">Cc: {m.cc_emails}</div>{/if}
-							{#if m.bcc_emails}<div class="muted small">Bcc: {m.bcc_emails}</div>{/if}
+							{#if m.bcc_emails}
+								{@const bccAddrs = bccList(m.bcc_emails)}
+								{#if bccAddrs.length > 4}
+									<details class="bcc-fold muted small">
+										<summary>Bcc: {bccAddrs.length} recipients</summary>
+										<div class="bcc-all">{m.bcc_emails}</div>
+									</details>
+								{:else}
+									<div class="muted small">Bcc: {m.bcc_emails}</div>
+								{/if}
+							{/if}
 						</div>
 						<div class="msg-side">
 							<div class="acts">
@@ -189,7 +200,17 @@
 						<strong>{s.sender ?? 'Someone'}</strong> <span class="muted small">Scheduled for {fullDate(s.send_at, data.zone)}</span>
 						{#if s.to_emails || !s.bcc_emails}<div class="muted small">To: {s.to_emails || '—'}</div>{/if}
 						{#if s.cc_emails}<div class="muted small">Cc: {s.cc_emails}</div>{/if}
-						{#if s.bcc_emails}<div class="muted small">Bcc: {s.bcc_emails}</div>{/if}
+						{#if s.bcc_emails}
+							{@const bccAddrs = bccList(s.bcc_emails)}
+							{#if bccAddrs.length > 4}
+								<details class="bcc-fold muted small">
+									<summary>Bcc: {bccAddrs.length} recipients</summary>
+									<div class="bcc-all">{s.bcc_emails}</div>
+								</details>
+							{:else}
+								<div class="muted small">Bcc: {s.bcc_emails}</div>
+							{/if}
+						{/if}
 					</div>
 					<form method="post" action="?/cancel" class="msg-side">
 						<input type="hidden" name="scheduled" value={s.id} />
@@ -477,6 +498,20 @@
 	}
 	.quote > summary:hover {
 		background: var(--line-strong);
+	}
+	.bcc-fold > summary {
+		cursor: pointer;
+		text-decoration: underline;
+		text-decoration-color: var(--line-strong);
+		text-underline-offset: 2px;
+	}
+	.bcc-all {
+		margin-top: 4px;
+		padding: 8px 10px;
+		border-radius: 8px;
+		background: var(--surface-2);
+		overflow-wrap: anywhere;
+		line-height: 1.45;
 	}
 	.compose {
 		display: grid;

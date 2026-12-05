@@ -1,9 +1,10 @@
 import { redirect } from '@sveltejs/kit';
 import { clubTime, isDate, isTime } from '$lib/dates';
 import { readForm, str, withNotice } from '$lib/server/form';
-import { addressList, pickedFiles, recipientsOk, REPLY_FILES_LIMIT, scheduleNewMessage, sendNewMessage } from '$lib/server/inbox';
+import { activeMemberEmails, addressList, pickedFiles, pickedInlineImages, recipientsOk, REPLY_FILES_LIMIT, scheduleNewMessage, sendNewMessage, studentAudienceEmails } from '$lib/server/inbox';
 import { tooBig } from '$lib/server/meetings';
 import { businessOnly } from '$lib/server/perm';
+import type { Env } from '$lib/types';
 import type { Actions, PageServerLoad } from './$types';
 
 const backUrl = (url: URL) => {
@@ -14,41 +15,58 @@ const backUrl = (url: URL) => {
 /** Compose a new email from the club's shared address in the Inbox reading pane. */
 export const load: PageServerLoad = async ({ url, locals: { env, viewer } }) => {
 	businessOnly(viewer);
+	const [memberEmails, studentEmails] = await Promise.all([
+		activeMemberEmails(env.DB, env.MAIL_FROM).catch(() => []),
+		studentAudienceEmails(env.DB, env.MAIL_FROM).catch(() => [])
+	]);
 	return {
 		title: 'New email',
 		active: 'inbox' as const,
 		dev: !!env.DEV_MODE,
 		configured: !!env.EMAIL,
+		memberCount: memberEmails.length,
+		studentCount: studentEmails.length,
 		initialTo: url.searchParams.get('to')?.trim().slice(0, 2000) ?? '',
 		initialSubject: url.searchParams.get('subject')?.trim().slice(0, 500) ?? ''
 	};
 };
 
 /** Reads and validates a new email form, redirecting back with an error notice if anything is off. */
-async function readNewCompose(request: Request, back: string) {
+async function readNewCompose(request: Request, back: string, env: Env) {
 	if (tooBig(request, REPLY_FILES_LIMIT)) redirect(303, withNotice(back, 'error', 'inbox-files'));
 	const form = await readForm(request);
 	const to = addressList(str(form.to, 2000));
 	const cc = addressList(str(form.cc, 2000));
-	const bcc = addressList(str(form.bcc, 2000));
+	const bcc = addressList(str(form.bcc, 20_000));
+	const audienceRaw = str(form.audience, 20);
+	const audience = audienceRaw === 'students' ? 'students' : audienceRaw === 'members' || str(form.all_members, 10) === '1' ? 'members' : '';
 	const subject = str(form.subject, 500);
 	const text = str(form.text, 50_000);
 	if (!to || !cc || !bcc) redirect(303, withNotice(back, 'error', 'inbox-address'));
 	const ccOnly = cc.filter((e) => !to.includes(e));
-	const bccOnly = bcc.filter((e) => !to.includes(e) && !ccOnly.includes(e));
+	const groupBcc =
+		audience === 'students'
+			? await studentAudienceEmails(env.DB, env.MAIL_FROM)
+			: audience === 'members'
+				? await activeMemberEmails(env.DB, env.MAIL_FROM)
+				: [];
+	const bccOnly = [...new Set([...bcc, ...groupBcc])].filter((e) => !to.includes(e) && !ccOnly.includes(e));
 	if (!recipientsOk(to, ccOnly, bccOnly)) redirect(303, withNotice(back, 'error', 'inbox-address'));
 	if (!subject) redirect(303, withNotice(back, 'error', 'inbox-subject'));
 	if (!text) redirect(303, withNotice(back, 'error', 'inbox-message'));
 	const files = await pickedFiles(form.file);
 	if (!files) redirect(303, withNotice(back, 'error', 'inbox-files'));
-	return { form, subject, input: { to, cc: ccOnly, bcc: bccOnly, text, files } };
+	const usedBytes = files.reduce((n, f) => n + f.bytes.byteLength, 0);
+	const inlineImages = await pickedInlineImages(form.inline_image, form.inline_cid, REPLY_FILES_LIMIT - usedBytes);
+	if (!inlineImages) redirect(303, withNotice(back, 'error', 'inbox-files'));
+	return { form, subject, input: { to, cc: ccOnly, bcc: bccOnly, text, files, inlineImages } };
 }
 
 export const actions: Actions = {
 	send: async ({ request, url, locals: { env, viewer } }) => {
 		businessOnly(viewer);
 		const back = backUrl(url);
-		const { subject, input } = await readNewCompose(request, back);
+		const { subject, input } = await readNewCompose(request, back, env);
 		const sent = await sendNewMessage(env, viewer.id, subject, input, env.TIMEZONE);
 		if (!sent.threadId) redirect(303, withNotice(back, 'error', 'inbox-email-failed'));
 		redirect(303, `/email/${sent.threadId}?${sent.ok ? 'ok=inbox-email-sent' : 'error=inbox-email-failed'}#end`);
@@ -58,7 +76,7 @@ export const actions: Actions = {
 	schedule: async ({ request, url, locals: { env, viewer } }) => {
 		businessOnly(viewer);
 		const back = backUrl(url);
-		const { form, subject, input } = await readNewCompose(request, back);
+		const { form, subject, input } = await readNewCompose(request, back, env);
 		const [date, time] = str(form.send_at, 20).split('T');
 		const at = isDate(date) && isTime(time) ? clubTime(date, time, env.TIMEZONE) : NaN;
 		if (!(at > Date.now() + 60_000 && at < Date.now() + 366 * 86_400_000)) redirect(303, withNotice(back, 'error', 'inbox-when'));
