@@ -276,6 +276,10 @@ export async function siteFeed(db: D1Database, origin = 'https://hub.agenticaiuw
 	for (const a of advisors) {
 		if (boardMembers.some((m) => m.name === a.name)) continue;
 		const title = a.title.trim().toLowerCase() === 'advisor' ? 'Faculty Advisor' : a.title.trim() || 'Faculty Advisor';
+		const slug = a.name
+			.toLowerCase()
+			.replace(/[^a-z0-9]+/g, '-')
+			.replace(/^-+|-+$/g, '');
 		boardMembers.push({
 			name: a.name,
 			title,
@@ -283,7 +287,7 @@ export async function siteFeed(db: D1Database, origin = 'https://hub.agenticaiuw
 			subteam: '',
 			linkedin: a.linkedin,
 			officeHours: '',
-			photo: '',
+			photo: slug ? `/images/board/${slug}.jpg` : '',
 			blurb: ''
 		});
 	}

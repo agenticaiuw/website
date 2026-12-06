@@ -251,16 +251,36 @@
 		updatesOverride = [...displayedUpdates, { member_id: viewerId, name: personName, body: '' }];
 	}
 
+	function isFullscreen(): boolean {
+		const doc = document as Document & { webkitFullscreenElement?: Element | null };
+		return !!(doc.fullscreenElement || doc.webkitFullscreenElement);
+	}
+
 	function startPresent() {
 		presenting = true;
-		document.documentElement.requestFullscreen?.().catch(() => {});
+		// Call fullscreen synchronously inside the user gesture (with Safari webkit fallback) so macOS Safari enters true OS fullscreen.
+		const el = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => Promise<void> | void };
+		try {
+			if (typeof el.requestFullscreen === 'function') {
+				Promise.resolve(el.requestFullscreen()).catch(() => {
+					el.webkitRequestFullscreen?.();
+				});
+			} else {
+				el.webkitRequestFullscreen?.();
+			}
+		} catch {
+			// Fallback overlay still works if fullscreen is blocked.
+		}
 	}
 
 	function stopPresent() {
 		flushSave();
 		presenting = false;
-		if (document.fullscreenElement) {
-			document.exitFullscreen?.().catch(() => {});
+		const doc = document as Document & { webkitExitFullscreen?: () => Promise<void> | void };
+		if (doc.fullscreenElement) {
+			doc.exitFullscreen?.().catch(() => {});
+		} else if (doc.webkitFullscreenElement) {
+			doc.webkitExitFullscreen?.();
 		}
 		if (presentDirty) {
 			presentDirty = false;
@@ -331,8 +351,18 @@
 		};
 		if (!nowStarted) scheduleCheck();
 
+		const onFsChange = () => {
+			if (presenting && !isFullscreen()) {
+				stopPresent();
+			}
+		};
+		document.addEventListener('fullscreenchange', onFsChange);
+		document.addEventListener('webkitfullscreenchange', onFsChange);
+
 		return () => {
 			if (timer) clearTimeout(timer);
+			document.removeEventListener('fullscreenchange', onFsChange);
+			document.removeEventListener('webkitfullscreenchange', onFsChange);
 			flushSave();
 		};
 	});
@@ -496,6 +526,7 @@
 				{actionPeople}
 				{defaultDue}
 				inPresent={true}
+				showToolbar={false}
 				onChange={handleDocChange}
 				onSaveNow={flushSave}
 				onActionCreated={() => { presentDirty = true; }}

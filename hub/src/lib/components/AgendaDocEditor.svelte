@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onDestroy, onMount, tick } from 'svelte';
 	import { Editor } from '@tiptap/core';
+	import { DOMSerializer } from '@tiptap/pm/model';
 	import Image from '@tiptap/extension-image';
 	import Placeholder from '@tiptap/extension-placeholder';
 	import TaskItem from '@tiptap/extension-task-item';
@@ -140,7 +141,7 @@
 		if (!ed) return;
 
 		if (inserted === '- ') {
-			ed.chain().focus().toggleBulletList().run();
+			toggleListSmart(ed, 'bulletList');
 			return;
 		}
 		if (inserted === '- [ ] ') {
@@ -216,6 +217,51 @@
 		if (!editor || readOnly) return;
 		fn(editor);
 		txTick++;
+	}
+
+	/**
+	 * Toggle a bullet or numbered list smartly:
+	 * When inside a checkable agenda item (`taskItem`), NEVER convert the entire agenda's `taskList`!
+	 * Instead, convert only the selected lines (splitting on `<br>` / paragraphs) into a nested list inside that item.
+	 */
+	function toggleListSmart(ed: Editor, listKind: 'bulletList' | 'orderedList') {
+		const tag = listKind === 'orderedList' ? 'ol' : 'ul';
+		if (ed.isActive('taskItem') && !ed.isActive(listKind)) {
+			const { from, to, empty } = ed.state.selection;
+			if (!empty) {
+				const slice = ed.state.doc.slice(from, to);
+				const holder = document.createElement('div');
+				const frag = DOMSerializer.fromSchema(ed.schema).serializeFragment(slice.content);
+				holder.appendChild(frag);
+				const rawLines = holder.innerHTML
+					.replace(/<\/p>\s*<p[^>]*>/gi, '<br>')
+					.replace(/^<p[^>]*>/i, '')
+					.replace(/<\/p>$/i, '')
+					.split(/<br\s*\/?>/i)
+					.map((line) => line.trim())
+					.filter(Boolean);
+				if (rawLines.length) {
+					const itemsHtml = rawLines.map((line) => `<li><p>${line}</p></li>`).join('');
+					ed.chain().focus().deleteRange({ from, to }).insertContent(`<${tag}>${itemsHtml}</${tag}>`).run();
+					return;
+				}
+			} else if (!ed.isActive('bulletList') && !ed.isActive('orderedList')) {
+				ed.chain().focus().insertContent(`<${tag}><li><p></p></li></${tag}>`).run();
+				return;
+			}
+		}
+		if (listKind === 'orderedList') ed.chain().focus().toggleOrderedList().run();
+		else ed.chain().focus().toggleBulletList().run();
+	}
+
+	function appendAgendaItem() {
+		const ed = editor;
+		if (!ed || readOnly) return;
+		if (mode === 'during') {
+			ed.chain().focus('end').insertContent('<blockquote><p></p></blockquote>').run();
+			return;
+		}
+		ed.chain().focus('end').insertContent('<ul data-type="taskList"><li data-type="taskItem" data-checked="false"><p></p></li></ul>').run();
 	}
 
 	function indentList(ed: Editor) {
@@ -395,105 +441,18 @@
 				<button
 					type="button"
 					class="tb-btn"
-					title="Undo (⌘Z)"
-					disabled={!canRun((ed) => ed.can().undo())}
-					onmousedown={(e) => e.preventDefault()}
-					onclick={() => runToolbar((ed) => ed.chain().focus().undo().run())}
-				>↶</button>
-				<button
-					type="button"
-					class="tb-btn"
-					title="Redo (⇧⌘Z)"
-					disabled={!canRun((ed) => ed.can().redo())}
-					onmousedown={(e) => e.preventDefault()}
-					onclick={() => runToolbar((ed) => ed.chain().focus().redo().run())}
-				>↷</button>
-			</div>
-
-			<span class="tb-sep" aria-hidden="true"></span>
-
-			<div class="tb-group">
-				<button
-					type="button"
-					class="tb-btn tb-text"
-					class:active={isActive('heading', { level: 2 })}
-					title="Heading 2"
-					onmousedown={(e) => e.preventDefault()}
-					onclick={() => runToolbar((ed) => ed.chain().focus().toggleHeading({ level: 2 }).run())}
-				>H2</button>
-				<button
-					type="button"
-					class="tb-btn tb-text"
-					class:active={isActive('heading', { level: 3 })}
-					title="Heading 3"
-					onmousedown={(e) => e.preventDefault()}
-					onclick={() => runToolbar((ed) => ed.chain().focus().toggleHeading({ level: 3 }).run())}
-				>H3</button>
-			</div>
-
-			<span class="tb-sep" aria-hidden="true"></span>
-
-			<div class="tb-group">
-				<button
-					type="button"
-					class="tb-btn tb-bold"
-					class:active={isActive('bold')}
-					title="Bold (⌘B)"
-					onmousedown={(e) => e.preventDefault()}
-					onclick={() => runToolbar((ed) => ed.chain().focus().toggleBold().run())}
-				>B</button>
-				<button
-					type="button"
-					class="tb-btn tb-italic"
-					class:active={isActive('italic')}
-					title="Italic (⌘I)"
-					onmousedown={(e) => e.preventDefault()}
-					onclick={() => runToolbar((ed) => ed.chain().focus().toggleItalic().run())}
-				>I</button>
-				<button
-					type="button"
-					class="tb-btn tb-under"
-					class:active={isActive('underline')}
-					title="Underline (⌘U)"
-					onmousedown={(e) => e.preventDefault()}
-					onclick={() => runToolbar((ed) => ed.chain().focus().toggleUnderline().run())}
-				>U</button>
-				<button
-					type="button"
-					class="tb-btn tb-strike"
-					class:active={isActive('strike')}
-					title="Strikethrough"
-					onmousedown={(e) => e.preventDefault()}
-					onclick={() => runToolbar((ed) => ed.chain().focus().toggleStrike().run())}
-				>S</button>
-				<button
-					type="button"
-					class="tb-btn tb-mono"
-					class:active={isActive('code')}
-					title="Inline code"
-					onmousedown={(e) => e.preventDefault()}
-					onclick={() => runToolbar((ed) => ed.chain().focus().toggleCode().run())}
-				>&lt;/&gt;</button>
-			</div>
-
-			<span class="tb-sep" aria-hidden="true"></span>
-
-			<div class="tb-group">
-				<button
-					type="button"
-					class="tb-btn"
-					class:active={isActive('taskList')}
-					title="Checklist"
+					class:active={isActive('taskList') && !isActive('bulletList') && !isActive('orderedList')}
+					title="Agenda item"
 					onmousedown={(e) => e.preventDefault()}
 					onclick={() => runToolbar((ed) => ed.chain().focus().toggleTaskList().run())}
-				>☑</button>
+				>○</button>
 				<button
 					type="button"
 					class="tb-btn"
 					class:active={isActive('bulletList')}
-					title="Bullet list"
+					title="Bullet list (converts selected lines inside an agenda item)"
 					onmousedown={(e) => e.preventDefault()}
-					onclick={() => runToolbar((ed) => ed.chain().focus().toggleBulletList().run())}
+					onclick={() => runToolbar((ed) => toggleListSmart(ed, 'bulletList'))}
 				>•≡</button>
 				<button
 					type="button"
@@ -501,7 +460,7 @@
 					class:active={isActive('orderedList')}
 					title="Numbered list"
 					onmousedown={(e) => e.preventDefault()}
-					onclick={() => runToolbar((ed) => ed.chain().focus().toggleOrderedList().run())}
+					onclick={() => runToolbar((ed) => toggleListSmart(ed, 'orderedList'))}
 				>1.</button>
 				<button
 					type="button"
@@ -526,9 +485,38 @@
 			<div class="tb-group">
 				<button
 					type="button"
+					class="tb-btn tb-bold"
+					class:active={isActive('bold')}
+					title="Bold (⌘B)"
+					onmousedown={(e) => e.preventDefault()}
+					onclick={() => runToolbar((ed) => ed.chain().focus().toggleBold().run())}
+				>B</button>
+				<button
+					type="button"
+					class="tb-btn tb-italic"
+					class:active={isActive('italic')}
+					title="Italic (⌘I)"
+					onmousedown={(e) => e.preventDefault()}
+					onclick={() => runToolbar((ed) => ed.chain().focus().toggleItalic().run())}
+				>I</button>
+				<button
+					type="button"
+					class="tb-btn tb-text"
+					class:active={isActive('heading', { level: 3 })}
+					title="Section heading"
+					onmousedown={(e) => e.preventDefault()}
+					onclick={() => runToolbar((ed) => ed.chain().focus().toggleHeading({ level: 3 }).run())}
+				>H</button>
+			</div>
+
+			<span class="tb-sep" aria-hidden="true"></span>
+
+			<div class="tb-group">
+				<button
+					type="button"
 					class="tb-btn tb-text"
 					class:active={isActive('blockquote')}
-					title="Meeting note callout"
+					title="Blue meeting note"
 					onmousedown={(e) => e.preventDefault()}
 					onclick={() => runToolbar((ed) => ed.chain().focus().toggleBlockquote().run())}
 				>Note</button>
@@ -536,7 +524,7 @@
 					type="button"
 					class="tb-btn tb-text"
 					class:active={isActive('link')}
-					title="Insert / edit link (⌘K)"
+					title="Link (⌘K)"
 					onmousedown={(e) => e.preventDefault()}
 					onclick={promptForLink}
 				>Link</button>
@@ -574,6 +562,12 @@
 	{/if}
 
 	<div class="gdoc-surface" bind:this={mountEl}></div>
+
+	{#if !readOnly && showToolbar && !inPresent}
+		<button type="button" class="gdoc-append-btn" onclick={appendAgendaItem}>
+			{mode === 'during' ? '+ Add a note' : '+ Add agenda item'}
+		</button>
+	{/if}
 </div>
 
 <SlashMenu
@@ -606,15 +600,11 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 4px;
-		padding: 6px 8px;
-		border-radius: 10px;
-		background: color-mix(in srgb, var(--raised) 70%, var(--bg));
-		border: 1px solid var(--line);
-		position: sticky;
-		top: 8px;
-		z-index: 4;
-		backdrop-filter: blur(8px);
+		gap: 3px;
+		padding: 4px 6px;
+		border-radius: 8px;
+		background: color-mix(in srgb, var(--raised) 50%, transparent);
+		border: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
 	}
 	.tb-group {
 		display: inline-flex;
@@ -683,12 +673,26 @@
 	}
 
 	.gdoc-surface {
-		min-height: 180px;
-		padding: 12px 14px;
-		border-radius: 10px;
-		border: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
-		background: color-mix(in srgb, var(--bg) 55%, var(--surface));
+		min-height: 120px;
+		padding: 4px 2px;
 		cursor: text;
+	}
+	.gdoc-append-btn {
+		align-self: flex-start;
+		margin-top: 2px;
+		padding: 5px 6px;
+		border: 0;
+		background: transparent;
+		color: var(--muted);
+		font: 500 0.84rem/1.4 var(--sans);
+		opacity: 0.7;
+		cursor: pointer;
+		border-radius: 6px;
+		transition: opacity 0.14s ease, background-color 0.14s ease;
+	}
+	.gdoc-append-btn:hover {
+		opacity: 1;
+		background: color-mix(in srgb, var(--raised) 50%, transparent);
 	}
 	.gdoc-compact .gdoc-surface {
 		min-height: 44px;
@@ -816,30 +820,43 @@
 		margin: 0.15em 0;
 	}
 
-	/* TipTap Checklist (TaskList / TaskItem) */
+	/* TipTap Checklist (TaskList / TaskItem) — note TipTap v3 live NodeView puts data-checked on <li> without data-type */
 	.gdoc-surface :global(.gdoc-prose ul[data-type='taskList']) {
 		list-style: none;
 		padding-left: 0;
-		margin: 0.4em 0;
+		margin: 0.25em 0;
 	}
 	.gdoc-surface :global(.gdoc-prose ul[data-type='taskList'] ul[data-type='taskList']) {
 		padding-left: 1.55em;
-		margin: 0.15em 0;
+		margin: 0.2em 0;
 	}
-	.gdoc-surface :global(.gdoc-prose li[data-type='taskItem']) {
+	.gdoc-surface :global(.gdoc-prose ul[data-type='taskList'] > li) {
 		display: flex;
 		align-items: flex-start;
-		gap: 0.6em;
-		margin: 0.35em 0;
+		gap: 0.65em;
+		margin: 0;
+		padding: 8px 0;
+		border-bottom: 1px solid color-mix(in srgb, var(--line) 45%, transparent);
 	}
-	.gdoc-surface :global(.gdoc-prose li[data-type='taskItem'] > label) {
+	.gdoc-surface :global(.gdoc-prose ul[data-type='taskList'] > li:last-child) {
+		border-bottom: 0;
+	}
+	.gdoc-surface :global(.gdoc-prose ul[data-type='taskList'] ul[data-type='taskList'] > li) {
+		padding: 4px 0;
+		border-bottom: 0;
+	}
+	.gdoc-surface :global(.gdoc-prose ul[data-type='taskList'] > li > label) {
 		flex: 0 0 auto;
 		display: inline-flex;
 		align-items: center;
-		margin-top: 0.26em;
+		margin: 0.28em 0 0;
+		padding: 0;
 		user-select: none;
 	}
-	.gdoc-surface :global(.gdoc-prose li[data-type='taskItem'] > label input[type='checkbox']) {
+	.gdoc-surface :global(.gdoc-prose ul[data-type='taskList'] > li > label > span) {
+		display: none;
+	}
+	.gdoc-surface :global(.gdoc-prose ul[data-type='taskList'] > li > label input[type='checkbox']) {
 		appearance: none;
 		-webkit-appearance: none;
 		width: 1.05em;
@@ -852,14 +869,14 @@
 		position: relative;
 		transition: background-color 0.14s ease, border-color 0.14s ease;
 	}
-	.gdoc-surface :global(.gdoc-prose li[data-type='taskItem'] > label input[type='checkbox']:hover) {
+	.gdoc-surface :global(.gdoc-prose ul[data-type='taskList'] > li > label input[type='checkbox']:hover) {
 		border-color: var(--fg);
 	}
-	.gdoc-surface :global(.gdoc-prose li[data-type='taskItem'] > label input[type='checkbox']:checked) {
+	.gdoc-surface :global(.gdoc-prose ul[data-type='taskList'] > li > label input[type='checkbox']:checked) {
 		background: color-mix(in srgb, var(--good, #34d399) 22%, var(--surface));
 		border-color: color-mix(in srgb, var(--good, #34d399) 65%, var(--line));
 	}
-	.gdoc-surface :global(.gdoc-prose li[data-type='taskItem'] > label input[type='checkbox']:checked::after) {
+	.gdoc-surface :global(.gdoc-prose ul[data-type='taskList'] > li > label input[type='checkbox']:checked::after) {
 		content: '';
 		position: absolute;
 		left: 0.31em;
@@ -870,11 +887,14 @@
 		border-width: 0 1.8px 1.8px 0;
 		transform: rotate(42deg);
 	}
-	.gdoc-surface :global(.gdoc-prose li[data-type='taskItem'] > div) {
+	.gdoc-surface :global(.gdoc-prose ul[data-type='taskList'] > li > div) {
 		flex: 1 1 auto;
 		min-width: 0;
 	}
-	.gdoc-surface :global(.gdoc-prose li[data-type='taskItem'][data-checked='true'] > div > p) {
+	.gdoc-surface :global(.gdoc-prose ul[data-type='taskList'] > li > div > p:first-child) {
+		margin-top: 0;
+	}
+	.gdoc-surface :global(.gdoc-prose ul[data-type='taskList'] > li[data-checked='true'] > div > p) {
 		text-decoration: line-through;
 		text-decoration-color: color-mix(in srgb, var(--muted) 55%, transparent);
 		color: var(--muted);

@@ -24,10 +24,16 @@
 {#snippet cards()}
 	{#each team.members as m (m.name)}
 		<li data-reveal class="card member">
-			<div class="art" style:--tile={TILE[m.subteam] ?? 'var(--surface-2)'}>
-				<Badge size={128} prop={m.subteam} mood={['business', 'ux', 'design'].includes(m.subteam) ? 'happy' : 'rest'} />
+			<div class="art" class:has-photo={!!m.photo} style:--tile={TILE[m.subteam] ?? 'var(--surface-2)'}>
 				{#if m.photo}
-					<img src={m.photo} alt="" width="64" height="64" loading="lazy" class="photo" />
+					<img src={m.photo} alt={m.name} width="320" height="320" loading="lazy" decoding="async" class="portrait" />
+					{#if m.subteam}
+						<span class="badge-pip" aria-hidden="true">
+							<Badge size={40} prop={m.subteam} mood={['business', 'ux', 'design'].includes(m.subteam) ? 'happy' : 'rest'} sticker={false} />
+						</span>
+					{/if}
+				{:else}
+					<Badge size={128} prop={m.subteam} mood={['business', 'ux', 'design'].includes(m.subteam) ? 'happy' : 'rest'} />
 				{/if}
 			</div>
 			<div class="body">
@@ -80,7 +86,36 @@
 		border-radius: calc(var(--r-lg) - 0.45rem);
 		background: radial-gradient(circle at 50% 35%, color-mix(in oklab, var(--tile) 80%, white 12%), var(--tile) 70%);
 	}
-	.photo { position: absolute; right: 0.75rem; bottom: -1.25rem; width: 3.5rem; height: 3.5rem; border-radius: 50%; border: 3px solid var(--surface); object-fit: cover; }
+	.art.has-photo {
+		padding: 0;
+		aspect-ratio: 1 / 1;
+		overflow: hidden;
+		background: var(--surface-2);
+	}
+	.portrait {
+		display: block;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		object-position: center 20%;
+	}
+	.badge-pip {
+		position: absolute;
+		right: 0.5rem;
+		bottom: 0.5rem;
+		display: grid;
+		place-items: center;
+		width: 2.5rem;
+		height: 2.5rem;
+		border-radius: 999px;
+		background: color-mix(in oklab, var(--surface) 88%, transparent);
+		border: 1.5px solid var(--line-strong);
+		backdrop-filter: blur(6px);
+		box-shadow: 0 4px 12px rgb(0 0 0 / 0.45);
+	}
+	.badge-pip :global(.badge) {
+		width: 2rem !important;
+	}
 	.body { display: flex; flex-direction: column; flex: 1; padding: 1rem 0.8rem 0.6rem; }
 	h3 { font-size: 1.35rem; line-height: 1.2; }
 	.role { margin-top: 0.15rem; font-size: 0.95rem; color: var(--muted); }
