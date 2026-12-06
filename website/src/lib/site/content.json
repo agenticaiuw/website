@@ -502,24 +502,7 @@
 	"partners": {
 		"heading": "Partner with us",
 		"lede": "Sponsor the club, bring us a real problem or speak to our members.",
-		"ways": [
-			{
-				"title": "Sponsors",
-				"body": "Fund an open source AI project built by UW–Madison students, and reach a community of nearly {{stat:discord}}."
-			},
-			{
-				"title": "Companies",
-				"body": "Bring a problem worth solving. Our teams build agents meant for people outside the club."
-			},
-			{
-				"title": "Faculty and researchers",
-				"body": "Work with our Research team on Hive’s architecture, context engineering and local models."
-			},
-			{
-				"title": "Speakers",
-				"body": "Run a talk or workshop for students building agentic AI."
-			}
-		],
+		"ways": [],
 		"supportersHeading": "Supported & advised by",
 		"supporters": [
 			{

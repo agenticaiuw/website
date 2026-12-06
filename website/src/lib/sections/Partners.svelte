@@ -5,19 +5,21 @@
 	const { contact, partners } = site();
 </script>
 
-<!-- One slide: the ways to work with the club and who to email. -->
+<!-- One slide: supporters and who to email. -->
 <Section id="partners" heading={partners.heading} lede={partners.lede} mascot={{ prop: 'business', mood: 'happy' }}>
-	<ul class="ways" role="list" data-stagger>
-		{#each partners.ways as w (w.title)}
-			<li data-reveal class="card way">
-				<h2>{w.title}</h2>
-				<p>{w.body}</p>
-			</li>
-		{/each}
-	</ul>
+	{#if partners.ways.length}
+		<ul class="ways" role="list" data-stagger>
+			{#each partners.ways as w (w.title)}
+				<li data-reveal class="card way">
+					<h2>{w.title}</h2>
+					<p>{w.body}</p>
+				</li>
+			{/each}
+		</ul>
+	{/if}
 
 	{#if partners.supporters.length}
-		<div class="supporters-block" data-reveal>
+		<div class="supporters-block" class:first={!partners.ways.length} data-reveal>
 			{#if partners.supportersHeading}<h2 class="supporters-heading">{partners.supportersHeading}</h2>{/if}
 			<ul class="supporters" role="list" data-stagger>
 				{#each partners.supporters as sup (sup.name)}
@@ -46,6 +48,7 @@
 	.way h2 { font-family: var(--font-sans); font-size: clamp(1.15rem, min(1.75vw, 3.2svh), 1.6rem); font-weight: 800; line-height: 1.15; letter-spacing: -0.02em; }
 	.way p { font-size: clamp(0.98rem, min(1.15vw, 2.2svh), 1.1rem); line-height: 1.55; color: var(--muted); }
 	.supporters-block { margin-top: clamp(1.4rem, 3.8svh, 2.5rem); }
+	.supporters-block.first { margin-top: 0; }
 	.supporters-heading { font-family: var(--font-sans); font-size: clamp(1.3rem, min(2.2vw, 3.8svh), 1.85rem); font-weight: 800; letter-spacing: -0.02em; }
 	.supporters { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(0.75rem, 1.6svh, 1rem); margin-top: clamp(0.75rem, 1.8svh, 1.15rem); list-style: none; padding: 0; }
 	@media (min-width: 720px) { .supporters { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
