@@ -115,12 +115,39 @@
 	let composerRule = $state('');
 	let composerBusy = $state(false);
 	let composerErr = $state('');
+	let composerInputEl = $state<HTMLInputElement | null>(null);
+	let savedInsertPos = $state<number | null>(null);
+
+	function captureInsertPos() {
+		const ed = editor;
+		if (!ed) {
+			savedInsertPos = null;
+			return;
+		}
+		try {
+			const fromPos = ed.state.selection.$from;
+			// Insert right after the current paragraph/textblock so taskItem keeps its required leading paragraph.
+			savedInsertPos = fromPos.depth >= 1 ? fromPos.after() : ed.state.doc.content.size;
+		} catch {
+			savedInsertPos = ed.state.doc.content.size;
+		}
+	}
 
 	export function openInlineComposer(kind: 'ask' | 'decision', prefill = '') {
+		captureInsertPos();
 		inlineComposer = kind;
 		composerTitle = prefill.trim().slice(0, 200);
 		composerRule = '';
 		composerErr = '';
+		tick().then(() => composerInputEl?.focus());
+	}
+
+	function toggleInlineComposer(kind: 'ask' | 'decision') {
+		if (inlineComposer === kind) {
+			inlineComposer = 'none';
+			return;
+		}
+		openInlineComposer(kind);
 	}
 
 	async function submitInlineComposer(e: SubmitEvent) {
@@ -362,7 +389,9 @@
 	function closeSlash() {
 		slashOpen = false;
 		slashQuery = '';
-		tick().then(() => editor?.commands.focus());
+		tick().then(() => {
+			if (inlineComposer === 'none') editor?.commands.focus();
+		});
 	}
 
 	function insertFromSlash(inserted: string) {
@@ -517,14 +546,37 @@
 		return !!editor?.isFocused;
 	}
 
-	/** Inserts an embedded interactive Ask or Proposed Decision card directly at the cursor position and saves immediately. */
+	/** Inserts an embedded interactive Ask or Proposed Decision card right beneath the cursor and saves immediately. */
 	export function insertAgendaBlock(kind: 'ask' | 'decision', blockId: number) {
 		const ed = editor;
 		if (!ed || readOnly || blockId < 1) return;
-		ed.chain().focus().insertContent({ type: 'agendaBlock', attrs: { kind, blockId } }).run();
+		const nodeJson = { type: 'agendaBlock', attrs: { kind, blockId } };
+		const docSize = ed.state.doc.content.size;
+		const pos = savedInsertPos !== null ? Math.max(0, Math.min(savedInsertPos, docSize)) : docSize;
+
+		let ok = ed.chain().focus().insertContentAt(pos, nodeJson).run();
+		if (!ok || !ed.getHTML().includes(`data-id="${blockId}"`)) {
+			// Fallback: insert at top-level right after current block or at end of document.
+			try {
+				const fromPos = ed.state.selection.$from;
+				const topAfter = fromPos.depth >= 1 ? fromPos.after(1) : ed.state.doc.content.size;
+				ok = ed.chain().focus().insertContentAt(Math.min(topAfter, ed.state.doc.content.size), nodeJson).run();
+			} catch {
+				ok = false;
+			}
+		}
+		if (!ok || !ed.getHTML().includes(`data-id="${blockId}"`)) {
+			ed.chain().focus().insertContentAt(ed.state.doc.content.size, nodeJson).run();
+		}
+		savedInsertPos = null;
 		const next = normalizeHtml(ed.getHTML());
 		lastSynced = next;
 		onChange?.(next, true);
+		requestAnimationFrame(() => {
+			mountEl
+				?.querySelector(`[data-hub-block="${kind}"][data-id="${blockId}"], .agenda-block-host:last-of-type`)
+				?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+		});
 	}
 
 	function appendAgendaItem() {
@@ -972,21 +1024,48 @@
 						type="button"
 						class="tb-btn tb-text"
 						class:active={inlineComposer === 'ask'}
-						title="Embed a question right at your cursor (prepare beforehand or live)"
+						title="Embed a question right under your cursor (prepare beforehand or live)"
 						onmousedown={(e) => e.preventDefault()}
-						onclick={() => (inlineComposer = inlineComposer === 'ask' ? 'none' : 'ask')}
+						onclick={() => toggleInlineComposer('ask')}
 					>+ Ask</button>
 					<button
 						type="button"
 						class="tb-btn tb-text"
 						class:active={inlineComposer === 'decision'}
-						title="Embed a Proposed Decision (Not confirmed) right at your cursor"
+						title="Embed a Proposed Decision (Not confirmed) right under your cursor"
 						onmousedown={(e) => e.preventDefault()}
-						onclick={() => (inlineComposer = inlineComposer === 'decision' ? 'none' : 'decision')}
+						onclick={() => toggleInlineComposer('decision')}
 					>+ Decision</button>
 				{/if}
 			</div>
 			</div>
+			{#if inlineComposer !== 'none' && !readOnly}
+				<form class="inline-composer" onsubmit={submitInlineComposer}>
+					<input
+						bind:this={composerInputEl}
+						type="text"
+						maxlength="200"
+						required
+						placeholder={inlineComposer === 'ask'
+							? 'Question to embed at cursor (answers stay hidden until you click Reveal)…'
+							: 'Proposed decision title (embeds as Not confirmed — vote & confirm inside agenda)…'}
+						bind:value={composerTitle}
+					/>
+					{#if inlineComposer === 'decision'}
+						<input
+							type="text"
+							maxlength="400"
+							placeholder="Optional exact rule wording…"
+							bind:value={composerRule}
+						/>
+					{/if}
+					<button type="submit" class="btn small primary" disabled={composerBusy || !composerTitle.trim()}>
+						{composerBusy ? 'Adding…' : inlineComposer === 'ask' ? 'Embed question' : 'Embed decision'}
+					</button>
+					<button type="button" class="btn small ghost" onclick={() => (inlineComposer = 'none')}>Cancel</button>
+					{#if composerErr}<span class="gdoc-upload-err">{composerErr}</span>{/if}
+				</form>
+			{/if}
 		</div>
 		<input
 			bind:this={imageInputEl}
@@ -1004,31 +1083,34 @@
 		{/if}
 	{/if}
 
-	{#if inlineComposer !== 'none' && !readOnly}
-		<form class="inline-composer" onsubmit={submitInlineComposer}>
-			<input
-				type="text"
-				maxlength="200"
-				required
-				placeholder={inlineComposer === 'ask'
-					? 'Question to embed at cursor (answers stay hidden until you click Reveal)…'
-					: 'Proposed decision title (embeds as Not confirmed — vote & confirm inside agenda)…'}
-				bind:value={composerTitle}
-			/>
-			{#if inlineComposer === 'decision'}
+	{#if inlineComposer !== 'none' && !readOnly && !showToolbar}
+		<div class="inline-composer-sticky">
+			<form class="inline-composer" onsubmit={submitInlineComposer}>
 				<input
+					bind:this={composerInputEl}
 					type="text"
-					maxlength="400"
-					placeholder="Optional exact rule wording…"
-					bind:value={composerRule}
+					maxlength="200"
+					required
+					placeholder={inlineComposer === 'ask'
+						? 'Question to embed at cursor (answers stay hidden until you click Reveal)…'
+						: 'Proposed decision title (embeds as Not confirmed — vote & confirm inside agenda)…'}
+					bind:value={composerTitle}
 				/>
-			{/if}
-			<button type="submit" class="btn small primary" disabled={composerBusy || !composerTitle.trim()}>
-				{composerBusy ? 'Adding…' : inlineComposer === 'ask' ? 'Embed question' : 'Embed decision'}
-			</button>
-			<button type="button" class="btn small ghost" onclick={() => (inlineComposer = 'none')}>Cancel</button>
-			{#if composerErr}<span class="gdoc-upload-err">{composerErr}</span>{/if}
-		</form>
+				{#if inlineComposer === 'decision'}
+					<input
+						type="text"
+						maxlength="400"
+						placeholder="Optional exact rule wording…"
+						bind:value={composerRule}
+					/>
+				{/if}
+				<button type="submit" class="btn small primary" disabled={composerBusy || !composerTitle.trim()}>
+					{composerBusy ? 'Adding…' : inlineComposer === 'ask' ? 'Embed question' : 'Embed decision'}
+				</button>
+				<button type="button" class="btn small ghost" onclick={() => (inlineComposer = 'none')}>Cancel</button>
+				{#if composerErr}<span class="gdoc-upload-err">{composerErr}</span>{/if}
+			</form>
+		</div>
 	{/if}
 
 	<div class="gdoc-stage" bind:this={stageEl}>
@@ -1270,15 +1352,22 @@
 		color: var(--fg);
 	}
 
+	.inline-composer-sticky {
+		position: sticky;
+		top: 62px;
+		z-index: 25;
+	}
 	.inline-composer {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 6px;
+		margin-top: 6px;
 		padding: 8px 10px;
 		border-radius: 9px;
-		border: 1px solid var(--line-strong);
-		background: color-mix(in srgb, var(--surface-2) 85%, var(--bg));
+		border: 1px solid color-mix(in srgb, var(--blue, #60a5fa) 45%, var(--line-strong));
+		background: color-mix(in srgb, var(--surface) 96%, var(--bg));
+		box-shadow: 0 10px 28px -10px rgb(0 0 0 / 0.75);
 	}
 	.inline-composer input {
 		flex: 1 1 200px;

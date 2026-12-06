@@ -584,6 +584,10 @@
 			{/if}
 		</div>
 		<div class="agenda-controls">
+			{#if presenting && canManageLive}
+				<button type="button" class="btn small ghost" onclick={() => launchInlineBlock('ask')}>+ Ask</button>
+				<button type="button" class="btn small ghost" onclick={() => launchInlineBlock('decision')}>+ Decision</button>
+			{/if}
 			<div class="seg mode-toggle" role="group" aria-label="What you’re writing">
 				<button type="button" class:active={mode === 'before'} aria-pressed={mode === 'before'} onclick={() => (mode = 'before')}>Agenda</button>
 				<button type="button" class:active={mode === 'during'} class:during-btn={mode === 'during'} aria-pressed={mode === 'during'} onclick={() => (mode = 'during')}>Notes</button>
