@@ -49,7 +49,7 @@
 			<div class="hive-top">
 				<div class="hive-id">
 					<img src="/images/hive-icon.png" alt="" width="64" height="64" class="hive-mark" />
-					<h2 id="home-hive-heading" class="section-h">Our club's main project: {project.title}</h2>
+					<h2 id="home-hive-heading" class="section-h">{project.title}: Our Central Project</h2>
 				</div>
 				<div class="hive-ctas">
 					<a href="/hive/" class="btn btn-red btn-sm">{project.title} <span aria-hidden="true">→</span></a>
@@ -371,53 +371,50 @@
 	}
 	.hive-teams-list {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
-		gap: 0.65rem;
 		margin-top: clamp(1.1rem, 2.5svh, 1.6rem);
-		padding: clamp(1rem, 2.2svh, 1.35rem) 0 0;
+		padding: 0;
 		border-top: 1px solid var(--line);
 		list-style: none;
 	}
+	.hive-teams-list li + li {
+		border-top: 1px solid var(--line);
+	}
 	.hive-team-row {
 		display: flex;
-		align-items: flex-start;
-		gap: 0.7rem;
-		padding: 0.75rem 0.9rem;
-		border-radius: var(--r);
-		border: 1px solid var(--line);
-		background: color-mix(in oklab, var(--surface) 75%, transparent);
-		transition: border-color 0.18s ease, background-color 0.18s ease;
+		align-items: center;
+		gap: clamp(0.85rem, 1.6vw, 1.15rem);
+		padding: clamp(0.85rem, 1.9svh, 1.15rem) 0.25rem;
+		transition: background-color 0.18s ease;
 	}
-	.hive-team-row:hover {
-		border-color: var(--accent);
-		background: var(--surface-2);
+	.hive-team-row:hover .hive-team-copy strong {
+		color: var(--accent);
 	}
 	.pill-badge {
 		display: grid;
 		place-items: center;
-		width: 2.15rem;
-		height: 2.15rem;
-		padding: 0.12rem;
+		width: 2.6rem;
+		height: 2.6rem;
+		padding: 0.14rem;
 		border-radius: 999px;
 		background: var(--surface-2);
 		border: 1px solid var(--line);
 		flex: none;
-		margin-top: 0.05rem;
 	}
 	.hive-team-copy {
 		display: grid;
-		gap: 0.18rem;
+		gap: 0.15rem;
 		min-width: 0;
 	}
 	.hive-team-copy strong {
 		font-family: var(--font-sans);
-		font-size: 0.95rem;
+		font-size: clamp(1.08rem, 1.45vw, 1.25rem);
 		font-weight: 800;
 		color: var(--fg);
+		transition: color 0.18s ease;
 	}
 	.hive-team-copy span {
-		font-size: 0.88rem;
-		line-height: 1.45;
+		font-size: clamp(1rem, 1.3vw, 1.12rem);
+		line-height: 1.5;
 		color: var(--muted);
 	}
 

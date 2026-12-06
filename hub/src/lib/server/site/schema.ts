@@ -166,13 +166,10 @@ export const SECTIONS: Section[] = [
 		key: 'project',
 		title: 'Hive',
 		page: 'Teams',
-		where: 'The top of the Teams page: the project’s goal, this semester’s plan and the link to the code.',
+		where: 'The Hive card on the home page and the Hive page: the project’s goal and the link to the code.',
 		fields: [
-			text('eyebrow', 'Label'),
 			text('title', 'Project name'),
 			rich('goal', 'Goal', 'Wrap words in **double asterisks** to bold them.'),
-			text('semesterLabel', 'This semester heading'),
-			{ t: 'strings', k: 'semester', label: 'This semester', item: 'point' },
 			text('repoCta', 'Code link text'),
 			url('repoHref', 'Code link', 'The GitHub repository. Team code folders link into it.')
 		]

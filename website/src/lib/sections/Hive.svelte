@@ -221,24 +221,6 @@
 	</div>
 </dialog>
 
-<!-- Slide 3: this semester's plan and the code. -->
-<section class="slide hive-plan" aria-labelledby="plan-heading">
-	<div class="shell">
-		<h2 id="plan-heading" class="slide-title" data-reveal>{project.semesterLabel}</h2>
-		<ol class="points" role="list" data-stagger>
-			{#each project.semester as point, i (i)}
-				<li class="card point" data-reveal>
-					<span class="num" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
-					<p>{point}</p>
-				</li>
-			{/each}
-		</ol>
-		<a class="repo" href={project.repoHref} target="_blank" rel="noopener noreferrer" data-reveal>
-			{project.repoCta} <span aria-hidden="true">↗</span><span class="sr-only"> (opens in a new tab)</span>
-		</a>
-	</div>
-</section>
-
 <style>
 	/* ---- download window ---- */
 	.chooser {
