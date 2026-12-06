@@ -183,10 +183,8 @@
 	const trackedAttendees = $derived.by(() => {
 		const all = store.attendees ?? [];
 		if (!all.length) return [] as LiveAttendee[];
-		const hasPresentMarks = all.some((a) => a.status === 'present' || a.status === 'late');
-		if (hasPresentMarks) {
-			return all.filter((a) => a.status === 'present' || a.status === 'late' || submittedIds.has(a.id));
-		}
+		const presentOnly = all.filter((a) => a.status === 'present' || a.status === 'late');
+		if (presentOnly.length > 0) return presentOnly;
 		return all.filter((a) => a.status !== 'absent' && a.status !== 'excused');
 	});
 
@@ -366,7 +364,7 @@
 			<div class="ab-head">
 				<span class="ab-badge ab-badge-ask">Ask</span>
 				<span class="ab-status" class:is-live={round.revealed}>
-					{round.revealed ? 'Revealed' : 'Hidden'} · {round.submittedCount}{trackedAttendees.length > 0 ? `/${trackedAttendees.length}` : ''}
+					{round.revealed ? 'Revealed' : 'Hidden'} · {trackedAttendees.length > 0 ? `${submittedPeople.length}/${trackedAttendees.length}` : round.submittedCount}
 				</span>
 				<div class="ab-actions">
 					{@render blockTimerControl()}

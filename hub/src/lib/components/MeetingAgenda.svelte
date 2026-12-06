@@ -117,12 +117,26 @@
 	});
 	const displayedAgenda = $derived(agendaOverride ?? fullAgenda);
 	const displayedUpdates = $derived(updatesOverride ?? updates);
-	// For meetings that request written updates, include every expected roster member (blank until they write).
+	// Live roster with polled attendance overrides so counts reflect ONLY actual attendees (present/late).
+	let attendanceOverride = $state<Record<number, string | null>>({});
+	const liveRoster = $derived(
+		roster.map((r) => ({
+			...r,
+			status: r.id in attendanceOverride ? attendanceOverride[r.id] : (r.status ?? null)
+		}))
+	);
+	const attendingRoster = $derived.by(() => {
+		const presentOnly = liveRoster.filter((r) => r.status === 'present' || r.status === 'late');
+		if (presentOnly.length > 0) return presentOnly;
+		return liveRoster.filter((r) => r.status !== 'absent' && r.status !== 'excused');
+	});
+
+	// For meetings that request written updates, include expected attending members (excluding absent/excused).
 	const updateCards = $derived.by(() => {
 		const byId = new Map(displayedUpdates.map((u) => [u.member_id, u]));
 		const out: { member_id: number; name: string; body: string }[] = [...displayedUpdates];
 		if (requestsUpdates) {
-			for (const r of roster) {
+			for (const r of attendingRoster) {
 				if (byId.has(r.id)) continue;
 				if (r.id === m.host_id || r.id === m.cohost_id) continue;
 				out.push({ member_id: r.id, name: r.name, body: '' });
@@ -145,7 +159,6 @@
 	let liveRemainingSec = $state(0);
 	let canManageLive = $state(false);
 	let activeTimerVisibleInAgenda = $state(false);
-	let attendanceOverride = $state<Record<number, string | null>>({});
 	let updatesTimerMenu = $state(false);
 	let updatesTimerMin = $state(3);
 	const hasUpdatesTimer = $derived(
@@ -199,11 +212,11 @@
 		liveBlockStore.liveTimer = liveTimerState;
 		liveBlockStore.liveRemainingSec = liveRemainingSec;
 		liveBlockStore.inPresent = presenting;
-		liveBlockStore.rosterCount = roster.length;
-		liveBlockStore.attendees = roster.map((r) => ({
+		liveBlockStore.rosterCount = attendingRoster.length;
+		liveBlockStore.attendees = liveRoster.map((r) => ({
 			id: r.id,
 			name: r.name,
-			status: r.id in attendanceOverride ? attendanceOverride[r.id] : (r.status ?? null)
+			status: r.status
 		}));
 		liveBlockStore.actionPeople = actionPeople;
 		liveBlockStore.defaultDue = defaultDue;
@@ -740,7 +753,7 @@
 			meetingId={m.id}
 			initialState={liveState}
 			timeboxes={agendaTimeboxes}
-			rosterCount={roster.length}
+			rosterCount={attendingRoster.length}
 			inPresent={presenting}
 			{activeTimerVisibleInAgenda}
 			onInsertNotes={insertLiveNotes}
