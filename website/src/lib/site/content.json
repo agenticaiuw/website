@@ -113,39 +113,8 @@
 		"cta": "Read the article"
 	},
 	"reasons": {
-		"heading": "Why we started {{club}}",
-		"items": [
-			{
-				"title": "One club, one large-scale project",
-				"body": "We’re the only CS club on campus where the whole club collaborates on one large-scale project.",
-				"linkLabel": "See the project",
-				"linkHref": "/hive/"
-			},
-			{
-				"title": "An industry-like environment",
-				"body": "Just like a real company, we have product, engineering, research and business teams working together on the same product.",
-				"linkLabel": "",
-				"linkHref": ""
-			},
-			{
-				"title": "Real value for people outside the club",
-				"body": "Most project-based clubs build projects for competitions or demos. We’re building something that actually creates value for people outside the club.",
-				"linkLabel": "",
-				"linkHref": ""
-			},
-			{
-				"title": "An iterative design process",
-				"body": "Products in the industry usually don’t stop after the first version, so why should student projects? We’re continually trying to improve the system.",
-				"linkLabel": "",
-				"linkHref": ""
-			},
-			{
-				"title": "We shoot for the moon",
-				"body": "We’re trying to push the frontier of AI and attempt things that even the industry hasn’t figured out how to solve.",
-				"linkLabel": "",
-				"linkHref": ""
-			}
-		]
+		"heading": "",
+		"items": []
 	},
 	"board": {
 		"heading": "Meet the founding board",
@@ -262,7 +231,8 @@
 				"code": [],
 				"photos": [
 					"https://hub.agenticaiuw.com/api/site/photo/5d53951c-c599-47db-afee-ffc20de7eaf9",
-					"https://hub.agenticaiuw.com/api/site/photo/0e0bb4d5-5c6b-4ec4-b3bd-1b660b5af4fc"
+					"https://hub.agenticaiuw.com/api/site/photo/0e0bb4d5-5c6b-4ec4-b3bd-1b660b5af4fc",
+					"https://hub.agenticaiuw.com/api/site/photo/9ca8cf35-db05-4748-8322-9093a45ae627"
 				]
 			},
 			{
@@ -446,7 +416,14 @@
 			"Anand Indukuri": "https://www.linkedin.com/in/anandindukuri/",
 			"Ife Solarin": "https://www.linkedin.com/in/ifesol/",
 			"Bala Shukla": "https://www.linkedin.com/in/bala-shukla/",
-			"Zahra Moosani": "https://www.linkedin.com/in/zahramoosani/"
+			"Zahra Moosani": "https://www.linkedin.com/in/zahramoosani/",
+			"Yaroslav Ohorodnik": "https://www.linkedin.com/in/yaroslavohorodnik/",
+			"Evan Scamehorn": "https://www.linkedin.com/in/evan-scamehorn-b66a4226a/",
+			"Lokesh Sai Dasari": "https://www.linkedin.com/in/lokesh-sai-dasari-5a6858312/",
+			"Julian Gomes": "https://www.linkedin.com/in/julian-gomes-798058399/",
+			"Yuliia": "https://www.linkedin.com/in/jkuzmych/",
+			"Nakul Solai": "https://www.linkedin.com/in/nakul-solai/",
+			"Arvind Srinivasan": "https://www.linkedin.com/in/arvind-srinivasan6/"
 		}
 	},
 	"events": {
@@ -474,7 +451,7 @@
 				"kind": "Fair",
 				"name": "Fall 2026 Student Organization Fair",
 				"location": "Kohl Center",
-				"body": "We had a table both nights to meet students and answer questions about the club."
+				"body": ""
 			},
 			{
 				"date": "2026-09-15",
@@ -483,7 +460,7 @@
 				"kind": "Fair",
 				"name": "CAI Student Organization Fair",
 				"location": "Morgridge Hall",
-				"body": "A table alongside the 40+ clubs in the College of Computing and Artificial Intelligence."
+				"body": ""
 			},
 			{
 				"date": "2026-09-16",
@@ -492,7 +469,7 @@
 				"kind": "Kickoff",
 				"name": "Fall kickoff meeting",
 				"location": "",
-				"body": "Members met the team, saw what we’re building and found their starting point.",
+				"body": "",
 				"photos": [
 					"https://hub.agenticaiuw.com/api/site/photo/8ad55f3b-3b78-4c10-a08d-aa9c9dd28b3f",
 					"https://hub.agenticaiuw.com/api/site/photo/7d5b44c4-d0a8-41e7-bc6f-d7e7f65befd3"
@@ -616,6 +593,13 @@
 				"group": "Fall 2026 Org Fair",
 				"teamId": 1,
 				"takenAt": "2026-09-10"
+			},
+			{
+				"key": "9ca8cf35-db05-4748-8322-9093a45ae627",
+				"url": "https://hub.agenticaiuw.com/api/site/photo/9ca8cf35-db05-4748-8322-9093a45ae627",
+				"group": "2nd In-person Exec Meeting",
+				"teamId": 1,
+				"takenAt": "2026-09-08"
 			}
 		]
 	},

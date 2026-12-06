@@ -5,6 +5,7 @@
 </script>
 
 <!-- Home page slide: why the club was started, all five reasons on one screen. -->
+{#if reasons.items.length}
 <section id="why" class="slide why scroll-mt-20" aria-labelledby="why-heading">
 	<div class="shell">
 		<header class="head" data-reveal>
@@ -27,6 +28,7 @@
 		</ol>
 	</div>
 </section>
+{/if}
 
 <style>
 	.head { display: flex; align-items: center; gap: clamp(0.75rem, 2vw, 1.25rem); }

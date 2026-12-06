@@ -39,7 +39,7 @@
 		</nav>
 
 		<div class="actions">
-			<a href={memberHub.href} class="btn btn-ghost btn-sm hub-link" title={memberHub.blurb}>{memberHub.label}</a>
+			<a href={memberHub.href} target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm hub-link" title={memberHub.blurb}>{memberHub.label}</a>
 			<a href="/join/" class="btn btn-red btn-sm">Join</a>
 			<button
 				onclick={() => (open = !open)}
@@ -63,7 +63,7 @@
 						<span>{item.label}</span>
 					</a>
 				{/each}
-				<a href={memberHub.href} class="mobile-hub">
+				<a href={memberHub.href} target="_blank" rel="noopener noreferrer" class="mobile-hub">
 					<span>{memberHub.label}</span>
 				</a>
 			</div>

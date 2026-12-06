@@ -4,7 +4,7 @@
 	import Reasons from './Reasons.svelte';
 	import Badge from './Badge.svelte';
 	import { site } from '$lib/site';
-	const { club, vision, stats } = site();
+	const { club, vision, stats, reasons } = site();
 	/* The headline's runs cut into words, so each word can come up on its own. */
 	const words = (t: string) => t.split(/(\s+)/);
 </script>
@@ -51,7 +51,9 @@
 	</div>
 </section>
 
-<Reasons />
+{#if reasons.items.length}
+	<Reasons />
+{/if}
 
 <style>
 	.hero {

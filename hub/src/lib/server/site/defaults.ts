@@ -49,39 +49,8 @@ export default {
 		"cta": "Read the article"
 	},
 	"reasons": {
-		"heading": "Why we started {{club}}",
-		"items": [
-			{
-				"title": "One club, one large-scale project",
-				"body": "We’re the only CS club on campus where the whole club collaborates on one large-scale project.",
-				"linkLabel": "See the project",
-				"linkHref": "/hive/"
-			},
-			{
-				"title": "An industry-like environment",
-				"body": "Just like a real company, we have product, engineering, research and business teams working together on the same product.",
-				"linkLabel": "",
-				"linkHref": ""
-			},
-			{
-				"title": "Real value for people outside the club",
-				"body": "Most project-based clubs build projects for competitions or demos. We’re building something that actually creates value for people outside the club.",
-				"linkLabel": "",
-				"linkHref": ""
-			},
-			{
-				"title": "An iterative design process",
-				"body": "Products in the industry usually don’t stop after the first version, so why should student projects? We’re continually trying to improve the system.",
-				"linkLabel": "",
-				"linkHref": ""
-			},
-			{
-				"title": "We shoot for the moon",
-				"body": "We’re trying to push the frontier of AI and attempt things that even the industry hasn’t figured out how to solve.",
-				"linkLabel": "",
-				"linkHref": ""
-			}
-		]
+		"heading": "",
+		"items": []
 	},
 	"board": {
 		"heading": "Meet the founding board",
@@ -285,7 +254,7 @@ export default {
 				"kind": "Fair",
 				"name": "Fall 2026 Student Organization Fair",
 				"location": "Kohl Center",
-				"body": "We had a table both nights to meet students and answer questions about the club."
+				"body": ""
 			},
 			{
 				"date": "2026-09-15",
@@ -294,7 +263,7 @@ export default {
 				"kind": "Fair",
 				"name": "CAI Student Organization Fair",
 				"location": "Morgridge Hall",
-				"body": "A table alongside the 40+ clubs in the College of Computing and Artificial Intelligence."
+				"body": ""
 			},
 			{
 				"date": "2026-09-16",
@@ -303,7 +272,7 @@ export default {
 				"kind": "Kickoff",
 				"name": "Fall kickoff meeting",
 				"location": "",
-				"body": "Members met the team, saw what we’re building and found their starting point."
+				"body": ""
 			}
 		]
 	},
