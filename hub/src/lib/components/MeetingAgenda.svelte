@@ -145,6 +145,7 @@
 	let liveRemainingSec = $state(0);
 	let canManageLive = $state(false);
 	let activeTimerVisibleInAgenda = $state(false);
+	let attendanceOverride = $state<Record<number, string | null>>({});
 	let liveBlockStore = $state<LiveBlockStore>({
 		meetingId: 0,
 		snap: {
@@ -169,7 +170,11 @@
 		liveBlockStore.meetingId = m.id;
 		liveBlockStore.inPresent = presenting;
 		liveBlockStore.rosterCount = roster.length;
-		liveBlockStore.attendees = roster.map((r) => ({ id: r.id, name: r.name, status: r.status ?? null }));
+		liveBlockStore.attendees = roster.map((r) => ({
+			id: r.id,
+			name: r.name,
+			status: r.id in attendanceOverride ? attendanceOverride[r.id] : (r.status ?? null)
+		}));
 		liveBlockStore.actionPeople = actionPeople;
 		liveBlockStore.defaultDue = defaultDue;
 		liveBlockStore.canCreateAction = canEditUpdates;
@@ -177,6 +182,50 @@
 			invalidateAll().catch(() => {});
 		};
 	});
+
+	/** Merge live-polled written updates, agenda blocks, and attendance without interrupting local typing. */
+	function mergeLiveSnapshot(snap: MeetingLiveSnapshot) {
+		liveBlockStore.snap = snap;
+		if (snap.attendanceById) {
+			attendanceOverride = snap.attendanceById;
+		}
+		if (Array.isArray(snap.updates)) {
+			const current = displayedUpdates;
+			const localById = new Map(current.map((u) => [u.member_id, u]));
+			const merged: { member_id: number; name: string; body: string }[] = [];
+			const seen = new Set<number>();
+			for (const incoming of snap.updates) {
+				seen.add(incoming.member_id);
+				const editingThis = updateTimers.has(incoming.member_id) || !!updateEditors[incoming.member_id]?.isFocused();
+				if (editingThis && localById.has(incoming.member_id)) {
+					merged.push(localById.get(incoming.member_id)!);
+				} else {
+					merged.push({ member_id: incoming.member_id, name: incoming.name, body: incoming.body });
+				}
+				if (presenting && incoming.body.trim().length > 0 && !presentAddedUpdateIds.includes(incoming.member_id)) {
+					presentAddedUpdateIds = [...presentAddedUpdateIds, incoming.member_id];
+				}
+			}
+			// Keep any brand-new local draft update not yet persisted to server.
+			for (const local of current) {
+				if (!seen.has(local.member_id) && (updateTimers.has(local.member_id) || updateEditors[local.member_id]?.isFocused())) {
+					merged.push(local);
+				}
+			}
+			const changed =
+				merged.length !== current.length ||
+				merged.some((u, i) => u.member_id !== current[i]?.member_id || u.body !== current[i]?.body);
+			if (changed) {
+				updatesOverride = merged;
+			}
+		}
+		if (typeof snap.agenda === 'string' && snap.agenda.trim()) {
+			const locallyDirty = pendingText !== null || saveStatus === 'saving' || !!agendaEditor?.isFocused();
+			if (!locallyDirty && snap.agenda !== displayedAgenda) {
+				agendaOverride = snap.agenda;
+			}
+		}
+	}
 
 	$effect(() => {
 		if (liveState && !liveBlockStore.snap.serverNow) {
@@ -593,7 +642,7 @@
 			{activeTimerVisibleInAgenda}
 			onInsertNotes={insertLiveNotes}
 			onLiveStateChange={(st) => {
-				liveBlockStore.snap = st.snap;
+				mergeLiveSnapshot(st.snap);
 				liveTimerState = st.timer;
 				liveRemainingSec = st.remainingSec;
 				canManageLive = st.canManage;

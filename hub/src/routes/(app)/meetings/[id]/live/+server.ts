@@ -1,6 +1,7 @@
 import { error, json } from '@sveltejs/kit';
 import { normalizeScope, type DecisionScope } from '$lib/decisions';
 import { canEditMeeting } from '$lib/perm';
+import { all } from '$lib/server/db';
 import {
 	castDecisionVote,
 	confirmDecision,
@@ -33,14 +34,33 @@ function canManageLive(v: Viewer, m: MeetingRow): boolean {
 	return canEditMeeting(v, m) || v.id === m.host_id || v.id === m.cohost_id || v.leadOf.size > 0;
 }
 
+async function loadLiveExtras(db: D1Database, m: MeetingRow) {
+	const [updates, attRows] = await Promise.all([
+		all<{ member_id: number; name: string; body: string; updated_at: string }>(
+			db,
+			'SELECT u.member_id, mb.name, u.body, u.updated_at FROM meeting_updates u JOIN members mb ON mb.id = u.member_id WHERE u.meeting_id = ? ORDER BY u.updated_at',
+			m.id
+		).catch(() => []),
+		all<{ member_id: number; status: string }>(
+			db,
+			'SELECT member_id, status FROM attendance WHERE meeting_id = ?',
+			m.id
+		).catch(() => [])
+	]);
+	const attendanceById: Record<number, string | null> = {};
+	for (const r of attRows) attendanceById[r.member_id] = r.status;
+	return { updates, agenda: m.agenda, attendanceById };
+}
+
 export const GET: RequestHandler = async ({ params, locals: { env, viewer: v } }) => {
 	const m = await loadMeeting(env, v, params.id);
 	if (!m) error(404, 'Not found');
-	const [snap, decisionsById] = await Promise.all([
+	const [snap, decisionsById, extras] = await Promise.all([
 		getMeetingLiveSnapshot(env.DB, m.id, v.id, canManageLive(v, m)),
-		meetingDecisionBlocks(env.DB, v, m.id, m.agenda)
+		meetingDecisionBlocks(env.DB, v, m.id, m.agenda),
+		loadLiveExtras(env.DB, m)
 	]);
-	return json({ ...snap, decisionsById }, { headers: { 'cache-control': 'no-store' } });
+	return json({ ...snap, decisionsById, ...extras }, { headers: { 'cache-control': 'no-store' } });
 };
 
 export const POST: RequestHandler = async ({ params, request, locals: { env, viewer: v } }) => {
@@ -177,9 +197,10 @@ export const POST: RequestHandler = async ({ params, request, locals: { env, vie
 		return json({ error: e instanceof Error ? e.message : 'Action failed' }, { status: 400 });
 	}
 
-	const [snap, decisionsById] = await Promise.all([
+	const [snap, decisionsById, extras] = await Promise.all([
 		getMeetingLiveSnapshot(env.DB, m.id, v.id, canManage),
-		meetingDecisionBlocks(env.DB, v, m.id, m.agenda)
+		meetingDecisionBlocks(env.DB, v, m.id, m.agenda),
+		loadLiveExtras(env.DB, m)
 	]);
-	return json({ ...snap, decisionsById }, { headers: { 'cache-control': 'no-store' } });
+	return json({ ...snap, decisionsById, ...extras }, { headers: { 'cache-control': 'no-store' } });
 };

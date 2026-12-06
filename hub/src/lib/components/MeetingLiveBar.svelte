@@ -372,7 +372,9 @@
 			nowMs = Date.now();
 		}, 500);
 		const schedulePoll = () => {
-			const ms = hasTimer || round ? 2000 : 5000;
+			const hasEmbedded =
+				Object.keys(snap.roundsById ?? {}).length > 0 || Object.keys(snap.decisionsById ?? {}).length > 0;
+			const ms = hasTimer || round || hasEmbedded || inPresent ? 2000 : 3000;
 			pollTimer = setTimeout(async () => {
 				await pollLive();
 				schedulePoll();

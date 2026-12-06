@@ -59,6 +59,13 @@ export type LiveDecisionBlock = {
 	isPresident: boolean;
 };
 
+export type LiveMeetingUpdate = {
+	member_id: number;
+	name: string;
+	body: string;
+	updated_at: string;
+};
+
 export type MeetingLiveSnapshot = {
 	serverNow: string;
 	canManage: boolean;
@@ -66,6 +73,9 @@ export type MeetingLiveSnapshot = {
 	activeRound: LiveRoundState | null;
 	roundsById?: Record<number, LiveRoundState>;
 	decisionsById?: Record<number, LiveDecisionBlock>;
+	updates?: LiveMeetingUpdate[];
+	agenda?: string;
+	attendanceById?: Record<number, string | null>;
 	recentRounds: Array<{
 		id: number;
 		kind: 'input' | 'vote';

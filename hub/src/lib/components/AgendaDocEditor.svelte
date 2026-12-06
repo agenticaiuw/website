@@ -512,6 +512,11 @@
 		onChange?.(next, true);
 	}
 
+	/** True while the user's cursor is inside this editor (so live polling never clobbers in-progress typing). */
+	export function isFocused(): boolean {
+		return !!editor?.isFocused;
+	}
+
 	/** Inserts an embedded interactive Ask or Proposed Decision card directly at the cursor position and saves immediately. */
 	export function insertAgendaBlock(kind: 'ask' | 'decision', blockId: number) {
 		const ed = editor;
