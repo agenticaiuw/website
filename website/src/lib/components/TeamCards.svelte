@@ -183,7 +183,14 @@
 	}
 
 	/* ---- the picked team ---- */
-	.panel { min-width: 0; padding: clamp(1.25rem, min(2.8vw, 4svh), 2.25rem); background: linear-gradient(180deg, color-mix(in oklab, var(--surface-2) 55%, var(--surface)), var(--surface) 45%); border-color: var(--line); }
+	.panel {
+		--panel-pad: clamp(1.15rem, min(2.8vw, 4svh), 2.25rem);
+		min-width: 0;
+		padding: var(--panel-pad);
+		overflow: clip;
+		background: linear-gradient(180deg, color-mix(in oklab, var(--surface-2) 55%, var(--surface)), var(--surface) 45%);
+		border-color: var(--line);
+	}
 	.panel:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 	:global(.js) .panel.off { display: none; }
 	:global(.js) .panel:not(.off) { animation: swap 0.45s var(--ease-out-expo); }
@@ -249,6 +256,26 @@
 	}
 	.team-photos.single {
 		max-width: 26rem;
+	}
+	@media (max-width: 640px) {
+		.team-photos:not(.single) {
+			display: flex;
+			gap: 0.7rem;
+			margin-inline: calc(-1 * var(--panel-pad));
+			padding-inline: var(--panel-pad);
+			overflow-x: auto;
+			overscroll-behavior-x: contain;
+			scroll-snap-type: x mandatory;
+			scroll-padding-inline: var(--panel-pad);
+			scrollbar-width: none;
+		}
+		.team-photos:not(.single)::-webkit-scrollbar {
+			display: none;
+		}
+		.team-photos:not(.single) .team-photo {
+			flex: 0 0 84%;
+			scroll-snap-align: start;
+		}
 	}
 	.team-photo {
 		display: block;

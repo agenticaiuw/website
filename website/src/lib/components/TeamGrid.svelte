@@ -127,4 +127,16 @@
 	.board-rail.inset .art:not(.has-photo) :global(.badge) { width: 96px !important; }
 	.board-rail.inset .body { padding: 0.85rem 0.65rem 0.55rem; }
 	.board-rail.inset h3 { font-size: 1.15rem; }
+	.board-rail.inset .team-link { font-size: 0.88rem; padding: 0.32rem 0.78rem; white-space: nowrap; }
+	@media (max-width: 640px) {
+		.board-rail.inset {
+			--rail-card: 100%;
+		}
+		.board-rail.inset :global(.rail.inset) {
+			gap: max(1.25rem, var(--panel-pad, 1.15rem));
+		}
+		.board-rail.inset :global(.rail.inset > li) {
+			scroll-snap-align: center;
+		}
+	}
 </style>

@@ -56,8 +56,9 @@
 	}
 	.rail::-webkit-scrollbar { display: none; }
 	.rail.inset {
-		padding: 0.25rem 0 1.15rem;
-		scroll-padding-inline: 0;
+		margin-inline: calc(-1 * var(--panel-pad, 0px));
+		padding: 0.4rem var(--panel-pad, 0px) 1.15rem;
+		scroll-padding-inline: var(--panel-pad, 0px);
 	}
 	.rail > :global(li) {
 		flex: none;
