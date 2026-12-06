@@ -32,10 +32,6 @@
 		<p class="vision-text" data-hero-after>
 			{#each vision.runs as r, i (i)}{#if r.strong}<strong>{r.t}</strong>{:else}{r.t}{/if}{#if r.cite}<sup class="vision-cite"><a href={vision.source.href} target="_blank" rel="noopener noreferrer" aria-label="Source: {vision.source.label} (opens in a new tab)">[1]</a></sup>{/if}{/each}
 		</p>
-		<div class="hero-actions" data-hero-after>
-			<a href="/join/" class="btn btn-red">Join</a>
-			<a href="/hive/" class="btn btn-ghost">{project.title} <span aria-hidden="true">→</span></a>
-		</div>
 	</header>
 
 	<div class="cue" aria-hidden="true" data-cue>
@@ -230,13 +226,6 @@
 	.vision-cite { font-size: 0.5em; line-height: 0; margin-left: 0.1em; }
 	.vision-cite a { color: var(--muted); }
 	.vision-cite a:hover, .vision-cite a:focus-visible { color: var(--accent); }
-	.hero-actions {
-		display: flex;
-		flex-wrap: wrap;
-		justify-content: center;
-		gap: 0.75rem;
-		margin-top: clamp(1.4rem, 3.5svh, 2.2rem);
-	}
 	.cue {
 		position: absolute;
 		inset-inline: 0;

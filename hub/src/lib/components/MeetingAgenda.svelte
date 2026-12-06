@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount, type Snippet } from 'svelte';
+	import { flushSync, onMount, tick, type Snippet } from 'svelte';
 	import { invalidateAll } from '$app/navigation';
 	import { formatDate, formatTimeRange } from '$lib/dates';
 	import { isRichHtml, toEditorHtml } from '$lib/doc-html';
@@ -126,9 +126,22 @@
 	const submittedUpdateCount = $derived(updateCards.filter((u) => u.body.trim().length > 0).length);
 	let updatesOpen = $state(false);
 	let presenting = $state(false);
+	let presentOverlayEl = $state<HTMLDivElement | null>(null);
 	let presentDirty = $state(false);
 	let presentSize = $state(1.35);
 	let mode = $state<'before' | 'during'>('before');
+	let presentAddedUpdateIds = $state<number[]>([]);
+	let inlineUpdateEditors: Record<number, AgendaDocEditor | null> = {};
+	let presentUpdateEditors: Record<number, AgendaDocEditor | null> = {};
+
+	async function addNoteToUpdate(memberId: number, inPresent: boolean) {
+		if (inPresent && !presentAddedUpdateIds.includes(memberId)) {
+			presentAddedUpdateIds = [...presentAddedUpdateIds, memberId];
+			await tick();
+		}
+		const target = inPresent ? presentUpdateEditors[memberId] : inlineUpdateEditors[memberId];
+		target?.addNote();
+	}
 
 	// Auto-save state (Google Docs style)
 	let saveStatus = $state<'idle' | 'saving' | 'saved' | 'error'>('idle');
@@ -257,16 +270,22 @@
 	}
 
 	function startPresent() {
-		presenting = true;
-		// Call fullscreen synchronously inside the user gesture (with Safari webkit fallback) so macOS Safari enters true OS fullscreen.
-		const el = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => Promise<void> | void };
+		// Synchronously mount the presentation container inside the click gesture so Safari accepts element fullscreen directly on it.
+		flushSync(() => {
+			presentAddedUpdateIds = updateCards.filter((u) => u.body.trim().length > 0).map((u) => u.member_id);
+			presenting = true;
+		});
+		const target = (presentOverlayEl ?? document.documentElement) as HTMLElement & {
+			webkitRequestFullscreen?: () => Promise<void> | void;
+			webkitRequestFullScreen?: () => Promise<void> | void;
+		};
 		try {
-			if (typeof el.requestFullscreen === 'function') {
-				Promise.resolve(el.requestFullscreen()).catch(() => {
-					el.webkitRequestFullscreen?.();
-				});
-			} else {
-				el.webkitRequestFullscreen?.();
+			if (typeof target.requestFullscreen === 'function') {
+				Promise.resolve(target.requestFullscreen()).catch(() => {});
+			} else if (typeof target.webkitRequestFullscreen === 'function') {
+				target.webkitRequestFullscreen();
+			} else if (typeof target.webkitRequestFullScreen === 'function') {
+				target.webkitRequestFullScreen();
 			}
 		} catch {
 			// Fallback overlay still works if fullscreen is blocked.
@@ -290,8 +309,14 @@
 
 	function onPresentKey(e: KeyboardEvent) {
 		if (!presenting) return;
-		const tag = (e.target as HTMLElement | null)?.tagName;
-		const inInput = tag === 'TEXTAREA' || tag === 'INPUT' || tag === 'SELECT';
+		const target = e.target as HTMLElement | null;
+		const tag = target?.tagName;
+		const inInput =
+			tag === 'TEXTAREA' ||
+			tag === 'INPUT' ||
+			tag === 'SELECT' ||
+			!!target?.isContentEditable ||
+			!!target?.closest('[contenteditable="true"]');
 		if (e.key === 'Escape' && !inInput) {
 			stopPresent();
 			return;
@@ -371,20 +396,32 @@
 {#snippet writtenUpdatesBlock(inPresent: boolean)}
 	{#if updateCards.length > 0}
 		{#if inPresent}
-			{@const submitted = updateCards.filter((u) => u.body.trim().length > 0)}
-			{#if submitted.length > 0}
-				<details class="agenda-updates agenda-updates-below present-updates" open>
-					<summary class="agenda-updates-summary">
-						<span class="agenda-updates-title">Written updates</span>
-						<span class="updates-count">{submitted.length}/{updateCards.length} submitted</span>
-					</summary>
+			{@const shownSet = new Set(presentAddedUpdateIds)}
+			{@const shownUpdates = updateCards.filter((u) => shownSet.has(u.member_id) || u.body.trim().length > 0)}
+			{@const missingUpdates = updateCards.filter((u) => !shownSet.has(u.member_id) && u.body.trim().length === 0)}
+			<details class="agenda-updates agenda-updates-below present-updates" open={shownUpdates.length > 0 || canEditUpdates}>
+				<summary class="agenda-updates-summary">
+					<span class="agenda-updates-title">Written updates</span>
+					<span class="updates-count">{submittedUpdateCount}/{updateCards.length} submitted</span>
+				</summary>
+				{#if shownUpdates.length > 0}
 					<div class="agenda-updates-list">
-						{#each submitted as u (u.member_id)}
+						{#each shownUpdates as u (u.member_id)}
 							<div class="agenda-update-item">
-								<p class="update-who">
-									<a href="/people/{u.member_id}" target="_blank" rel="noopener noreferrer">{u.name}</a>
-								</p>
+								<div class="update-item-head">
+									<p class="update-who">
+										<a href="/people/{u.member_id}" target="_blank" rel="noopener noreferrer">{u.name}</a>
+									</p>
+									{#if canEditUpdate(u.member_id)}
+										<button
+											type="button"
+											class="btn small ghost add-note-btn"
+											onclick={() => addNoteToUpdate(u.member_id, true)}
+										>+ Add note</button>
+									{/if}
+								</div>
 								<AgendaDocEditor
+									bind:this={presentUpdateEditors[u.member_id]}
 									value={u.body}
 									{mode}
 									meetingId={m.id}
@@ -396,7 +433,7 @@
 									{inPresent}
 									readOnly={!canEditUpdate(u.member_id)}
 									showToolbar={false}
-									placeholder="Write your update…"
+									placeholder="Add notes for {u.name}…"
 									onChange={(next, immediate) => handleUpdateChange(u.member_id, next, immediate)}
 									onSaveNow={() => persistUpdate(u.member_id, u.body)}
 									onActionCreated={() => {
@@ -406,8 +443,27 @@
 							</div>
 						{/each}
 					</div>
-				</details>
-			{/if}
+				{/if}
+				{#if missingUpdates.length > 0 && canEditUpdates}
+					<details class="present-missing-updates" open={shownUpdates.length === 0}>
+						<summary class="present-missing-summary">
+							Not submitted yet ({missingUpdates.length})
+						</summary>
+						<div class="present-missing-list">
+							{#each missingUpdates as u (u.member_id)}
+								<div class="present-missing-row">
+									<a href="/people/{u.member_id}" target="_blank" rel="noopener noreferrer">{u.name}</a>
+									<button
+										type="button"
+										class="btn small ghost add-note-btn"
+										onclick={() => addNoteToUpdate(u.member_id, true)}
+									>+ Add note</button>
+								</div>
+							{/each}
+						</div>
+					</details>
+				{/if}
+			</details>
 		{:else}
 			<details class="agenda-updates agenda-updates-below" id="updates" bind:open={updatesOpen}>
 				<summary class="agenda-updates-summary" id="write-update">
@@ -417,10 +473,20 @@
 				<div class="agenda-updates-list">
 					{#each updateCards as u (u.member_id)}
 						<div class="agenda-update-item">
-							<p class="update-who">
-								<a href="/people/{u.member_id}" target="_blank" rel="noopener noreferrer">{u.name}</a>
-							</p>
+							<div class="update-item-head">
+								<p class="update-who">
+									<a href="/people/{u.member_id}" target="_blank" rel="noopener noreferrer">{u.name}</a>
+								</p>
+								{#if canEditUpdate(u.member_id)}
+									<button
+										type="button"
+										class="btn small ghost add-note-btn"
+										onclick={() => addNoteToUpdate(u.member_id, false)}
+									>+ Add note</button>
+								{/if}
+							</div>
 							<AgendaDocEditor
+								bind:this={inlineUpdateEditors[u.member_id]}
 								value={u.body}
 								{mode}
 								meetingId={m.id}
@@ -490,7 +556,7 @@
 <svelte:window onkeydown={onPresentKey} />
 
 {#if presenting}
-	<div class="present-overlay" role="dialog" aria-modal="true" aria-label="Agenda presentation">
+	<div class="present-overlay" bind:this={presentOverlayEl} role="dialog" aria-modal="true" aria-label="Agenda presentation">
 		<header class="present-bar">
 			<div class="present-meta">
 				<strong>{m.title}</strong>
@@ -603,6 +669,17 @@
 		color: var(--fg);
 		display: flex;
 		flex-direction: column;
+		overflow-y: auto;
+	}
+	.present-overlay:fullscreen,
+	.present-overlay:-webkit-full-screen {
+		width: 100vw;
+		height: 100vh;
+		max-width: none;
+		max-height: none;
+		margin: 0;
+		padding: 0;
+		background: var(--bg);
 		overflow-y: auto;
 	}
 	.present-bar {
@@ -729,5 +806,49 @@
 	.present-updates {
 		margin-top: 28px;
 		padding-top: 24px;
+	}
+	.add-note-btn {
+		font-size: 0.78rem;
+		color: var(--blue, #60a5fa);
+		padding: 2px 8px;
+		min-height: 26px;
+		opacity: 0.85;
+	}
+	.add-note-btn:hover {
+		opacity: 1;
+		background: color-mix(in srgb, var(--blue, #60a5fa) 14%, transparent);
+	}
+	.present-missing-updates {
+		margin-top: 12px;
+	}
+	.present-missing-summary {
+		cursor: pointer;
+		font-size: 0.85rem;
+		color: var(--muted);
+		user-select: none;
+		padding: 4px 0;
+	}
+	.present-missing-list {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+		margin-top: 8px;
+	}
+	.present-missing-row {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		padding: 4px 8px 4px 12px;
+		border-radius: 999px;
+		border: 1px solid var(--line);
+		background: color-mix(in srgb, var(--surface-2) 70%, var(--bg));
+		font-size: 0.85rem;
+	}
+	.present-missing-row a {
+		text-decoration: none;
+		font-weight: 500;
+	}
+	.present-missing-row a:hover {
+		text-decoration: underline;
 	}
 </style>

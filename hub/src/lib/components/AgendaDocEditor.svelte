@@ -256,11 +256,27 @@
 		else ed.chain().focus().toggleBulletList().run();
 	}
 
+	export function addNote() {
+		const ed = editor;
+		if (!ed || readOnly) return;
+		if (ed.isEmpty) {
+			ed.chain().focus().setBlockquote().run();
+			return;
+		}
+		const last = ed.state.doc.lastChild;
+		if (last?.type.name === 'blockquote' && last.textContent.trim() === '') {
+			ed.chain().focus('end').run();
+			return;
+		}
+		const endPos = ed.state.doc.content.size;
+		ed.chain().focus().insertContentAt(endPos, '<blockquote><p></p></blockquote>').focus('end').run();
+	}
+
 	function appendAgendaItem() {
 		const ed = editor;
 		if (!ed || readOnly) return;
 		if (mode === 'during') {
-			ed.chain().focus('end').insertContent('<blockquote><p></p></blockquote>').run();
+			addNote();
 			return;
 		}
 		ed.chain().focus('end').insertContent('<ul data-type="taskList"><li data-type="taskItem" data-checked="false"><p></p></li></ul>').run();
@@ -778,6 +794,9 @@
 		padding: 16px 18px;
 		border-color: transparent;
 		background: transparent;
+	}
+	.gdoc-present.gdoc-compact .gdoc-surface {
+		padding: 6px 2px;
 	}
 
 	.gdoc-surface :global(.gdoc-prose) {
