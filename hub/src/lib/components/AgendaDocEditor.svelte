@@ -131,6 +131,8 @@
 	let blocks = $state<DocBlock[]>([]);
 	let lastSynced = $state<string | null>(null);
 	let blockEls = new Map<string, HTMLElement>();
+	let docRoot: HTMLElement | null = null;
+	let movingFocus = false;
 
 	// Slash menu state
 	let slashOpen = $state(false);
@@ -194,9 +196,11 @@
 	}
 
 	function focusBlock(id: string, at: 'start' | 'end' = 'end') {
+		movingFocus = true;
 		tick().then(() => {
 			const el = blockEls.get(id);
 			if (el) placeCaret(el, at);
+			movingFocus = false;
 		});
 	}
 
@@ -587,9 +591,15 @@
 		}
 	}
 
-	function handleBlur() {
-		if (slashOpen) return;
-		const next = blocks.filter((b) => b.kind === 'divider' || b.text.trim() !== '');
+	function handleBlur(e: FocusEvent) {
+		if (slashOpen || movingFocus) return;
+		const nextTarget = e.relatedTarget as Node | null;
+		if (nextTarget && docRoot?.contains(nextTarget)) return;
+		const activeEl = document.activeElement;
+		const next = blocks.filter((b) => {
+			if (b.kind === 'divider' || b.text.trim() !== '') return true;
+			return activeEl != null && blockEls.get(b.id) === activeEl;
+		});
 		if (next.length !== blocks.length) {
 			blocks = next;
 		}
@@ -622,7 +632,7 @@
 	}
 </script>
 
-<div class="doc-blocks" class:doc-present={inPresent}>
+<div class="doc-blocks" class:doc-present={inPresent} bind:this={docRoot}>
 	{#each blocks as b, i (b.id)}
 		{#if b.kind === 'divider'}
 			<div class="doc-divider-row">

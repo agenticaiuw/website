@@ -117,6 +117,7 @@
 	}
 
 	const KIND_LABELS: Record<HubLinkItem['kind'], string> = {
+		page: 'Page',
 		person: 'Person',
 		team: 'Team',
 		subteam: 'Subteam',
@@ -126,7 +127,7 @@
 		meeting: 'Meeting',
 		update: 'Update',
 		email: 'Email',
-		contact: 'Contact',
+		contact: 'Outreach',
 		file: 'File'
 	};
 
@@ -390,6 +391,14 @@
 				run: () => onInsert('\n---\n')
 			},
 			{
+				id: 'link-page',
+				label: 'Link any Hub page…',
+				hint: 'Link to Outreach, Email, Meetings, Photos, or any team tab',
+				badge: 'Link',
+				keywords: ['page', 'tab', 'outreach', 'business', 'email', 'photos', 'hub', 'section'],
+				run: () => openLinkPicker('page')
+			},
+			{
 				id: 'link-person',
 				label: 'Link a person…',
 				hint: 'Search club members and insert a profile link',
@@ -416,7 +425,7 @@
 			{
 				id: 'link-task',
 				label: 'Link an existing task…',
-				hint: 'Search open tasks and insert a link',
+				hint: 'Search open & completed tasks and insert a link',
 				badge: 'Link',
 				keywords: ['link task', 'task', 'existing'],
 				run: () => openLinkPicker('task')
@@ -501,7 +510,7 @@
 		const opts: CombinedOption[] = filteredBuiltins.map((cmd) => ({ type: 'cmd', cmd }));
 		const q = query.trim();
 		if (q.length >= 1) {
-			for (const item of remoteItems.slice(0, 8)) {
+			for (const item of remoteItems.slice(0, 14)) {
 				opts.push({ type: 'link', item });
 			}
 			if (q.length >= 2 && semanticRanFor !== `all:${q}`) {
@@ -725,13 +734,8 @@
 			activeIdx = activeIdx <= 0 ? combinedOptions.length - 1 : activeIdx - 1;
 			return true;
 		}
-		if (e.key === 'Enter' || e.key === 'Tab') {
+		if (e.key === 'Tab') {
 			e.preventDefault();
-			const q = query.trim();
-			if (e.key === 'Enter' && activeIdx < 0 && q.length >= 2 && semanticRanFor !== q) {
-				fetchLinks(q, 'all', true);
-				return true;
-			}
 			const chosen = activeIdx >= 0 ? combinedOptions[activeIdx] : combinedOptions[0];
 			if (chosen) selectOption(chosen);
 			return true;
@@ -808,7 +812,7 @@
 									{opt.type === 'cmd'
 										? opt.cmd.hint
 										: opt.type === 'semantic'
-											? 'Press Enter to search across KB, meetings, tasks & emails with Google EmbeddingGemma'
+											? 'Click or press Tab to search across KB, meetings, tasks & emails'
 											: opt.item.subtitle}
 								</span>
 							</div>
@@ -816,7 +820,7 @@
 								{opt.type === 'cmd'
 									? opt.cmd.badge
 									: opt.type === 'semantic'
-										? 'Enter ↵'
+										? 'AI'
 										: opt.item.semantic
 											? `${KIND_LABELS[opt.item.kind]} · AI`
 											: KIND_LABELS[opt.item.kind]}

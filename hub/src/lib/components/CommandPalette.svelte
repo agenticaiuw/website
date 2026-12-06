@@ -24,6 +24,7 @@
 	let inputEl: HTMLInputElement | null = $state(null);
 
 	const KIND_LABELS: Record<HubLinkItem['kind'], string> = {
+		page: 'Page',
 		person: 'Person',
 		team: 'Team',
 		subteam: 'Subteam',
@@ -33,7 +34,7 @@
 		meeting: 'Meeting',
 		update: 'Update',
 		email: 'Email',
-		contact: 'Contact',
+		contact: 'Outreach',
 		file: 'File'
 	};
 
