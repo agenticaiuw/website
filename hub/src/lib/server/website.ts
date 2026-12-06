@@ -419,6 +419,16 @@ export async function siteFeed(db: D1Database, origin = 'https://hub.agenticaiuw
 	sections.majors = majorsInfo;
 	sections.whoWeAre = whoWeAre;
 	sections.project = { ...sections.project, description: hiveOverview };
+	// Club basics drives the homepage hero headline (motto) and statement so they're edited in one place.
+	const clubMotto = String(sections.club?.motto ?? '').trim();
+	const clubStatement = String(sections.club?.statement ?? '').trim();
+	if (clubMotto || clubStatement) {
+		sections.vision = {
+			...sections.vision,
+			...(clubMotto ? { label: clubMotto } : {}),
+			...(clubStatement ? { text: clubStatement } : {})
+		};
+	}
 	sections.join = { ...sections.join, lede: [sections.join.lede, sections.join.eligibility].filter(Boolean).join(' ') };
 	return content;
 }

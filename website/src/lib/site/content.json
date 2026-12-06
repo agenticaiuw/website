@@ -5,9 +5,8 @@
 		"university": "University of Wisconsin–Madison",
 		"founded": 2026,
 		"motto": "The best way to predict the future is to create it.",
-		"subMotto": "A community of ambitious builders, learners, generalists, entrepreneurs, techno-optimists.",
-		"summary": "Agentic AI UW is a UW–Madison student club building for a new way to use computers: capable AI agents that run on everyday machines. Every major welcome.",
-		"footerLine": "A registered student organization at {{university}}. {{motto}}"
+		"subMotto": "A community of builders, learners, entrepreneurs, techno optimists.",
+		"statement": "In {{club}}, we continue to experiment and build with Modern AI and Digital Agents to completely reimagine the way we interact with computers and do work."
 	},
 	"links": {
 		"social": [
@@ -67,7 +66,7 @@
 	},
 	"vision": {
 		"label": "{{motto}}",
-		"text": "We expect the way **all of us interact with computers and do work** to **fundamentally change**, and **the members of Agentic AI UW are building that future.**",
+		"text": "In {{club}}, we continue to experiment and build with Modern AI and Digital Agents to completely reimagine the way we interact with computers and do work.",
 		"sourceLabel": "",
 		"sourceHref": ""
 	},

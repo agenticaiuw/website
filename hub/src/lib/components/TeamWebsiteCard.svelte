@@ -68,8 +68,8 @@
 			</div>
 			{#if entry.editor && !editing}
 				<div class="controls">
-					{#if !entry.exists}<a class="btn small" href={editUrl}>Publish to website</a>{/if}
 					{#if canSeeHistory}<a class="hint" href="/site/teams/history">History</a>{/if}
+					<a class="btn small" href={editUrl}>{entry.exists ? 'Edit' : 'Publish to website'}</a>
 				</div>
 			{/if}
 		</header>

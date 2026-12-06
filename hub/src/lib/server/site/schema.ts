@@ -28,13 +28,13 @@ export const SECTIONS: Section[] = [
 		key: 'club',
 		title: 'Club basics',
 		page: 'Every page',
-		where: 'The name, university and motto used across the site, the footer and search results.',
+		where: 'The name, university, motto, and home statement used across the site and footer.',
 		fields: [
 			text('name', 'Club name'),
-			text('shortName', 'Short name', 'Used in search results, like “Agentic AI at UW–Madison”.'),
 			text('university', 'University'),
 			{ t: 'number', k: 'founded', label: 'Year founded' },
-			text('motto', 'Motto')
+			{ t: 'text', k: 'motto', label: 'Motto', hint: 'Shown as the big headline at the top of the home page and in the footer. Select words and click Highlight to make them red.', format: 'highlight' },
+			rich('statement', 'Home statement', 'Shown under the motto on the home page. Select words and click Bold to bold them.', true)
 		]
 	},
 	{

@@ -53,8 +53,16 @@ body {
 	overflow-wrap: break-word;
 	-webkit-font-smoothing: antialiased;
 }
-/* Never render ugly macOS/WebKit horizontal scrollbars anywhere in the Hub. */
+/* Sleek dark translucent scrollbars (Linear/Vercel style) and zero horizontal scrollbars. */
+::-webkit-scrollbar { width: 6px; height: 0; }
 ::-webkit-scrollbar:horizontal { height: 0; display: none; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgb(255 255 255 / 0.14); border-radius: 999px; }
+::-webkit-scrollbar-thumb:hover { background: rgb(255 255 255 / 0.28); }
+::-webkit-scrollbar-corner { background: transparent; }
+@supports not selector(::-webkit-scrollbar) {
+	* { scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / 0.16) transparent; }
+}
 a { color: inherit; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
 a:hover { text-decoration-color: currentColor; }
 ::selection { background: var(--primary); color: #fff; }
@@ -83,7 +91,8 @@ form.inline { display: inline; margin: 0; }
 .brand-hub { color: var(--accent); font-weight: 700; }
 .site-back-btn { flex: none; display: inline-flex; align-items: center; padding: 4px 9px; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--muted); text-decoration: none; font: 500 12px/1.2 var(--sans); white-space: nowrap; transition: color 0.12s, background-color 0.12s, border-color 0.12s; }
 .site-back-btn:hover { color: var(--fg); background: var(--surface-2); border-color: var(--line-strong); }
-.nav { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; display: flex; flex-direction: column; gap: 2px; padding-right: 2px; }
+.nav { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; display: flex; flex-direction: column; gap: 2px; padding-right: 2px; }
+.nav::-webkit-scrollbar { display: none; }
 .nav a, .nav-more-btn { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 12px; color: var(--muted); text-decoration: none; font: 500 15px/1.55 var(--sans); white-space: nowrap; transition: background-color 0.12s, color 0.12s; }
 .nav-more-btn { width: 100%; border: 0; background: none; cursor: pointer; text-align: left; }
 .nav a:hover, .nav-more-btn:hover, .nav-more-btn.is-open { color: var(--fg); background: var(--surface-2); }

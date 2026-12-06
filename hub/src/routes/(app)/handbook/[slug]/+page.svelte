@@ -27,12 +27,10 @@
 	const canEdit = $derived(data.editable && !data.old);
 	const exec = $derived(isExec(data.viewer));
 	const canEditSettings = $derived(exec && !data.old && !!data.structure);
-	// The page has one Edit button. It opens everything the person may change: the text, and the page's website blocks.
-	const canEditBlocks = $derived(!data.old && (data.fields.some((f) => !!f.editor) || !!data.teamWebsite?.editor));
-	const editing = $derived(
-		(canEdit || canEditSettings || canEditBlocks) &&
-			(page.url.searchParams.has('edit') || page.url.searchParams.has('layout') || !!form?.duplicate || !!form?.layoutErrors)
-	);
+	const hasBlocks = $derived(data.fields.length > 0 || !!data.teamWebsite);
+	const editingText = $derived(canEdit && (page.url.searchParams.has('edit') || !!form?.duplicate));
+	const editingLayout = $derived(canEditSettings && (page.url.searchParams.has('layout') || !!form?.layoutErrors));
+	const editing = $derived(editingText || editingLayout);
 	const t = $derived(data.terminology);
 	// What's typed so far, with instant localStorage backup + debounced server autosave so edits are never lost.
 	let draft = $state<string | null>(null);
@@ -192,8 +190,6 @@
 			void runAutosave(true);
 		}
 	}
-	// A page that is only website blocks keeps its empty text box folded away, so Edit opens what the page shows.
-	const textFirst = $derived(!!currentText.trim() || data.fields.length === 0);
 </script>
 
 <div class="kb-crumb">
@@ -211,7 +207,8 @@
 			<a class="btn ghost" href={here} onclick={confirmDiscard}>Cancel</a>
 		{:else}
 			{#if data.team && !data.old}<a class="btn" href="/teams/{data.team.id}/document.md" download data-sveltekit-reload>Download .md</a>{/if}
-			{#if canEdit || canEditSettings || canEditBlocks}<a class="btn primary" href="{here}?edit">Edit</a>{/if}
+			{#if canEditSettings}<a class="btn ghost" href="{here}?layout">Settings</a>{/if}
+			{#if canEdit && !hasBlocks}<a class="btn primary" href="{here}?edit">Edit</a>{/if}
 		{/if}
 	{/snippet}
 </PageHead>
@@ -287,37 +284,9 @@
 	{/each}
 {/snippet}
 
-{#if editing}
+{#if editingLayout && canEditSettings && data.structure}
 	<div class="kb-edit">
-	{#if canEdit && textFirst}{@render textEditor(false)}{/if}
-	{@render blocks(true, false)}
-	{#if canEdit && !textFirst}
-		<details class="card disclose kb-fold">
-			<summary>Page text (Markdown)</summary>
-			{@render textEditor(true)}
-		</details>
-	{/if}
-
-	{#if data.team && canEdit}
-		<form method="post" action="/teams/{data.team.id}/profile" class="card kb-team-links">
-			<input type="hidden" name="back" value={here} />
-			<h2>Team links</h2>
-			<div class="form-grid">
-				<Field label="Discord"><input type="url" name="discord" value={data.team.discord_url ?? ''} maxlength={2048} placeholder="https://discord.gg/…" /></Field>
-				<Field label="GitHub"><input type="url" name="github" value={data.team.github_url ?? ''} maxlength={2048} placeholder="https://github.com/…" /></Field>
-				{#if data.teamHasBoardBookings}
-					<input type="hidden" name="cal" value={data.team.cal_url ?? ''} />
-				{:else}
-					<Field label="Team booking link"><input type="url" name="cal" value={data.team.cal_url ?? ''} maxlength={2048} placeholder="https://cal.com/…" /></Field>
-				{/if}
-				<div class="wide"><button class="btn small primary">Save links</button></div>
-			</div>
-		</form>
-	{/if}
-
-	{#if canEditSettings && data.structure}
-		<details class="card disclose kb-fold" open={page.url.searchParams.has('layout') || !!form?.layoutErrors}>
-			<summary>Page settings</summary>
+		<div class="card">
 			<KbPageLayoutEditor
 				doc={data.structure}
 				pageId={p.id}
@@ -328,28 +297,60 @@
 				draft={form?.layoutDraft ?? null}
 				draftNote={form?.layoutNote ?? ''}
 			/>
-		</details>
-	{/if}
-
-	{#if exec && !data.old && !data.fields.length && !data.team}
-		<form method="post" action="{here}?/remove" class="kb-more" onsubmit={(e) => { if (!confirm(`Remove “${p.title}”? You can put it back from the ${t.hubLabel} page.`)) e.preventDefault(); }}>
-			<button class="btn small danger">Remove {t.pageLabel.toLowerCase()}</button>
-		</form>
-	{/if}
+		</div>
+		{#if data.team && canEdit}
+			<form method="post" action="/teams/{data.team.id}/profile" class="card kb-team-links">
+				<input type="hidden" name="back" value={here} />
+				<h2>Team links</h2>
+				<div class="form-grid">
+					<Field label="Discord"><input type="url" name="discord" value={data.team.discord_url ?? ''} maxlength={2048} placeholder="https://discord.gg/…" /></Field>
+					<Field label="GitHub"><input type="url" name="github" value={data.team.github_url ?? ''} maxlength={2048} placeholder="https://github.com/…" /></Field>
+					{#if data.teamHasBoardBookings}
+						<input type="hidden" name="cal" value={data.team.cal_url ?? ''} />
+					{:else}
+						<Field label="Team booking link"><input type="url" name="cal" value={data.team.cal_url ?? ''} maxlength={2048} placeholder="https://cal.com/…" /></Field>
+					{/if}
+					<div class="wide"><button class="btn small primary">Save links</button></div>
+				</div>
+			</form>
+		{/if}
+		{#if exec && !data.old && !data.fields.length && !data.team}
+			<form method="post" action="{here}?/remove" class="kb-more" onsubmit={(e) => { if (!confirm(`Remove “${p.title}”? You can put it back from the ${t.hubLabel} page.`)) e.preventDefault(); }}>
+				<button class="btn small danger">Remove {t.pageLabel.toLowerCase()}</button>
+			</form>
+		{/if}
+	</div>
+{:else if editingText}
+	<div class="kb-edit">
+		{@render textEditor(false)}
 	</div>
 {:else if shown?.body.trim() || data.team || data.fields.length || data.teamWebsite || !data.social}
 	<article class="card handbook">
-		{#if shown?.body.trim()}
-			{#if p.slug === 'what-we-are'}
-				<div class="kb-web-row"><a class="web-badge" href="https://agenticaiuw.com/#who-heading" target="_blank" rel="noopener noreferrer">On website ↗</a></div>
-			{/if}
-			<Markdown text={fillLive(shown.body, data.live)} />
-		{:else if data.team && !data.teamWebsite?.exists}
-			<Empty>No team document written yet.{#if canEdit} Use “Edit” above to write {data.team.name}’s official Markdown doc.{/if}</Empty>
-		{:else if !data.fields.length && !data.teamWebsite?.exists}
-			<Empty>Nothing here yet.</Empty>
-		{/if}
 		{@render blocks(false, true)}
+		{#if shown?.body.trim() || data.team || (!data.fields.length && !data.teamWebsite)}
+			<section class="kb-prose-section" class:has-top-blocks={hasBlocks} id="doc">
+				{#if hasBlocks || p.slug === 'what-we-are'}
+					<header class="kb-prose-head">
+						<div class="kb-prose-title-row">
+							<h2>{data.team ? `${data.team.name} document` : p.title}</h2>
+							{#if p.slug === 'what-we-are'}
+								<a class="web-badge" href="https://agenticaiuw.com/#who-heading" target="_blank" rel="noopener noreferrer">On website ↗</a>
+							{/if}
+						</div>
+						{#if canEdit}
+							<a class="btn small" href="{here}?edit#doc">Edit</a>
+						{/if}
+					</header>
+				{/if}
+				{#if shown?.body.trim()}
+					<Markdown text={fillLive(shown.body, data.live)} />
+				{:else if data.team}
+					<Empty>No team document written yet.{#if canEdit} Use “Edit” above to write {data.team.name}’s official Markdown doc.{/if}</Empty>
+				{:else}
+					<Empty>Nothing here yet.</Empty>
+				{/if}
+			</section>
+		{/if}
 	</article>
 {/if}
 
@@ -382,8 +383,10 @@
 	.kb-form-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
 	.kb-form-row a { font-weight: 600; }
 	.kb-more { margin-top: 16px; max-width: 46rem; }
-	.kb-fold { margin-top: 16px; }
-	.kb-web-row { margin-bottom: 12px; }
+	.kb-prose-section.has-top-blocks { margin-top: 1.5rem; padding-top: 1.35rem; border-top: 1px solid var(--line); }
+	.kb-prose-head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.9rem; }
+	.kb-prose-title-row { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+	.kb-prose-head h2 { margin: 0; font-size: 1.12rem; }
 	.web-badge { display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: 999px; background: color-mix(in srgb, var(--good) 14%, var(--surface-2)); border: 1px solid color-mix(in srgb, var(--good) 32%, var(--line)); color: var(--good); font-size: 11.5px; font-weight: 600; text-decoration: none; white-space: nowrap; }
 	.web-badge:hover { background: color-mix(in srgb, var(--good) 22%, var(--surface-2)); text-decoration: none; }
 	.row { display: flex; gap: 8px; flex-wrap: wrap; }

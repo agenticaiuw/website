@@ -74,6 +74,7 @@
 		{#if field.editor && !editing}
 			<div class="controls">
 				<a class="hint" href="/site/{section.key}/history">History</a>
+				<a class="btn small" href="{here}?field={section.key}#{section.key}">Edit</a>
 			</div>
 		{/if}
 	</header>

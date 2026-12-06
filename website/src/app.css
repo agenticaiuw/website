@@ -83,6 +83,17 @@ body {
 
 ::selection { background: var(--red); color: #fff; }
 
+/* Sleek dark translucent scrollbars (Linear/Vercel style). */
+::-webkit-scrollbar { width: 6px; height: 0; }
+::-webkit-scrollbar:horizontal { height: 0; display: none; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgb(255 255 255 / 0.14); border-radius: 999px; }
+::-webkit-scrollbar-thumb:hover { background: rgb(255 255 255 / 0.28); }
+::-webkit-scrollbar-corner { background: transparent; }
+@supports not selector(::-webkit-scrollbar) {
+	* { scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / 0.16) transparent; }
+}
+
 :focus-visible {
 	outline: 3px solid rgb(var(--glow) / 0.75);
 	outline-offset: 3px;
