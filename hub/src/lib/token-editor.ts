@@ -10,7 +10,6 @@ const NAMES: Record<string, string> = {
 	university: 'University',
 	founded: 'Year founded',
 	motto: 'Motto',
-	sub_motto: 'Second motto line',
 	email: 'Contact email',
 	vision: 'Home statement',
 	board: 'Board members',
@@ -170,7 +169,41 @@ export function installTokenEditors() {
 		if (ed) ranges.set(ed, sel.getRangeAt(0).cloneRange());
 	});
 	document.addEventListener('mousedown', (e) => {
-		if (e.target instanceof Element && e.target.closest('[data-tok-bold]')) e.preventDefault();
+		if (e.target instanceof Element && e.target.closest('[data-tok-bold], [data-tok-menu-toggle], [data-tok-insert-item]')) e.preventDefault();
+	});
+	const closeMenus = (except?: Element | null) => {
+		document.querySelectorAll('[data-tok-menu].open').forEach((m) => {
+			if (m === except) return;
+			m.classList.remove('open');
+			m.parentElement?.querySelector('[data-tok-menu-toggle]')?.setAttribute('aria-expanded', 'false');
+		});
+	};
+	document.addEventListener('keydown', (e) => {
+		if (e.key === 'Escape') closeMenus();
+	});
+	document.addEventListener('click', (e) => {
+		const t = e.target instanceof Element ? e.target : null;
+		const toggle = t?.closest('[data-tok-menu-toggle]');
+		if (toggle) {
+			const menu = toggle.parentElement?.querySelector('[data-tok-menu]');
+			closeMenus(menu);
+			const open = !menu?.classList.contains('open');
+			menu?.classList.toggle('open', open);
+			toggle.setAttribute('aria-expanded', String(open));
+			return;
+		}
+		const item = t?.closest<HTMLElement>('[data-tok-insert-item]');
+		if (item) {
+			const ed = fieldOf(item)?.querySelector<HTMLElement>('[data-tok-editor]');
+			if (ed) {
+				restore(ed);
+				document.execCommand('insertHTML', false, `${item.dataset.chip ?? ''}\u00a0`);
+				sync(ed);
+			}
+			closeMenus();
+			return;
+		}
+		if (!t?.closest('[data-tok-menu]')) closeMenus();
 	});
 	document.addEventListener('click', (e) => {
 		const btn = e.target instanceof Element ? e.target.closest('[data-tok-bold]') : null;

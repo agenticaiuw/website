@@ -338,6 +338,9 @@ textarea { resize: vertical; line-height: 1.5; overflow-x: hidden; overflow-y: a
 select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor: pointer; text-overflow: ellipsis; background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); background-position: calc(100% - 17px) 55%, calc(100% - 12px) 55%; background-size: 5px 5px; background-repeat: no-repeat; }
 option, optgroup { background: var(--surface); color: var(--fg); }
 input[type='search'] { appearance: none; -webkit-appearance: none; }
+/* No native number spinners: they look dated and nudge values by accident. */
+input[type='number'] { appearance: textfield; -moz-appearance: textfield; }
+input[type='number']::-webkit-inner-spin-button, input[type='number']::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 input[type='file'] { padding: 5px; color: var(--muted); background: var(--surface-2); box-shadow: none; }
 input[type='file']::file-selector-button { margin-right: 12px; padding: 7px 12px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); color: var(--fg); font: 500 14px var(--sans); cursor: pointer; }
 input[type='file']::file-selector-button:hover { background: var(--surface-2); }

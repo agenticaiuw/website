@@ -3,7 +3,7 @@
 export type Sources = Record<string, { title: string; href: string }>;
 
 const groups: Record<string, string[]> = {
-	club: ['club', 'short_name', 'university', 'founded', 'motto', 'sub_motto'],
+	club: ['club', 'short_name', 'university', 'founded', 'motto'],
 	vision: ['vision', 'summary', 'vision_source'],
 	project: ['hive_goal', 'hive_semester', 'hive_repo'],
 	links: ['email', 'social', 'social_channels'],

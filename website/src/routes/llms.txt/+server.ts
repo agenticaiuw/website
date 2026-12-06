@@ -25,7 +25,7 @@ export async function GET() {
 
 > ${vision.text}
 
-${club.name} is a student organization at the ${club.university}, founded in ${club.founded}. Its motto: “${club.motto}” ${club.subMotto}
+${club.name} is a student organization at the ${club.university}, founded in ${club.founded}. Its motto: “${club.motto}”
 
 ## Key facts
 

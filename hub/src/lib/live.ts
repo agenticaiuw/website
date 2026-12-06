@@ -9,7 +9,6 @@ export const LIVE_TOKENS: [string, string][] = [
 	['{{vision}}', 'Club vision'],
 	['{{join_steps}}', 'How to join'],
 	['{{motto}}', 'Motto'],
-	['{{sub_motto}}', 'Second motto line'],
 	['{{email}}', 'Contact email'],
 	['{{board}}', 'Every board member, title and team, as a list'],
 	['{{board_sentence}}', 'Every board member, title and team'],

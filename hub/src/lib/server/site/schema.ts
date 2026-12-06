@@ -34,8 +34,7 @@ export const SECTIONS: Section[] = [
 			text('shortName', 'Short name', 'Used in search results, like “Agentic AI at UW–Madison”.'),
 			text('university', 'University'),
 			{ t: 'number', k: 'founded', label: 'Year founded' },
-			text('motto', 'Motto'),
-			text('subMotto', 'Second motto line', 'Shown in the AI briefing at /llms.txt.')
+			text('motto', 'Motto')
 		]
 	},
 	{

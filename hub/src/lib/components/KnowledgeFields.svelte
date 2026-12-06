@@ -27,20 +27,39 @@
 	}
 </script>
 
+{#snippet inline(fields: Field[], entry: Data)}
+	{@const parts = fields
+		.filter((f) => f.t !== 'list' && f.t !== 'group' && f.t !== 'strings' && f.t !== 'member' && f.t !== 'team')
+		.map((f) => ({ f, v: fillLive(String(entry[f.k] ?? ''), live).trim() }))
+		.filter((p) => p.v && p.v !== 'false')}
+	<span class="row-line">
+		{#if entry.name && fields.some((f) => f.t === 'member' || f.t === 'team')}<strong>{String(entry.name)}</strong>{/if}
+		{#each parts as p, i (p.f.k)}
+			{#if p.f.t === 'url' || /^https?:\/\//.test(p.v)}
+				<a class="row-link" href={p.v} target="_blank" rel="noopener noreferrer">{p.v.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')}</a>
+			{:else if i === 0 && !entry.name}
+				<strong>{p.v}</strong>
+			{:else}
+				<span class="row-val">{p.v}</span>
+			{/if}
+		{/each}
+	</span>
+{/snippet}
+
 {#snippet values(fields: Field[], entry: Data)}
-	<dl>
+	<dl class="kv">
 		{#each fields as f}
 			{@const val = entry[f.k]}
 			{#if f.t === 'member' || f.t === 'team'}
 				{#if entry.name}<dt>{f.label}</dt><dd>{String(entry.name)}</dd>{/if}
 			{:else if f.t === 'list' && Array.isArray(val) && val.length}
-				<dt>{f.label}</dt><dd><ul>{#each val as item}<li>{@render values(f.fields, item)}</li>{/each}</ul></dd>
+				<dt>{f.label}</dt><dd><ul class="rows">{#each val as item}<li>{@render inline(f.fields, item)}</li>{/each}</ul></dd>
 			{:else if f.t === 'group' && val && typeof val === 'object'}
 				<dt>{f.label}</dt><dd>{@render values(f.fields, val as Data)}</dd>
 			{:else if f.t === 'strings' && Array.isArray(val) && val.length}
-				<dt>{f.label}</dt><dd><ul>{#each val as line}<li><Markdown text={fillLive(String(line), live)} /></li>{/each}</ul></dd>
+				<dt>{f.label}</dt><dd><ul class="rows">{#each val as line}<li><Markdown text={fillLive(String(line), live)} /></li>{/each}</ul></dd>
 			{:else if val !== '' && (typeof val === 'string' || typeof val === 'number' || typeof val === 'boolean')}
-				<dt>{f.label}</dt><dd>{#if typeof val === 'string' && (f.t === 'long' || f.t === 'rich')}<Markdown text={fillLive(val, live)} />{:else}{fillLive(String(val), live)}{/if}</dd>
+				<dt>{f.label}</dt><dd>{#if typeof val === 'string' && (f.t === 'long' || f.t === 'rich')}<Markdown text={fillLive(val, live)} />{:else if f.t === 'url' && publicLink(val)}<a href={publicLink(val)} target="_blank" rel="noopener noreferrer">{fillLive(String(val), live)}</a>{:else if typeof val === 'boolean'}{val ? 'Yes' : 'No'}{:else}{fillLive(String(val), live)}{/if}</dd>
 			{/if}
 		{/each}
 	</dl>
@@ -122,9 +141,22 @@
 	.entries li {padding: .85rem 0; border-top: 1px solid var(--line); align-items: start}
 	.entries li > div {min-width: 0}
 	.entries li > a {flex-shrink: 0}
-	dl {margin: 0.8rem 0}
-	dt {font-weight: 650; margin-top: 0.65rem}
-	dd {margin: 0.15rem 0 0; white-space: pre-line}
+	dl.kv {display: grid; grid-template-columns: minmax(8rem, 12rem) minmax(0, 1fr); gap: 0; margin: 0.8rem 0 0}
+	dl.kv > dt, dl.kv > dd {padding: 0.55rem 0; border-top: 1px solid var(--line)}
+	dl.kv > dt:first-of-type, dl.kv > dt:first-of-type + dd {border-top: 0}
+	dl.kv > dt {font-weight: 600; color: var(--muted); font-size: 0.92rem; padding-right: 1rem}
+	dl.kv > dd {margin: 0; white-space: pre-line; min-width: 0}
+	dl.kv > dd :global(p) {margin: 0}
+	dl.kv dl.kv {margin: 0}
+	.rows {list-style: none; padding: 0; margin: 0; display: grid; gap: 0.35rem}
+	.row-line {display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.15rem 0.75rem}
+	.row-val {color: var(--muted)}
+	.row-link {color: var(--muted); text-decoration-color: var(--line-strong)}
+	.row-link:hover {color: var(--fg)}
+	@media (max-width: 640px) {
+		dl.kv {grid-template-columns: minmax(0, 1fr)}
+		dl.kv > dd {border-top: 0; padding-top: 0}
+	}
 	ul {padding-left: 1.25rem}
 	.team-dir {margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--line)}
 	.team-dir .hint {margin: 0.25rem 0 0.75rem}
