@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { LiveDecisionBlock, LiveRoundState, MeetingLiveSnapshot } from '$lib/agenda-timeboxes';
+	import { formatCountdown, type LiveDecisionBlock, type LiveRoundState, type LiveTimerState, type MeetingLiveSnapshot } from '$lib/agenda-timeboxes';
 	import { decidedHowLabel } from '$lib/decisions';
 
 	export type LiveAttendee = {
@@ -11,6 +11,8 @@
 	export type LiveBlockStore = {
 		meetingId: number;
 		snap: MeetingLiveSnapshot;
+		liveTimer: LiveTimerState | null;
+		liveRemainingSec: number;
 		inPresent: boolean;
 		rosterCount: number;
 		attendees: LiveAttendee[];
@@ -18,6 +20,11 @@
 		defaultDue: string;
 		canCreateAction: boolean;
 		onActionCreated?: () => void;
+		onStartTimer?: (minutes: number, label: string) => void;
+		onPauseTimer?: () => void;
+		onResumeTimer?: () => void;
+		onAddMinute?: () => void;
+		onClearTimer?: () => void;
 	};
 
 	let {
@@ -46,17 +53,46 @@
 	let busy = $state(false);
 	let err = $state('');
 
-	// Ask answer state
+	// Ask answer state (supports editing & updating anytime until host locks the round)
 	let askText = $state('');
 	let askSaved = $state(false);
 	let askHydrated = $state(false);
+	let askInputFocused = $state(false);
 	$effect(() => {
-		if (round && !askHydrated) {
+		if (!round) return;
+		if (!askHydrated) {
 			askHydrated = true;
 			askText = round.myEntry?.body ?? '';
 			askSaved = !!round.myEntry;
+		} else if (!askInputFocused && askSaved && round.myEntry && round.myEntry.body !== askText) {
+			askText = round.myEntry.body;
 		}
 	});
+
+	// Optional per-block countdown timer for written Ask responses & Decision voting
+	let timerMenuOpen = $state(false);
+	let timerCustomMin = $state(2);
+	const blockTimerLabel = $derived(
+		kind === 'ask' ? (round?.prompt || `Ask #${blockId}`).slice(0, 72) : (dec?.title || `Decision #${blockId}`).slice(0, 72)
+	);
+	const hasLiveTimer = $derived(
+		!!(store.liveTimer && (store.liveTimer.durationSec > 0 || !!store.liveTimer.endsAt || store.liveTimer.remainingSec > 0))
+	);
+	const isThisBlockTimer = $derived(
+		hasLiveTimer && !!store.liveTimer?.label && store.liveTimer.label.toLowerCase() === blockTimerLabel.toLowerCase()
+	);
+	const timerExpired = $derived(
+		isThisBlockTimer && store.liveRemainingSec === 0 && !!(store.liveTimer?.expired || store.liveTimer?.running)
+	);
+	const timerWarning = $derived(
+		isThisBlockTimer && store.liveRemainingSec > 0 && store.liveRemainingSec <= 30 && !!store.liveTimer?.running
+	);
+
+	function startBlockTimer(mins: number) {
+		const m = Math.max(1, Math.min(180, Math.round(mins) || 2));
+		timerMenuOpen = false;
+		store.onStartTimer?.(m, blockTimerLabel);
+	}
 
 	// Decision vote state (reasoning required!)
 	let votePick = $state<'agree' | 'tweak' | 'disagree'>('agree');
@@ -203,6 +239,52 @@
 	}
 </script>
 
+{#snippet blockTimerControl()}
+	{#if isThisBlockTimer && store.liveTimer}
+		<span class="ab-timer-pill" class:is-warn={timerWarning} class:is-expired={timerExpired}>
+			<span class="ab-timer-clock">{formatCountdown(store.liveRemainingSec)}</span>
+			{#if timerExpired}<span class="ab-timer-up">UP</span>{/if}
+			{#if canManage}
+				{#if store.liveTimer.running}
+					<button type="button" class="ab-tctl" title="Pause" onclick={() => store.onPauseTimer?.()}>⏸</button>
+				{:else if store.liveRemainingSec > 0}
+					<button type="button" class="ab-tctl" title="Resume" onclick={() => store.onResumeTimer?.()}>▶</button>
+				{/if}
+				<button type="button" class="ab-tctl" title="Add 1 minute" onclick={() => store.onAddMinute?.()}>+1m</button>
+				<button type="button" class="ab-tctl" title="Stop timer" onclick={() => store.onClearTimer?.()}>×</button>
+			{/if}
+		</span>
+	{:else if canManage}
+		<button
+			type="button"
+			class="ab-btn ab-btn-ghost"
+			title="Optional countdown timer for written responses"
+			onclick={() => (timerMenuOpen = !timerMenuOpen)}
+		>⏱ Timer</button>
+	{/if}
+{/snippet}
+
+{#snippet blockTimerPicker()}
+	{#if timerMenuOpen && canManage}
+		<form
+			class="ab-timer-bar"
+			onsubmit={(e) => {
+				e.preventDefault();
+				startBlockTimer(timerCustomMin);
+			}}
+		>
+			<span class="ab-hint">Timer:</span>
+			{#each [1, 2, 3, 5] as mins}
+				<button type="button" class="ab-btn" onclick={() => startBlockTimer(mins)}>{mins}m</button>
+			{/each}
+			<input type="number" min="1" max="180" bind:value={timerCustomMin} aria-label="Minutes" />
+			<span class="ab-hint">min</span>
+			<button type="submit" class="ab-btn ab-btn-primary">Start</button>
+			<button type="button" class="ab-x" onclick={() => (timerMenuOpen = false)} title="Close">×</button>
+		</form>
+	{/if}
+{/snippet}
+
 {#snippet attendanceTracker()}
 	{#if showAttendanceTracker}
 		<div class="ab-tracker" aria-label="Attendee response progress">
@@ -287,6 +369,7 @@
 					{round.revealed ? 'Revealed' : 'Hidden'} · {round.submittedCount}{trackedAttendees.length > 0 ? `/${trackedAttendees.length}` : ''}
 				</span>
 				<div class="ab-actions">
+					{@render blockTimerControl()}
 					{#if canManage}
 						{#if !round.revealed}
 							<button
@@ -319,6 +402,8 @@
 
 			<p class="ab-title">{round.prompt}</p>
 
+			{@render blockTimerPicker()}
+
 			{#if !round.revealed}
 				{@render attendanceTracker()}
 			{/if}
@@ -330,14 +415,27 @@
 					<input
 						type="text"
 						maxlength="600"
-						placeholder="Write 1 short answer (hidden until revealed)…"
+						placeholder={round.myEntry ? 'Edit and update your answer anytime…' : 'Write 1 short answer (hidden until revealed)…'}
 						bind:value={askText}
+						onfocus={() => (askInputFocused = true)}
+						onblur={() => (askInputFocused = false)}
 						oninput={() => (askSaved = false)}
 					/>
-					<button type="submit" class="ab-btn ab-btn-primary" disabled={busy || !askText.trim()}>
-						{askSaved ? 'Saved ✓' : 'Submit'}
+					<button
+						type="submit"
+						class="ab-btn ab-btn-primary"
+						disabled={busy || !askText.trim() || (askSaved && askText.trim() === (round.myEntry?.body ?? '').trim())}
+					>
+						{askSaved && askText.trim() === (round.myEntry?.body ?? '').trim()
+							? 'Saved ✓'
+							: round.myEntry
+								? 'Update'
+								: 'Submit'}
 					</button>
 				</form>
+				{#if round.myEntry && askSaved}
+					<p class="ab-hint">Your answer is saved — you can edit and click <strong>Update</strong> anytime until this question is locked.</p>
+				{/if}
 			{:else if !round.revealed && inPresent}
 				<p class="ab-hint">Everyone: submit your answer in the Hub before Reveal so we know everyone’s in.</p>
 			{/if}
@@ -391,6 +489,7 @@
 					<span class="ab-tally">👍 {dec.stats.agree} · ✋ {dec.stats.tweak} · 👎 {dec.stats.disagree}</span>
 				{/if}
 				<div class="ab-actions">
+					{@render blockTimerControl()}
 					<a class="ab-link" href="/decisions/{dec.id}" target="_blank" rel="noopener noreferrer">#{dec.id} ↗</a>
 					{#if canManage && onRemove && !inPresent}
 						<button type="button" class="ab-x" onclick={onRemove} title="Remove from agenda">×</button>
@@ -402,6 +501,8 @@
 			{#if dec.rule && dec.rule !== dec.title}
 				<p class="ab-rule">{dec.rule}</p>
 			{/if}
+
+			{@render blockTimerPicker()}
 
 			{#if dec.status === 'proposed'}
 				{@render attendanceTracker()}
@@ -743,6 +844,77 @@
 		background: color-mix(in srgb, var(--good, #34d399) 22%, var(--surface));
 		border-color: var(--good, #34d399);
 		color: var(--good, #34d399);
+	}
+	.ab-btn-ghost {
+		background: transparent;
+		border-color: var(--line);
+		color: var(--muted);
+	}
+	.ab-btn-ghost:hover:not(:disabled) {
+		color: var(--fg);
+		border-color: var(--line-strong);
+	}
+	.ab-timer-pill {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		height: 26px;
+		padding: 0 7px 0 9px;
+		border-radius: 999px;
+		border: 1px solid color-mix(in srgb, var(--blue, #60a5fa) 55%, var(--line));
+		background: color-mix(in srgb, var(--blue, #60a5fa) 14%, var(--surface));
+		color: var(--fg);
+	}
+	.ab-timer-pill.is-warn {
+		border-color: color-mix(in srgb, #f59e0b 65%, var(--line));
+		background: color-mix(in srgb, #f59e0b 16%, var(--surface));
+	}
+	.ab-timer-pill.is-expired {
+		border-color: color-mix(in srgb, var(--accent) 75%, var(--line));
+		background: color-mix(in srgb, var(--accent) 20%, var(--surface));
+	}
+	.ab-timer-clock {
+		font: 750 0.8rem/1 var(--mono);
+		font-variant-numeric: tabular-nums;
+	}
+	.ab-timer-pill.is-warn .ab-timer-clock { color: #fbbf24; }
+	.ab-timer-pill.is-expired .ab-timer-clock { color: #fda4af; }
+	.ab-timer-up {
+		font: 800 0.64rem/1 var(--sans);
+		color: #fda4af;
+	}
+	.ab-tctl {
+		border: 0;
+		background: color-mix(in srgb, var(--fg) 10%, transparent);
+		color: var(--fg);
+		font: 600 0.7rem/1 var(--sans);
+		height: 19px;
+		padding: 0 5px;
+		border-radius: 999px;
+		cursor: pointer;
+	}
+	.ab-tctl:hover {
+		background: color-mix(in srgb, var(--fg) 20%, transparent);
+	}
+	.ab-timer-bar {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 5px;
+		padding: 6px 8px;
+		border-radius: 8px;
+		background: var(--surface);
+		border: 1px solid var(--line);
+	}
+	.ab-timer-bar input {
+		width: 52px;
+		height: 28px;
+		padding: 0 6px;
+		border-radius: 6px;
+		border: 1px solid var(--line);
+		background: var(--bg);
+		color: var(--fg);
+		font: 600 0.8rem/1 var(--mono);
 	}
 	.ab-mini-assign {
 		flex: none;

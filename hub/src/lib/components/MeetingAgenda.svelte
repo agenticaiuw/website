@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount, tick, type Snippet } from 'svelte';
 	import { invalidateAll } from '$app/navigation';
-	import { extractAgendaTimeboxes, type LiveTimerState, type MeetingLiveSnapshot } from '$lib/agenda-timeboxes';
+	import { extractAgendaTimeboxes, formatCountdown, type LiveTimerState, type MeetingLiveSnapshot } from '$lib/agenda-timeboxes';
 	import { isRichHtml, toEditorHtml } from '$lib/doc-html';
 	import type { Content, Revision } from '$lib/meetings';
 	import type { MeetingRow } from '$lib/types';
@@ -146,6 +146,27 @@
 	let canManageLive = $state(false);
 	let activeTimerVisibleInAgenda = $state(false);
 	let attendanceOverride = $state<Record<number, string | null>>({});
+	let updatesTimerMenu = $state(false);
+	let updatesTimerMin = $state(3);
+	const hasUpdatesTimer = $derived(
+		!!(
+			liveTimerState &&
+			(liveTimerState.durationSec > 0 || !!liveTimerState.endsAt || liveTimerState.remainingSec > 0) &&
+			liveTimerState.label.toLowerCase() === 'written updates'
+		)
+	);
+	const updatesTimerExpired = $derived(
+		hasUpdatesTimer && liveRemainingSec === 0 && !!(liveTimerState?.expired || liveTimerState?.running)
+	);
+	const updatesTimerWarn = $derived(
+		hasUpdatesTimer && liveRemainingSec > 0 && liveRemainingSec <= 30 && !!liveTimerState?.running
+	);
+
+	function startUpdatesTimer(mins: number) {
+		updatesTimerMenu = false;
+		liveBar?.startTimer(Math.max(1, Math.min(180, Math.round(mins) || 3)), 'Written updates');
+	}
+
 	let liveBlockStore = $state<LiveBlockStore>({
 		meetingId: 0,
 		snap: {
@@ -157,17 +178,26 @@
 			decisionsById: {},
 			recentRounds: []
 		},
+		liveTimer: null,
+		liveRemainingSec: 0,
 		inPresent: false,
 		rosterCount: 0,
 		attendees: [],
 		actionPeople: [],
 		defaultDue: '',
 		canCreateAction: false,
-		onActionCreated: undefined
+		onActionCreated: undefined,
+		onStartTimer: undefined,
+		onPauseTimer: undefined,
+		onResumeTimer: undefined,
+		onAddMinute: undefined,
+		onClearTimer: undefined
 	});
 
 	$effect(() => {
 		liveBlockStore.meetingId = m.id;
+		liveBlockStore.liveTimer = liveTimerState;
+		liveBlockStore.liveRemainingSec = liveRemainingSec;
 		liveBlockStore.inPresent = presenting;
 		liveBlockStore.rosterCount = roster.length;
 		liveBlockStore.attendees = roster.map((r) => ({
@@ -181,6 +211,11 @@
 		liveBlockStore.onActionCreated = () => {
 			invalidateAll().catch(() => {});
 		};
+		liveBlockStore.onStartTimer = (mins, label) => liveBar?.startTimer(mins, label);
+		liveBlockStore.onPauseTimer = () => liveBar?.pauseTimer();
+		liveBlockStore.onResumeTimer = () => liveBar?.resumeTimer();
+		liveBlockStore.onAddMinute = () => liveBar?.addMinute();
+		liveBlockStore.onClearTimer = () => liveBar?.clearTimer();
 	});
 
 	/** Merge live-polled written updates, agenda blocks, and attendance without interrupting local typing. */
@@ -442,6 +477,66 @@
 	});
 </script>
 
+{#snippet updatesTimerControls()}
+	{#if hasUpdatesTimer && liveTimerState}
+		<!-- svelte-ignore a11y_click_events_have_key_events -->
+		<!-- svelte-ignore a11y_no_static_element_interactions -->
+		<span
+			class="upd-timer-pill"
+			class:is-warn={updatesTimerWarn}
+			class:is-expired={updatesTimerExpired}
+			onclick={(e) => {
+				e.preventDefault();
+				e.stopPropagation();
+			}}
+		>
+			<span class="upd-timer-clock">{formatCountdown(liveRemainingSec)}</span>
+			{#if updatesTimerExpired}<span class="upd-timer-up">UP</span>{/if}
+			{#if canManageLive}
+				{#if liveTimerState.running}
+					<button type="button" class="upd-tctl" title="Pause" onclick={() => liveBar?.pauseTimer()}>⏸</button>
+				{:else if liveRemainingSec > 0}
+					<button type="button" class="upd-tctl" title="Resume" onclick={() => liveBar?.resumeTimer()}>▶</button>
+				{/if}
+				<button type="button" class="upd-tctl" title="Add 1 minute" onclick={() => liveBar?.addMinute()}>+1m</button>
+				<button type="button" class="upd-tctl" title="Stop timer" onclick={() => liveBar?.clearTimer()}>×</button>
+			{/if}
+		</span>
+	{:else if canManageLive}
+		<button
+			type="button"
+			class="upd-timer-btn"
+			title="Start optional countdown timer for written updates"
+			onclick={(e) => {
+				e.preventDefault();
+				e.stopPropagation();
+				updatesTimerMenu = !updatesTimerMenu;
+			}}
+		>⏱ Timer</button>
+	{/if}
+{/snippet}
+
+{#snippet updatesTimerBar()}
+	{#if updatesTimerMenu && canManageLive}
+		<form
+			class="upd-timer-bar"
+			onsubmit={(e) => {
+				e.preventDefault();
+				startUpdatesTimer(updatesTimerMin);
+			}}
+		>
+			<span class="hint">Written updates timer:</span>
+			{#each [2, 3, 5, 10] as mins}
+				<button type="button" class="btn small" onclick={() => startUpdatesTimer(mins)}>{mins}m</button>
+			{/each}
+			<input type="number" min="1" max="180" bind:value={updatesTimerMin} aria-label="Minutes" />
+			<span class="hint">min</span>
+			<button type="submit" class="btn small primary">Start</button>
+			<button type="button" class="btn small ghost" onclick={() => (updatesTimerMenu = false)}>Cancel</button>
+		</form>
+	{/if}
+{/snippet}
+
 {#snippet writtenUpdatesBlock(inPresent: boolean)}
 	{#if updateCards.length > 0}
 		{#if inPresent}
@@ -452,7 +547,9 @@
 				<summary class="agenda-updates-summary">
 					<span class="agenda-updates-title">Written updates</span>
 					<span class="updates-count">{submittedUpdateCount}/{updateCards.length} submitted</span>
+					{@render updatesTimerControls()}
 				</summary>
+				{@render updatesTimerBar()}
 				{#if shownUpdates.length > 0}
 					<div class="agenda-updates-list">
 						{#each shownUpdates as u (u.member_id)}
@@ -519,7 +616,9 @@
 				<summary class="agenda-updates-summary" id="write-update">
 					<span class="agenda-updates-title">Written updates</span>
 					<span class="updates-count">{submittedUpdateCount}/{updateCards.length} submitted</span>
+					{@render updatesTimerControls()}
 				</summary>
+				{@render updatesTimerBar()}
 				<div class="agenda-updates-list">
 					{#each updateCards as u (u.member_id)}
 						<div class="agenda-update-item">
@@ -857,5 +956,85 @@
 	}
 	.present-missing-row a:hover {
 		text-decoration: underline;
+	}
+	.upd-timer-btn {
+		display: inline-flex;
+		align-items: center;
+		height: 24px;
+		padding: 0 8px;
+		border-radius: 999px;
+		border: 1px solid var(--line);
+		background: transparent;
+		color: var(--muted);
+		font: 600 0.74rem/1 var(--sans);
+		cursor: pointer;
+	}
+	.upd-timer-btn:hover {
+		border-color: var(--line-strong);
+		color: var(--fg);
+		background: var(--raised);
+	}
+	.upd-timer-pill {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		height: 26px;
+		padding: 0 7px 0 9px;
+		border-radius: 999px;
+		border: 1px solid color-mix(in srgb, var(--blue, #60a5fa) 55%, var(--line));
+		background: color-mix(in srgb, var(--blue, #60a5fa) 14%, var(--surface));
+		color: var(--fg);
+	}
+	.upd-timer-pill.is-warn {
+		border-color: color-mix(in srgb, #f59e0b 65%, var(--line));
+		background: color-mix(in srgb, #f59e0b 16%, var(--surface));
+	}
+	.upd-timer-pill.is-expired {
+		border-color: color-mix(in srgb, var(--accent) 75%, var(--line));
+		background: color-mix(in srgb, var(--accent) 20%, var(--surface));
+	}
+	.upd-timer-clock {
+		font: 750 0.8rem/1 var(--mono);
+		font-variant-numeric: tabular-nums;
+	}
+	.upd-timer-pill.is-warn .upd-timer-clock { color: #fbbf24; }
+	.upd-timer-pill.is-expired .upd-timer-clock { color: #fda4af; }
+	.upd-timer-up {
+		font: 800 0.64rem/1 var(--sans);
+		color: #fda4af;
+	}
+	.upd-tctl {
+		border: 0;
+		background: color-mix(in srgb, var(--fg) 10%, transparent);
+		color: var(--fg);
+		font: 600 0.7rem/1 var(--sans);
+		height: 19px;
+		padding: 0 5px;
+		border-radius: 999px;
+		cursor: pointer;
+	}
+	.upd-tctl:hover {
+		background: color-mix(in srgb, var(--fg) 20%, transparent);
+	}
+	.upd-timer-bar {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 6px;
+		margin-top: 8px;
+		padding: 7px 10px;
+		border-radius: 8px;
+		border: 1px solid var(--line);
+		background: var(--surface-2);
+	}
+	.upd-timer-bar input {
+		width: 56px;
+		height: 28px;
+		padding: 0 6px;
+		border-radius: 6px;
+		border: 1px solid var(--line);
+		background: var(--bg);
+		color: var(--fg);
+		font: 600 0.8rem/1 var(--mono);
 	}
 </style>

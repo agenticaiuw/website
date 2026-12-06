@@ -547,9 +547,9 @@
 		onChange?.(next, true);
 	}
 
-	/** True while the user's cursor is inside this editor (so live polling never clobbers in-progress typing). */
+	/** True while the user's cursor is inside this editor OR inside an embedded Ask/Decision input (so live polling never clobbers typing). */
 	export function isFocused(): boolean {
-		return !!editor?.isFocused;
+		return !!editor?.isFocused || (typeof document !== 'undefined' && !!mountEl?.contains(document.activeElement));
 	}
 
 	/** Inserts an embedded interactive Ask or Proposed Decision card right beneath the cursor (never jumping to the bottom of the agenda). */
@@ -899,13 +899,14 @@
 		}
 	});
 
-	// Sync external value changes (initial load or switching meetings) without interrupting typing.
+	// Sync external value changes (initial load or switching meetings) without interrupting typing in the doc or embedded blocks.
 	$effect(() => {
 		const ed = editor;
 		if (!ed) return;
 		const incoming = toEditorHtml(value);
 		const norm = normalizeHtml(incoming);
-		if (norm !== lastSynced && !ed.isFocused) {
+		const insideBlockInput = typeof document !== 'undefined' && !!mountEl?.contains(document.activeElement);
+		if (norm !== lastSynced && !ed.isFocused && !insideBlockInput) {
 			lastSynced = norm;
 			ed.commands.setContent(incoming || '', { emitUpdate: false });
 		}
