@@ -60,6 +60,7 @@
 	let imageInputEl: HTMLInputElement | null = $state(null);
 	let uploadingImage = $state(false);
 	let uploadError = $state('');
+	let stickyTop = $state(0);
 
 	async function uploadFilesInline(files: File[], dropPos?: number) {
 		const ed = editor;
@@ -424,6 +425,27 @@
 		});
 
 		editor = ed;
+
+		const updateStickyTop = () => {
+			if (window.innerWidth <= 900) {
+				const sidebar = document.querySelector<HTMLElement>('.sidebar');
+				stickyTop = sidebar ? Math.round(sidebar.getBoundingClientRect().height) : 0;
+			} else {
+				stickyTop = 0;
+			}
+		};
+		updateStickyTop();
+		window.addEventListener('resize', updateStickyTop, { passive: true });
+		let ro: ResizeObserver | null = null;
+		const sidebar = document.querySelector<HTMLElement>('.sidebar');
+		if (sidebar && typeof ResizeObserver !== 'undefined') {
+			ro = new ResizeObserver(updateStickyTop);
+			ro.observe(sidebar);
+		}
+		return () => {
+			window.removeEventListener('resize', updateStickyTop);
+			ro?.disconnect();
+		};
 	});
 
 	onDestroy(() => {
@@ -462,7 +484,8 @@
 
 <div class="gdoc-wrap" class:gdoc-present={inPresent} class:gdoc-readonly={readOnly} class:gdoc-compact={!showToolbar}>
 	{#if !readOnly && showToolbar}
-		<div class="gdoc-toolbar" role="toolbar" aria-label="Formatting">
+		<div class="gdoc-toolbar-dock" style="--gdoc-sticky-top: {stickyTop}px;">
+			<div class="gdoc-toolbar" role="toolbar" aria-label="Formatting">
 			<div class="tb-group">
 				<button
 					type="button"
@@ -570,6 +593,7 @@
 					onclick={() => editor && openSlashMenu(editor)}
 				>/ Insert</button>
 			</div>
+			</div>
 		</div>
 		<input
 			bind:this={imageInputEl}
@@ -622,15 +646,26 @@
 	.gdoc-compact {
 		gap: 4px;
 	}
+	.gdoc-toolbar-dock {
+		position: sticky;
+		top: var(--gdoc-sticky-top, 0px);
+		z-index: 15;
+		margin: -8px -4px 0;
+		padding: 8px 4px 6px;
+		background: color-mix(in srgb, var(--surface) 92%, transparent);
+		-webkit-backdrop-filter: blur(12px);
+		backdrop-filter: blur(12px);
+	}
 	.gdoc-toolbar {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 3px;
 		padding: 4px 6px;
-		border-radius: 8px;
-		background: color-mix(in srgb, var(--raised) 50%, transparent);
-		border: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
+		border-radius: 9px;
+		background: color-mix(in srgb, var(--raised) 82%, var(--surface));
+		border: 1px solid color-mix(in srgb, var(--line-strong) 80%, transparent);
+		box-shadow: 0 8px 20px -12px rgb(0 0 0 / 0.65);
 	}
 	.tb-group {
 		display: inline-flex;
