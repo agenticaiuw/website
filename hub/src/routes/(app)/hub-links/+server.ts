@@ -1,7 +1,9 @@
 import { error, json } from '@sveltejs/kit';
+import { scopeLabel, statusLabel } from '$lib/decisions';
 import { todayIn } from '$lib/dates';
 import { canRunBusiness, isExec } from '$lib/perm';
 import { all, BUSINESS_TEAM } from '$lib/server/db';
+import { listVisibleDecisions } from '$lib/server/decisions';
 import { earliestThreadDate } from '$lib/server/email-date';
 import { semanticSearchHub, syncHubEmbeddings, type EmbedKind } from '$lib/server/embeddings';
 import { pagesFor as kbPagesFor } from '$lib/server/knowledge';
@@ -9,7 +11,7 @@ import { SECTIONS } from '$lib/server/site/schema';
 import type { RequestHandler } from './$types';
 
 export type HubLinkItem = {
-	kind: 'page' | 'person' | 'team' | 'subteam' | 'kb' | 'task' | 'board' | 'meeting' | 'update' | 'email' | 'contact' | 'file';
+	kind: 'page' | 'person' | 'team' | 'subteam' | 'kb' | 'decision' | 'task' | 'board' | 'meeting' | 'update' | 'email' | 'contact' | 'file';
 	id: string;
 	title: string;
 	subtitle: string;
@@ -77,6 +79,11 @@ const INTENT_MAP: Record<string, HubLinkItem['kind'][]> = {
 	docs: ['kb', 'page'],
 	handbook: ['kb', 'page'],
 	kb: ['kb', 'page'],
+	decision: ['decision', 'page'],
+	decisions: ['decision', 'page'],
+	rule: ['decision', 'kb'],
+	rules: ['decision', 'kb'],
+	policy: ['decision', 'kb'],
 	person: ['person', 'page'],
 	member: ['person', 'page'],
 	members: ['person', 'page'],
@@ -124,6 +131,7 @@ const HUB_PAGES: StaticPageDef[] = [
 	{ id: 'email', title: 'Email', subtitle: 'Shared club inbox (Open, Done, Sent)', href: '/email', keywords: 'email inbox mail sent open done messages', businessOnly: true },
 	{ id: 'email-new', title: 'New email', subtitle: 'Compose & send from team@agenticaiuw.com', href: '/email/new', keywords: 'compose send new email broadcast newsletter', businessOnly: true },
 	{ id: 'meetings', title: 'Meetings', subtitle: 'All club & team meetings', href: '/meetings', keywords: 'meetings calendar schedule events agendas' },
+	{ id: 'decisions', title: 'Decisions', subtitle: 'Enforced mid-term club & team rules and votes', href: '/decisions', keywords: 'decisions rules policy active votes governance' },
 	{ id: 'handbook', title: 'Knowledge base', subtitle: 'Club handbook, docs & website settings', href: '/handbook', keywords: 'knowledge base handbook wiki docs documentation' },
 	{ id: 'people', title: 'People', subtitle: 'Active club members & roster', href: '/people', keywords: 'people members roster directory board' },
 	{ id: 'tasks', title: 'Tasks', subtitle: 'All personal & team tasks', href: '/tasks', keywords: 'tasks todo action items' },
@@ -188,7 +196,7 @@ export const GET: RequestHandler = async ({ url, locals: { env, viewer: v } }) =
 	);
 	const emailTokenParams = tokens.flatMap((t) => Array(6).fill(`%${t}%`));
 
-	const [allActiveTeams, people, teams, subteams, kbPages, siteVarRows, tasks, boardTasks, meetings, emails, contacts, files, semanticHits] = await Promise.all([
+	const [allActiveTeams, people, teams, subteams, kbPages, siteVarRows, tasks, boardTasks, meetings, emails, contacts, files, decisions, semanticHits] = await Promise.all([
 		want('page')
 			? all<{ id: number; name: string; kind: string; is_business: number }>(
 					db,
@@ -332,6 +340,15 @@ export const GET: RequestHandler = async ({ url, locals: { env, viewer: v } }) =
 					...(exec ? [] : [JSON.stringify(teamIds)])
 				).catch(() => [])
 			: Promise.resolve([]),
+		want('decision')
+			? listVisibleDecisions(db, v, { status: 'all', limit: 60 })
+					.then((rows) =>
+						rows
+							.filter((d) => matchesAll(`${d.title} ${d.rule} ${d.rationale} ${d.team_name ?? ''} ${d.owner_name ?? ''} ${d.scope} ${d.status}`, tokens))
+							.slice(0, kind === 'decision' || parsed.boostKinds.has('decision') ? 16 : 6)
+					)
+					.catch(() => [])
+			: Promise.resolve([]),
 		useSemantic && q.length >= 2 && env.AI
 			? semanticSearchHub(env, v, q, (kind as EmbedKind | 'all') || 'all', 10).catch(() => [])
 			: Promise.resolve([])
@@ -385,6 +402,7 @@ export const GET: RequestHandler = async ({ url, locals: { env, viewer: v } }) =
 		subteam: [],
 		contact: [],
 		kb: [],
+		decision: [],
 		task: [],
 		board: [],
 		meeting: [],
@@ -461,6 +479,15 @@ export const GET: RequestHandler = async ({ url, locals: { env, viewer: v } }) =
 			href: `/board-tasks/${b.id}`
 		});
 	}
+	for (const d of decisions) {
+		buckets.decision.push({
+			kind: 'decision',
+			id: String(d.id),
+			title: d.title,
+			subtitle: [statusLabel(d.status), scopeLabel(d), d.vote_summary].filter(Boolean).join(' · '),
+			href: `/decisions/${d.id}`
+		});
+	}
 	for (const m of meetings) {
 		buckets.meeting.push({ kind: 'meeting', id: String(m.id), title: m.title, subtitle: m.date, href: `/meetings/${m.id}` });
 	}
@@ -494,7 +521,7 @@ export const GET: RequestHandler = async ({ url, locals: { env, viewer: v } }) =
 
 	// Order results so high-signal entities (and any intent-boosted kinds like "zahra's tasks" or "business outreach")
 	// always appear first and emails never drown out contacts, pages, or tasks.
-	const baseOrder: HubLinkItem['kind'][] = ['page', 'contact', 'person', 'team', 'subteam', 'kb', 'task', 'board', 'meeting', 'file', 'email', 'update'];
+	const baseOrder: HubLinkItem['kind'][] = ['page', 'decision', 'contact', 'person', 'team', 'subteam', 'kb', 'task', 'board', 'meeting', 'file', 'email', 'update'];
 	const orderedKinds = [
 		...baseOrder.filter((k) => parsed.boostKinds.has(k)),
 		...baseOrder.filter((k) => !parsed.boostKinds.has(k))

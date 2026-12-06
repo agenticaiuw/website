@@ -19,6 +19,7 @@
 	import PostButton from '$lib/components/PostButton.svelte';
 	import TaskList from '$lib/components/TaskList.svelte';
 	import { formatDate, formatTimeRange, formatTimestamp } from '$lib/dates';
+	import { scopeLabel, statusLabel } from '$lib/decisions';
 	import { meetingTeams, teamNames } from '$lib/meeting-teams';
 	import { attendanceLabel, STATUSES } from '$lib/meetings';
 	import { netIds } from '$lib/ui';
@@ -260,6 +261,25 @@
 		{/key}
 
 		{#if !presenting}
+		{#if data.ratifiedDecisions.length > 0}
+			<section class="card stack meeting-dec-strip">
+				<div class="meeting-dec-head">
+					<h2 class="section-title" style="margin: 0;">Decisions from this meeting <span class="count">{data.ratifiedDecisions.length}</span></h2>
+					<a class="link-btn small" href="/decisions">All decisions →</a>
+				</div>
+				<ul class="meeting-dec-list">
+					{#each data.ratifiedDecisions as d (d.id)}
+						<li>
+							<a href="/decisions/{d.id}">
+								<span class="md-badge st-{d.status}">{statusLabel(d.status)}</span>
+								<strong>{d.title}</strong>
+								<span class="hint">{scopeLabel(d)}{d.vote_summary ? ` · ${d.vote_summary}` : ''}</span>
+							</a>
+						</li>
+					{/each}
+				</ul>
+			</section>
+		{/if}
 		<!-- BACKLINKS -->
 		<Backlinks items={data.backlinks} />
 
@@ -529,5 +549,58 @@
 		border-radius: 999px;
 		background: #4ade80;
 		box-shadow: 0 0 0 3px rgba(74, 222, 128, 0.25);
+	}
+	.meeting-dec-strip {
+		border-left: 3px solid var(--good, #34d399);
+		gap: 8px;
+		padding: 12px 16px;
+	}
+	.meeting-dec-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+	}
+	.meeting-dec-list {
+		list-style: none;
+		padding: 0;
+		margin: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+	}
+	.meeting-dec-list a {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 6px 10px;
+		padding: 7px 10px;
+		border-radius: 8px;
+		border: 1px solid var(--line);
+		background: var(--surface-2);
+		color: var(--fg);
+		text-decoration: none;
+		font-size: 0.9rem;
+	}
+	.meeting-dec-list a:hover {
+		border-color: var(--line-strong);
+		background: var(--raised);
+	}
+	.md-badge {
+		display: inline-flex;
+		align-items: center;
+		height: 20px;
+		padding: 0 7px;
+		border-radius: 999px;
+		font-size: 0.72rem;
+		font-weight: 700;
+	}
+	.md-badge.st-active {
+		background: color-mix(in srgb, var(--good, #34d399) 16%, var(--surface));
+		color: var(--good, #34d399);
+	}
+	.md-badge.st-proposed {
+		background: color-mix(in srgb, var(--blue, #60a5fa) 16%, var(--surface));
+		color: var(--blue, #60a5fa);
 	}
 </style>

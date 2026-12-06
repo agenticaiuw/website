@@ -7,6 +7,7 @@
 	import PageHead from '$lib/components/PageHead.svelte';
 	import TaskList from '$lib/components/TaskList.svelte';
 	import { formatDate } from '$lib/dates';
+	import { scopeLabel } from '$lib/decisions';
 	import { collapseTasks } from '$lib/ui';
 	import type { PageData } from './$types';
 
@@ -69,6 +70,22 @@
 	<aside>
 		<h2 class="section-title">Coming up</h2>
 		<MeetingList meetings={data.upcoming} {today} updateDue={data.updateDue} />
+		{#if data.activeDecisions.length > 0}
+			<div class="home-dec-head">
+				<h2 class="section-title" style="margin: 0;">Active decisions <span class="count">{data.activeDecisions.length}</span></h2>
+				<a class="link-btn small" href="/decisions">All →</a>
+			</div>
+			<ul class="home-dec-list">
+				{#each data.activeDecisions as d (d.id)}
+					<li>
+						<a href="/decisions/{d.id}">
+							<span class="home-dec-title">{d.title}</span>
+							<span class="home-dec-meta">{scopeLabel(d)}{d.owner_name ? ` · ${d.owner_name}` : ''}</span>
+						</a>
+					</li>
+				{/each}
+			</ul>
+		{/if}
 		{#if data.recentMeetings.length > 0}
 			<h2 class="section-title" style="margin-top: 22px;">Recent meetings</h2>
 			<MeetingList meetings={data.recentMeetings} {today} />
@@ -99,3 +116,47 @@
 		</dialog>
 	</aside>
 </div>
+
+<style>
+	.home-dec-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		margin: 22px 0 8px;
+	}
+	.home-dec-list {
+		list-style: none;
+		padding: 0;
+		margin: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+	}
+	.home-dec-list a {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		padding: 8px 11px;
+		border-radius: 9px;
+		border: 1px solid var(--line);
+		border-left: 2.5px solid var(--good, #34d399);
+		background: var(--surface);
+		text-decoration: none;
+		color: inherit;
+	}
+	.home-dec-list a:hover {
+		border-color: var(--line-strong);
+		background: var(--raised);
+	}
+	.home-dec-title {
+		font-size: 0.88rem;
+		font-weight: 600;
+		line-height: 1.35;
+		color: var(--fg);
+	}
+	.home-dec-meta {
+		font-size: 0.75rem;
+		color: var(--muted);
+	}
+</style>

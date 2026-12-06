@@ -3,6 +3,7 @@ import { foldDaily } from '../tasks';
 import { boardTasks } from './board';
 import { addDays, todayIn } from '../dates';
 import { all, BUSINESS_TEAM, first, groupStats, MEETING_SELECT, MEETING_VISIBLE, TASK_ON_TEAM, TASK_SELECT, TASK_VISIBLE, visible as canSee } from './db';
+import { activeDecisionsForTeam } from './decisions';
 import { canRemoveFile, type ClubFile } from './files';
 import { id, isHttpUrl } from './form';
 import { commitLog } from './kb-commits';
@@ -45,7 +46,7 @@ export async function loadTeamPage(env: Env, v: Viewer, url: URL, teamParam: str
 	const isBusinessTeam = team.is_business !== undefined ? !!team.is_business : team.name === BUSINESS_TEAM;
 	const showClubNeeds = !selected && (team.kind === 'exec' || isBusinessTeam);
 	const canSeeBusinessTools = canRunBusiness(v);
-	const [tasks, everyDay, subRoster, library, upcoming, recent, contacts, signups, rawTeamFiles, rawTeamFolders, availablePeople, clubNeedsRow, clubNeedsForm] = await Promise.all([
+	const [tasks, everyDay, subRoster, library, upcoming, recent, contacts, signups, rawTeamFiles, rawTeamFolders, availablePeople, clubNeedsRow, clubNeedsForm, decisions] = await Promise.all([
 		boardTasks(db, v.id, { team: team.id, subteams: selectedIds }),
 		// The hub's regular tasks for this team, as the viewer may see them; finished ones for 30 days.
 		selectedIds.length
@@ -107,7 +108,8 @@ export async function loadTeamPage(env: Env, v: Viewer, url: URL, teamParam: str
 		showClubNeeds && canSeeBusinessTools
 			? first<{ n: number }>(db, 'SELECT COUNT(*) AS n FROM club_needs_responses').catch(() => null)
 			: Promise.resolve(null),
-		showClubNeeds ? loadClubNeedsForm(db) : Promise.resolve(null)
+		showClubNeeds ? loadClubNeedsForm(db) : Promise.resolve(null),
+		selected ? Promise.resolve([]) : activeDecisionsForTeam(db, v, team.id)
 	]);
 	// One row per person for a daily task, however many days are open.
 	const legacy = foldDaily(everyDay);
@@ -193,6 +195,7 @@ export async function loadTeamPage(env: Env, v: Viewer, url: URL, teamParam: str
 		libraryFilters: { type: q('library_type'), person: q('library_person'), creator: q('library_creator'), meeting: q('library_meeting'), group: q('library_group') },
 		upcoming,
 		recent,
+		decisions,
 		contacts,
 		clubNeedsSurvey: showClubNeeds ? { title: clubNeedsForm?.title ?? 'Club Needs Survey', responseCount: canSeeBusinessTools ? (clubNeedsRow?.n ?? 0) : null } : null,
 		signups: signups.map((s) => ({ name: s.name, major: s.major, day: todayIn(env.TIMEZONE, new Date(s.created_at)) })),

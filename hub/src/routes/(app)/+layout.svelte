@@ -12,13 +12,14 @@
 	type SideTeam = { id: number; name: string; kind: 'exec' | 'project' };
 	let { data, children }: { data: { viewer: import('$lib/types').Viewer; collab: boolean; unread: number; openWork: number; myTeams: SideTeam[]; allLeads?: boolean; allTeams: SideTeam[]; kbLabel?: string }; children: Snippet } = $props();
 
-	type NavKey = 'home' | 'tasks' | 'meetings' | 'people' | 'handbook' | 'photos' | 'files' | 'hive-iphone' | 'site' | 'inbox' | 'collaboration' | 'history' | 'connect' | 'settings' | 'more';
+	type NavKey = 'home' | 'tasks' | 'meetings' | 'decisions' | 'people' | 'handbook' | 'photos' | 'files' | 'hive-iphone' | 'site' | 'inbox' | 'collaboration' | 'history' | 'connect' | 'settings' | 'more';
 
 	/** Simple line icons for the sidebar, drawn on a 24px grid. */
 	const ICONS: Record<NavKey, string> = {
 		home: '<circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/>',
 		tasks: '<path d="M10 6h10M10 12h10M10 18h10"/><path d="m3.5 6 1.5 1.5L7.5 5M3.5 12l1.5 1.5L7.5 11"/><circle cx="5.25" cy="18" r="1.5"/>',
 		meetings: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+		decisions: '<path d="M12 3 4.5 6.2v5.3c0 4.6 3.1 8.4 7.5 9.5 4.4-1.1 7.5-4.9 7.5-9.5V6.2L12 3Z"/><path d="m9 12 2.1 2.1L15.4 9.8"/>',
 		people: '<circle cx="9.5" cy="8.5" r="3.25"/><path d="M3.5 19a6 6 0 0 1 12 0"/><circle cx="17" cy="9.5" r="2.5"/><path d="M16.5 14.5a4.5 4.5 0 0 1 4 4.5"/>',
 		handbook: '<path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5v-15Z"/><path d="M5 19.5A1.5 1.5 0 0 0 6.5 21H19v-3M9 7.5h6"/>',
 		photos: '<rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="m20.5 15.5-4.5-4.5-6.5 6.5"/>',
@@ -40,6 +41,7 @@
 		const list: [NavKey, string, string][] = [
 			['home', '/', 'Home'],
 			['meetings', '/meetings', 'Meetings'],
+			['decisions', '/decisions', 'Decisions'],
 			['handbook', '/handbook', data.kbLabel || 'Knowledge base']
 		];
 		if (canRunBusiness(viewer)) list.push(['inbox', '/email', 'Email']);

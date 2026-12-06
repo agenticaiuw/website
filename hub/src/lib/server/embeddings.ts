@@ -5,7 +5,7 @@ import type { Env, Viewer } from '$lib/types';
 /** Google's open-source EmbeddingGemma 300M model on Cloudflare Workers AI (768-dim cosine embeddings). */
 export const EMBEDDING_MODEL = '@cf/google/embeddinggemma-300m';
 
-export type EmbedKind = 'kb' | 'person' | 'team' | 'subteam' | 'task' | 'board' | 'meeting' | 'update' | 'email' | 'contact' | 'file';
+export type EmbedKind = 'kb' | 'decision' | 'person' | 'team' | 'subteam' | 'task' | 'board' | 'meeting' | 'update' | 'email' | 'contact' | 'file';
 
 type SourceDoc = {
 	kind: EmbedKind;
@@ -66,7 +66,7 @@ export function cosineSimilarity(a: number[], b: number[]): number {
 }
 
 async function collectHubDocs(db: D1Database): Promise<SourceDoc[]> {
-	const [kbPages, people, teams, subteams, tasks, boardTasks, meetings, updates, emails, contacts, files] = await Promise.all([
+	const [kbPages, people, teams, subteams, tasks, boardTasks, meetings, updates, emails, contacts, files, decisions] = await Promise.all([
 		all<{ id: number; slug: string; title: string; area: string; audience: string; team_id: number | null; body: string | null }>(
 			db,
 			`SELECT p.id, p.slug, p.title, p.area, p.audience, p.team_id,
@@ -139,11 +139,33 @@ async function collectHubDocs(db: D1Database): Promise<SourceDoc[]> {
 			`SELECT f.key, f.name, f.team_id, f.folder, t.name AS team_name
 			 FROM club_files f LEFT JOIN teams t ON t.id = f.team_id
 			 WHERE f.removed_at = '' AND (f.team_id IS NULL OR t.archived = 0) ORDER BY f.updated_at DESC LIMIT 120`
+		).catch(() => []),
+		all<{ id: number; title: string; rule: string; rationale: string; scope: string; status: string; team_id: number | null; team_name: string | null; owner_name: string | null }>(
+			db,
+			`SELECT d.id, d.title, d.rule, d.rationale, d.scope, d.status, d.team_id, t.name AS team_name, ow.name AS owner_name
+			 FROM club_decisions d
+			 LEFT JOIN teams t ON t.id = d.team_id
+			 LEFT JOIN members ow ON ow.id = d.owner_id
+			 WHERE d.status IN ('active', 'proposed')
+			 ORDER BY d.updated_at DESC LIMIT 120`
 		).catch(() => [])
 	]);
 
 	const docs: SourceDoc[] = [];
 
+	for (const d of decisions) {
+		const scopeName = d.scope === 'club' ? 'Club-wide' : d.scope === 'all_leads' ? 'All Leads' : d.scope === 'exec' ? 'Exec Board' : d.team_name || 'Team';
+		docs.push({
+			kind: 'decision',
+			item_id: String(d.id),
+			title: d.title,
+			subtitle: `${d.status === 'active' ? 'Active decision' : 'Proposed decision'} · ${scopeName}`,
+			href: `/decisions/${d.id}`,
+			team_id: d.team_id,
+			visibility: d.scope === 'exec' ? 'exec' : d.scope === 'team' ? 'team' : 'all',
+			text: `Decision (${d.status}, ${scopeName}): ${d.title}. Rule: ${d.rule}. Rationale: ${d.rationale}. Owner: ${d.owner_name ?? ''}`
+		});
+	}
 	for (const k of kbPages) {
 		const isTeamDoc = k.team_id != null;
 		const title = isTeamDoc && !/(document|doc|page)$/i.test(k.title.trim()) ? `${k.title} Team Document` : k.title;

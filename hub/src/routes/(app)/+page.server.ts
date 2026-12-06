@@ -2,6 +2,7 @@ import { requestsWrittenUpdates } from '$lib/meeting-teams';
 import { boardTasks } from '$lib/server/board';
 import { addDays } from '$lib/dates';
 import { all, first, groupStats, TASK_COUNT, MEETING_EXPECTED, MEETING_SELECT, MEETING_VISIBLE, TASK_SELECT, visible } from '$lib/server/db';
+import { activeDecisionsForHome } from '$lib/server/decisions';
 import { clubNow, notOver } from '$lib/server/meeting-content';
 import { openCheckIns } from '$lib/server/meetings';
 import { canAssign, isExec } from '$lib/perm';
@@ -13,7 +14,7 @@ export const load: PageServerLoad = async ({ locals: { env, viewer: v } }) => {
 	const db = env.DB;
 	const { date: today, time: nowTime } = clubNow(env.TIMEZONE);
 
-	const [mine, assignedByMe, upcoming, clubOverdue, shared, checkIns, recentDone, recentMeetings] = await Promise.all([
+	const [mine, assignedByMe, upcoming, clubOverdue, shared, checkIns, recentDone, recentMeetings, activeDecisions] = await Promise.all([
 		all<TaskRow>(db, `${TASK_SELECT} WHERE t.assignee_id = ? AND t.status = 'open' ORDER BY t.due_date, t.id`, v.id),
 		canAssign(v)
 			? all<TaskRow>(db, `${TASK_SELECT} WHERE t.assigned_by = ? AND t.assignee_id != ? AND t.status = 'open' ORDER BY t.due_date, t.id LIMIT 300`, v.id, v.id)
@@ -39,7 +40,8 @@ export const load: PageServerLoad = async ({ locals: { env, viewer: v } }) => {
 			v.id,
 			today,
 			nowTime
-		)
+		),
+		activeDecisionsForHome(db, v, 6)
 	]);
 
 	// Meetings this week the viewer is expected at and hasn't written an update for.
@@ -69,6 +71,7 @@ export const load: PageServerLoad = async ({ locals: { env, viewer: v } }) => {
 		shared,
 		checkIns,
 		recentDone,
-		recentMeetings
+		recentMeetings,
+		activeDecisions
 	};
 };

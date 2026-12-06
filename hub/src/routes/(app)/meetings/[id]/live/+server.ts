@@ -1,5 +1,7 @@
 import { error, json } from '@sveltejs/kit';
+import { normalizeScope, type DecisionScope } from '$lib/decisions';
 import { canEditMeeting } from '$lib/perm';
+import { promoteRoundToDecision } from '$lib/server/decisions';
 import { loadMeeting } from '$lib/server/meeting-access';
 import {
 	adjustMeetingTimer,
@@ -47,7 +49,8 @@ export const POST: RequestHandler = async ({ params, request, locals: { env, vie
 		'round_start',
 		'round_reveal',
 		'round_close',
-		'round_reopen'
+		'round_reopen',
+		'round_promote_decision'
 	]);
 	if (managerOnly.has(action) && !canManage) {
 		return json({ error: 'Only hosts, execs, or leads can control the timer and live rounds.' }, { status: 403 });
@@ -86,6 +89,26 @@ export const POST: RequestHandler = async ({ params, request, locals: { env, vie
 			case 'round_reopen':
 				await reopenMeetingRound(env.DB, m.id, Number(body?.roundId ?? 0));
 				break;
+			case 'round_promote_decision': {
+				const rawScope = typeof body?.scope === 'string' && body.scope.trim() ? normalizeScope(body.scope) : undefined;
+				const teamId = Number(body?.teamId ?? 0) || undefined;
+				const promoted = await promoteRoundToDecision(
+					env.DB,
+					v,
+					m.id,
+					Number(body?.roundId ?? 0),
+					{
+						title: typeof body?.title === 'string' ? body.title : undefined,
+						rule: typeof body?.rule === 'string' ? body.rule : undefined,
+						scope: rawScope as DecisionScope | undefined,
+						teamId,
+						presidentOverride: !!body?.presidentOverride
+					},
+					env.TIMEZONE
+				);
+				const snap = await getMeetingLiveSnapshot(env.DB, m.id, v.id, canManage);
+				return json({ ...snap, promotedDecision: promoted }, { headers: { 'cache-control': 'no-store' } });
+			}
 			case 'entry_submit':
 				await submitRoundEntry(env.DB, m.id, Number(body?.roundId ?? 0), v.id, String(body?.vote ?? ''), String(body?.body ?? ''));
 				break;

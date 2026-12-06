@@ -336,6 +336,31 @@
 		{#if tab === 'docs'}
 			{@const recentDone = (data.legacy ?? []).filter((t) => t.status === 'done').slice(0, 5)}
 			{@const recentMeetings = (data.recent ?? []).slice(0, 4)}
+			{#if data.decisions.length > 0}
+				<section class="team-decisions-strip card">
+					<div class="team-dec-head">
+						<h2 class="section-title" style="margin: 0;">Active decisions <span class="count">{data.decisions.length}</span></h2>
+						<div class="team-dec-links">
+							{#if data.manager && !team.archived}
+								<a class="link-btn small" href="/decisions?new_team={team.id}">+ Propose</a>
+							{/if}
+							<a class="link-btn small" href="/decisions?scope=team&team={team.id}">All →</a>
+						</div>
+					</div>
+					<ul class="team-dec-list">
+						{#each data.decisions as d (d.id)}
+							<li>
+								<a href="/decisions/{d.id}">
+									<strong>{d.title}</strong>
+									{#if d.owner_name || d.decided_on}
+										<span class="hint">{d.owner_name ? `Owner: ${d.owner_name}` : ''}{d.owner_name && d.decided_on ? ' · ' : ''}{d.decided_on ? formatDate(d.decided_on, data.today) : ''}</span>
+									{/if}
+								</a>
+							</li>
+						{/each}
+					</ul>
+				</section>
+			{/if}
 			{#if data.onTeam && (data.upcoming.length > 0 || openTasks.length > 0 || recentDone.length > 0 || recentMeetings.length > 0)}
 				<div class="team-next">
 					{#if data.upcoming.length > 0}
@@ -1172,5 +1197,49 @@
 		.team-new-person-grid {
 			grid-template-columns: minmax(0, 1fr);
 		}
+	}
+	.team-decisions-strip {
+		border-left: 3px solid var(--good, #34d399);
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		padding: 12px 16px;
+	}
+	.team-dec-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+	}
+	.team-dec-links {
+		display: inline-flex;
+		align-items: center;
+		gap: 10px;
+	}
+	.team-dec-list {
+		list-style: none;
+		padding: 0;
+		margin: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 5px;
+	}
+	.team-dec-list a {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 4px 12px;
+		padding: 6px 9px;
+		border-radius: 7px;
+		background: var(--surface-2);
+		border: 1px solid var(--line);
+		text-decoration: none;
+		color: var(--fg);
+		font-size: 0.9rem;
+	}
+	.team-dec-list a:hover {
+		border-color: var(--line-strong);
+		background: var(--raised);
 	}
 </style>

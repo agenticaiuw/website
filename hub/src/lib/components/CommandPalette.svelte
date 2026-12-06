@@ -29,6 +29,7 @@
 		team: 'Team',
 		subteam: 'Subteam',
 		kb: 'Document',
+		decision: 'Decision',
 		task: 'Task',
 		board: 'Unassigned',
 		meeting: 'Meeting',

@@ -136,6 +136,7 @@
 		team: 'Team',
 		subteam: 'Subteam',
 		kb: 'Document',
+		decision: 'Decision',
 		task: 'Task',
 		board: 'Unassigned',
 		meeting: 'Meeting',
@@ -531,6 +532,14 @@
 				badge: 'Link',
 				keywords: ['subteam', 'group'],
 				run: () => openLinkPicker('subteam')
+			},
+			{
+				id: 'link-decision',
+				label: 'Link a decision…',
+				hint: 'Insert a link to any enforced or proposed Decision',
+				badge: 'Link',
+				keywords: ['decision', 'decisions', 'rule', 'policy'],
+				run: () => openLinkPicker('decision')
 			},
 			{
 				id: 'link-contact',

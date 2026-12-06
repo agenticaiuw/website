@@ -5,10 +5,21 @@
 import { agendaDocument } from '../agenda-doc.ts';
 import { boardTaskHref, type BoardTask } from '../board.ts';
 import { addDays, isDate, isTime, todayIn } from '../dates.ts';
+import { computeVoteStats, normalizeScope } from '../decisions.ts';
 import { canAssign, canCompleteTask, canRunBusiness, canSeeTask, isExec } from '../perm.ts';
 import { DEFAULT_TASK_REMINDERS_STR } from '../task-reminders.ts';
 import type { Env, MeetingRow, Member, RosterMember, Subteam, TaskRow, Team, Viewer } from '../types.ts';
 import { all, first, logTask, MEETING_EXPECTED, MEETING_SELECT, meetingTeams, nowIso, run, TASK_SELECT, TASK_VISIBLE, visible } from './db.ts';
+import {
+	castDecisionVote,
+	confirmDecision,
+	createDecision,
+	getDecisionById,
+	listDecisionVotes,
+	listVisibleDecisions,
+	proposeOrApplyOverturn,
+	retireOrVetoDecision
+} from './decisions.ts';
 import { recordEdit, snapshotOutreach } from './history.ts';
 import { activeMemberEmails, addressList, recipientsOk, sendNewMessage, studentAudienceEmails, threadById, threadList, threadMessages } from './inbox.ts';
 import { canRead, latestVersion } from './knowledge.ts';
@@ -1848,6 +1859,173 @@ const TOOLS: ToolEntry[] = [
 			const action = s(args.action, 20);
 			if (!['test', 'run', 'digest', 'invite'].includes(action)) throw new Error('action must be test, run, digest, or invite.');
 			return dispatch(`/email/${action}`, {});
+		}
+	},
+
+	// ---------- Enforced Mid-Term Decisions ----------
+	{
+		name: 'list_decisions',
+		description: 'List binding mid-term club and team Decisions (defaults to active enforced rules). Distinct from short-term tasks and evergreen Knowledge Base docs.',
+		inputSchema: {
+			type: 'object',
+			properties: {
+				status: { type: 'string', enum: ['active', 'proposed', 'past', 'all'], description: 'Defaults to active' },
+				scope: { type: 'string', enum: ['club', 'all_leads', 'exec', 'team', 'all'] },
+				team_id: { type: 'integer', description: 'Optional team ID filter' }
+			}
+		},
+		run: async (env, v, args) => {
+			const rawSt = s(args.status, 20) || 'active';
+			const status = (['active', 'proposed', 'past', 'all'].includes(rawSt) ? rawSt : 'active') as 'active' | 'proposed' | 'past' | 'all';
+			const rawSc = s(args.scope, 20) || 'all';
+			const scope = (['club', 'all_leads', 'exec', 'team', 'all'].includes(rawSc) ? rawSc : 'all') as 'club' | 'all_leads' | 'exec' | 'team' | 'all';
+			const teamId = n(args.team_id);
+			const rows = await listVisibleDecisions(env.DB, v, { status, scope, teamId: teamId ?? undefined, limit: 100 });
+			return rows.map((d) => ({
+				id: d.id,
+				title: d.title,
+				rule: d.rule,
+				scope: d.scope,
+				team_id: d.team_id,
+				team_name: d.team_name,
+				status: d.status,
+				owner_name: d.owner_name,
+				decided_on: d.decided_on,
+				review_on: d.review_on,
+				vote_summary: d.vote_summary,
+				decided_how: d.decided_how,
+				url: `${env.APP_URL}/decisions/${d.id}`
+			}));
+		}
+	},
+	{
+		name: 'get_decision',
+		description: 'Get full details of a Decision, including its binding rule, rationale, majority status, and every person who agreed, requested a tweak, or disagreed and why.',
+		inputSchema: {
+			type: 'object',
+			properties: { id: { type: 'integer', description: 'Decision ID' } },
+			required: ['id']
+		},
+		run: async (env, v, args) => {
+			const did = n(args.id);
+			if (!did) throw new Error('id is required.');
+			const d = await getDecisionById(env.DB, v, did);
+			if (!d) throw new Error('Decision not found.');
+			const votes = await listDecisionVotes(env.DB, d.id);
+			const stats = computeVoteStats(votes);
+			return {
+				...d,
+				url: `${env.APP_URL}/decisions/${d.id}`,
+				stats,
+				votes: votes.map((row) => ({
+					member_id: row.member_id,
+					name: row.member_name,
+					vote: row.vote,
+					reason: row.reason,
+					voted_at: row.voted_at
+				}))
+			};
+		}
+	},
+	{
+		name: 'create_decision',
+		description: 'Propose a new binding Decision (or propose overturning an older active decision via replaces_id). President may set president_immediate=true to enforce immediately.',
+		inputSchema: {
+			type: 'object',
+			properties: {
+				title: { type: 'string' },
+				rule: { type: 'string', description: 'Exact binding rule statement' },
+				rationale: { type: 'string', description: 'Why this decision is needed' },
+				scope: { type: 'string', enum: ['club', 'all_leads', 'exec', 'team'] },
+				team_id: { type: 'integer' },
+				owner_id: { type: 'integer' },
+				review_on: { type: 'string', description: 'Optional YYYY-MM-DD review date' },
+				replaces_id: { type: 'integer', description: 'Optional active Decision ID this proposal would overturn' },
+				vote_reason: { type: 'string', description: 'Optional reason recorded on your opening Agree vote' },
+				president_immediate: { type: 'boolean', description: 'President only: enforce immediately without waiting for majority vote' }
+			},
+			required: ['title']
+		},
+		run: async (env, v, args) => {
+			const title = s(args.title, 200);
+			if (!title) throw new Error('title is required.');
+			const replacesId = n(args.replaces_id);
+			if (replacesId) {
+				const res = await proposeOrApplyOverturn(
+					env.DB,
+					v,
+					replacesId,
+					{
+						title,
+						rule: s(args.rule, 4000),
+						rationale: s(args.rationale, 4000),
+						reviewOn: s(args.review_on, 20),
+						creatorVoteReason: s(args.vote_reason, 500),
+						presidentImmediate: !!args.president_immediate
+					},
+					env.TIMEZONE
+				);
+				return { id: res.newId, status: res.status, url: `${env.APP_URL}/decisions/${res.newId}` };
+			}
+			const created = await createDecision(
+				env.DB,
+				v,
+				{
+					title,
+					rule: s(args.rule, 4000),
+					rationale: s(args.rationale, 4000),
+					scope: normalizeScope(args.scope),
+					teamId: n(args.team_id),
+					status: args.president_immediate ? 'active' : 'proposed',
+					ownerId: n(args.owner_id),
+					reviewOn: s(args.review_on, 20),
+					creatorVoteReason: s(args.vote_reason, 500)
+				},
+				env.TIMEZONE
+			);
+			return { ...created, url: `${env.APP_URL}/decisions/${created.id}` };
+		}
+	},
+	{
+		name: 'vote_decision',
+		description: 'Record or update your Agree, Tweak, or Disagree vote and reason on a Decision.',
+		inputSchema: {
+			type: 'object',
+			properties: {
+				id: { type: 'integer', description: 'Decision ID' },
+				vote: { type: 'string', enum: ['agree', 'tweak', 'disagree'] },
+				reason: { type: 'string', description: 'Reason why you agree, want a tweak, or disagree' }
+			},
+			required: ['id', 'vote']
+		},
+		run: async (env, v, args) => {
+			const did = n(args.id);
+			if (!did) throw new Error('id is required.');
+			const stats = await castDecisionVote(env.DB, v, did, s(args.vote, 20), s(args.reason, 600));
+			return { id: did, stats, url: `${env.APP_URL}/decisions/${did}` };
+		}
+	},
+	{
+		name: 'resolve_decision',
+		description: 'Confirm a Proposed Decision into Active (requires majority >50% Agree, or President authority; automatically supersedes replaces_id) or retire/veto a Decision.',
+		inputSchema: {
+			type: 'object',
+			properties: {
+				id: { type: 'integer', description: 'Decision ID' },
+				action: { type: 'string', enum: ['confirm', 'retire'] },
+				note: { type: 'string', description: 'Optional note when retiring or vetoing' }
+			},
+			required: ['id', 'action']
+		},
+		run: async (env, v, args) => {
+			const did = n(args.id);
+			if (!did) throw new Error('id is required.');
+			const action = s(args.action, 20);
+			const updated =
+				action === 'confirm'
+					? await confirmDecision(env.DB, v, did, env.TIMEZONE)
+					: await retireOrVetoDecision(env.DB, v, did, s(args.note, 500));
+			return { id: updated.id, status: updated.status, decided_how: updated.decided_how, url: `${env.APP_URL}/decisions/${updated.id}` };
 		}
 	},
 

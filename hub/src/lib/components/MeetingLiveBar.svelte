@@ -66,6 +66,7 @@
 	let submitting = $state(false);
 	let savedFlash = $state(false);
 	let insertedRoundId = $state(0);
+	let promotedDecision = $state<{ roundId: number; id: number; status: string } | null>(null);
 	let lastChimedEndsAt = '';
 
 	function applySnapshot(next: MeetingLiveSnapshot) {
@@ -285,6 +286,35 @@
 		void submitEntry();
 	}
 
+	async function promoteActiveRoundToDecision(r: LiveRoundState) {
+		busy = true;
+		errMsg = '';
+		try {
+			const res = await fetch(`/meetings/${meetingId}/live`, {
+				method: 'POST',
+				headers: { 'content-type': 'application/json', accept: 'application/json' },
+				body: JSON.stringify({ action: 'round_promote_decision', roundId: r.id })
+			});
+			const data = (await res.json().catch(() => null)) as
+				| (MeetingLiveSnapshot & { promotedDecision?: { id: number; status: string }; error?: string })
+				| null;
+			if (!res.ok) {
+				errMsg = data?.error || 'Could not save decision.';
+				return;
+			}
+			if (data) {
+				applySnapshot(data);
+				if (data.promotedDecision) {
+					promotedDecision = { roundId: r.id, id: data.promotedDecision.id, status: data.promotedDecision.status };
+				}
+			}
+		} catch {
+			errMsg = 'Network error — try again.';
+		} finally {
+			busy = false;
+		}
+	}
+
 	function insertActiveRoundIntoNotes(r: LiveRoundState) {
 		if (!onInsertNotes) return;
 		onInsertNotes(roundToNoteHtml(r));
@@ -501,12 +531,29 @@
 										disabled={busy}
 										onclick={() => postLive({ action: 'round_reveal', roundId: round.id })}
 									>Reveal all</button>
-								{:else if onInsertNotes}
-									<button
-										type="button"
-										class="btn small"
-										onclick={() => insertActiveRoundIntoNotes(round)}
-									>{insertedRoundId === round.id ? 'Saved to notes ✓' : 'Save to notes'}</button>
+								{:else}
+									{#if round.kind === 'vote'}
+										{#if promotedDecision && promotedDecision.roundId === round.id}
+											<a class="btn small primary" href="/decisions/{promotedDecision.id}" target="_blank" rel="noopener noreferrer">
+												Decision #{promotedDecision.id} ({promotedDecision.status}) ↗
+											</a>
+										{:else}
+											<button
+												type="button"
+												class="btn small primary"
+												disabled={busy}
+												onclick={() => promoteActiveRoundToDecision(round)}
+												title="Record every person’s vote & reason as an official Decision (activates automatically if majority passed)"
+											>Save as Decision</button>
+										{/if}
+									{/if}
+									{#if onInsertNotes}
+										<button
+											type="button"
+											class="btn small"
+											onclick={() => insertActiveRoundIntoNotes(round)}
+										>{insertedRoundId === round.id ? 'Saved to notes ✓' : 'Save to notes'}</button>
+									{/if}
 								{/if}
 								<button
 									type="button"
