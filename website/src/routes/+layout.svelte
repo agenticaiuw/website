@@ -15,7 +15,8 @@
 
 	let { children, data } = $props();
 	provideSite(() => data.site);
-	const { club, social, contact, newsletter } = $derived(data.site);
+	const { club, social, contact, newsletter, events, partners, memberHub } = $derived(data.site);
+	const communal = $derived(events.recurring?.[0] ?? null);
 
 	let still = $state(false);
 	onMount(() => {
@@ -72,9 +73,31 @@
 		<div class="footer-card">
 			<div class="f-brand">
 				<a href="/" class="f-logo"><CursorMark size={40} /><span>{club.name}</span></a>
+				<p class="f-motto">{club.motto}</p>
+				<p class="f-meta">{club.university}</p>
+				{#if communal}
+					<p class="f-meta">
+						<strong>{communal.name}</strong><br />
+						{[communal.cadence, communal.time].filter(Boolean).join(' · ')}
+						{#if communal.location}<br />{communal.location}{/if}
+					</p>
+				{/if}
 			</div>
 
 			<div class="f-cols">
+				<div>
+					<h2 class="f-head">Club</h2>
+					<ul class="f-list">
+						<li><a href="/hive/" class="f-link">Hive</a></li>
+						<li><a href="/teams/" class="f-link">Teams</a></li>
+						<li><a href="/events/" class="f-link">Events</a></li>
+						<li><a href="/partners/" class="f-link">Partners</a></li>
+						<li><a href="/join/" class="f-link">Join</a></li>
+						{#if memberHub.href}
+							<li><a href={memberHub.href} target="_blank" rel="noopener noreferrer" class="f-link">{memberHub.label} ↗</a></li>
+						{/if}
+					</ul>
+				</div>
 				<div>
 					<h2 class="f-head">Follow</h2>
 					<ul class="f-list">
@@ -110,6 +133,9 @@
 
 		<div class="f-bottom">
 			<span>© {new Date().getFullYear()} {club.name}. Founded {club.founded}.</span>
+			{#if partners.supporters.length}
+				<span>{partners.supportersHeading}: {partners.supporters.map((s) => s.name).join(' · ')}</span>
+			{/if}
 		</div>
 	</div>
 </footer>
@@ -128,8 +154,12 @@
 		background: var(--surface);
 		box-shadow: var(--shadow);
 	}
+	.f-brand { display: flex; flex-direction: column; gap: 0.7rem; max-width: 22rem; }
 	.f-logo { display: inline-flex; align-items: center; gap: 0.7rem; font-family: var(--font-display); font-size: 1.3rem; font-weight: 700; line-height: 1.2; }
-	.f-cols { display: flex; flex-wrap: wrap; gap: 2rem 3.5rem; }
+	.f-motto { font-size: 0.96rem; line-height: 1.5; color: var(--fg); }
+	.f-meta { font-size: 0.88rem; line-height: 1.55; color: var(--muted); }
+	.f-meta strong { color: var(--fg); font-weight: 600; }
+	.f-cols { display: flex; flex-wrap: wrap; gap: 2rem 3rem; }
 	.f-head { font-size: 1.05rem; font-weight: 700; }
 	.f-list { display: grid; gap: 0.6rem; margin-top: 0.9rem; list-style: none; padding: 0; }
 	.f-link { display: inline-flex; align-items: center; gap: 0.55rem; font-size: 0.95rem; color: var(--muted); transition: color 0.2s ease; }

@@ -176,27 +176,11 @@
 	</section>
 {/if}
 
-<!-- 4. In-person meeting + compact credibility strip -->
+<!-- 4. Open typographic stats + in-person & press strip (no stacked boxes) -->
 <section class="home-band proof-band" aria-label="Community">
-	<div class="shell proof-stack">
-		{#if communal}
-			<div class="card communal-card" data-reveal>
-				<div class="communal-info">
-					<div class="communal-meta">
-						{#if communal.kind}<span class="tag-pill red">{communal.kind}</span>{/if}
-						<span class="communal-when">{[communal.cadence, communal.time, communal.location].filter(Boolean).join(' · ')}</span>
-					</div>
-					<h2>{communal.name}</h2>
-					{#if join.eligibility}<p class="communal-elig">{join.eligibility}</p>{/if}
-				</div>
-				<div class="communal-ctas">
-					<a href="/teams/" class="btn btn-ghost btn-sm">Teams <span aria-hidden="true">→</span></a>
-				</div>
-			</div>
-		{/if}
-
+	<div class="shell proof-open">
 		{#if stats.items.length}
-			<dl class="card stats-bar" data-reveal>
+			<dl class="stats-strip" data-reveal>
 				{#each stats.items as s (s.label)}
 					<div class="stat-cell">
 						<dt>{s.label}</dt>
@@ -206,26 +190,36 @@
 			</dl>
 		{/if}
 
-		<div class="cred-row" data-reveal>
-			<a href={press.href} target="_blank" rel="noopener noreferrer" class="card cred-card press-mini">
-				<span class="eyebrow">{press.eyebrow} · {press.name}</span>
-				<p class="cred-title">{press.headline}</p>
-				<span class="cred-link">{press.cta} <span aria-hidden="true">↗</span></span>
-			</a>
-
-			{#if partners.supporters.length}
-				<div class="card cred-card supporters-mini">
-					<span class="eyebrow">{partners.supportersHeading}</span>
-					<ul class="supporter-list" role="list">
-						{#each partners.supporters as sup (sup.name)}
-							<li>
-								<strong>{sup.name}</strong>{#if sup.role}<span> · {sup.role}</span>{/if}
-							</li>
-						{/each}
-					</ul>
-					<a href="/partners/" class="cred-link">Partners <span aria-hidden="true">→</span></a>
+		<div class="proof-cols" data-reveal>
+			{#if communal}
+				<div class="proof-col">
+					<span class="eyebrow">{[communal.kind, communal.cadence, communal.time].filter(Boolean).join(' · ')}</span>
+					<h2 class="proof-heading">{communal.name}</h2>
+					{#if communal.location}<p class="proof-text">{communal.location}</p>{/if}
+					{#if join.eligibility}<p class="proof-text muted">{join.eligibility}</p>{/if}
+					<a href="/teams/" class="proof-link">Teams <span aria-hidden="true">→</span></a>
 				</div>
 			{/if}
+
+			<div class="proof-col">
+				<span class="eyebrow">{press.eyebrow} · {press.name}</span>
+				<a href={press.href} target="_blank" rel="noopener noreferrer" class="press-headline">
+					{press.headline} <span aria-hidden="true">↗</span>
+				</a>
+				{#if partners.supporters.length}
+					<div class="proof-supporters">
+						<span class="eyebrow">{partners.supportersHeading}</span>
+						<ul class="supporter-list" role="list">
+							{#each partners.supporters as sup (sup.name)}
+								<li>
+									<strong>{sup.name}</strong>{#if sup.role}<span> · {sup.role}</span>{/if}
+								</li>
+							{/each}
+						</ul>
+						<a href="/partners/" class="proof-link">Partners <span aria-hidden="true">→</span></a>
+					</div>
+				{/if}
+			</div>
 		</div>
 	</div>
 </section>
@@ -604,119 +598,110 @@
 		}
 	}
 
-	/* ---- 4. In-person + Compact credibility strip ---- */
+	/* ---- 4. Open typographic stats + in-person & press strip ---- */
 	.proof-band {
-		padding-bottom: clamp(3rem, 7svh, 5.5rem);
+		padding-top: clamp(1rem, 3svh, 2rem);
+		padding-bottom: clamp(2.5rem, 6svh, 4.5rem);
 	}
-	.proof-stack {
+	.proof-open {
 		display: grid;
-		gap: clamp(0.9rem, 2svh, 1.35rem);
+		gap: clamp(2rem, 4.5svh, 3.25rem);
 	}
-	.communal-card {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: 1.25rem;
-		padding: clamp(1.25rem, 2.4vw, 1.9rem);
-		background: linear-gradient(140deg, var(--accent-surface), var(--surface) 70%);
-		border-color: var(--accent-border);
-	}
-	.communal-info {
-		min-width: 0;
-		flex: 1 1 20rem;
-	}
-	.communal-meta {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.6rem;
-	}
-	.communal-when {
-		font-size: 0.94rem;
-		color: var(--muted);
-	}
-	.communal-card h2 {
-		margin-top: 0.55rem;
-		font-family: var(--font-sans);
-		font-size: clamp(1.35rem, 2.2vw, 1.85rem);
-		font-weight: 800;
-		letter-spacing: -0.02em;
-		line-height: 1.15;
-	}
-	.communal-elig {
-		margin-top: 0.4rem;
-		font-size: 0.98rem;
-		line-height: 1.5;
-		color: var(--muted);
-	}
-	.communal-ctas {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.6rem;
-		flex: none;
-	}
-
-	.stats-bar {
+	.stats-strip {
 		display: grid;
 		grid-template-columns: repeat(4, minmax(0, 1fr));
-		gap: 0.75rem 1.25rem;
-		padding: clamp(1rem, 2vw, 1.4rem) clamp(1.25rem, 2.4vw, 1.8rem);
+		gap: 1.25rem 2rem;
+		padding-block: clamp(1.5rem, 3.2svh, 2.25rem);
+		border-block: 1px solid var(--line);
 	}
 	.stat-cell {
 		display: flex;
 		flex-direction: column-reverse;
-		gap: 0.15rem;
+		gap: 0.2rem;
 		min-width: 0;
 	}
 	.stat-cell dd {
 		font-family: var(--font-sans);
-		font-size: clamp(1.65rem, 2.8vw, 2.35rem);
+		font-size: clamp(2rem, 3.4vw, 2.85rem);
 		font-weight: 900;
-		line-height: 1.05;
+		line-height: 1.02;
 		letter-spacing: -0.04em;
 		font-variant-numeric: tabular-nums;
 		color: var(--fg);
 	}
 	.stat-cell dt {
-		font-size: 0.88rem;
+		font-size: 0.9rem;
 		line-height: 1.35;
 		color: var(--muted);
 	}
 	.approx { margin-right: 0.04em; color: var(--muted); font-weight: 700; }
 	@media (max-width: 720px) {
-		.stats-bar {
+		.stats-strip {
 			grid-template-columns: repeat(2, minmax(0, 1fr));
 		}
 	}
 
-	.cred-row {
+	.proof-cols {
 		display: grid;
 		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: clamp(0.85rem, 1.8vw, 1.25rem);
+		gap: clamp(1.75rem, 4vw, 3.5rem);
+		align-items: start;
 	}
-	@media (max-width: 720px) {
-		.cred-row {
-			grid-template-columns: minmax(0, 1fr);
-		}
-	}
-	.cred-card {
+	.proof-col {
 		display: flex;
 		flex-direction: column;
 		gap: 0.55rem;
-		padding: clamp(1.1rem, 2vw, 1.5rem);
 		min-width: 0;
-		transition: border-color 0.18s ease;
 	}
-	.press-mini:hover {
-		border-color: var(--line-strong);
+	.proof-col + .proof-col {
+		padding-left: clamp(1.5rem, 3.5vw, 3rem);
+		border-left: 1px solid var(--line);
 	}
-	.cred-title {
+	@media (max-width: 780px) {
+		.proof-cols {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.proof-col + .proof-col {
+			padding-left: 0;
+			padding-top: 1.75rem;
+			border-left: 0;
+			border-top: 1px solid var(--line);
+		}
+	}
+	.proof-heading {
 		font-family: var(--font-sans);
-		font-size: clamp(1.02rem, 1.35vw, 1.18rem);
+		font-size: clamp(1.35rem, 2.1vw, 1.8rem);
+		font-weight: 800;
+		letter-spacing: -0.02em;
+		line-height: 1.15;
+		color: var(--fg);
+	}
+	.proof-text {
+		font-size: 0.96rem;
+		line-height: 1.55;
+		color: var(--fg);
+	}
+	.proof-text.muted {
+		color: var(--muted);
+	}
+	.press-headline {
+		font-family: var(--font-sans);
+		font-size: clamp(1.1rem, 1.55vw, 1.3rem);
 		font-weight: 750;
 		line-height: 1.35;
 		color: var(--fg);
+		transition: color 0.16s ease;
+	}
+	.press-headline:hover {
+		color: var(--accent);
+	}
+	.proof-supporters {
+		display: flex;
+		flex-direction: column;
+		gap: 0.45rem;
+		margin-top: 0.85rem;
+		padding-top: 1rem;
+		border-top: 1px solid var(--line);
 	}
 	.supporter-list {
 		display: grid;
@@ -732,15 +717,14 @@
 		color: var(--fg);
 		font-weight: 700;
 	}
-	.cred-link {
-		margin-top: auto;
-		padding-top: 0.35rem;
-		font-size: 0.92rem;
+	.proof-link {
+		margin-top: 0.25rem;
+		font-size: 0.94rem;
 		font-weight: 600;
 		color: var(--accent);
 		align-self: flex-start;
 	}
-	.cred-link:hover, .press-mini:hover .cred-link {
+	.proof-link:hover {
 		text-decoration: underline;
 		text-underline-offset: 3px;
 	}
