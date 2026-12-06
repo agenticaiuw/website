@@ -343,13 +343,7 @@ export async function closeMeetingRound(db: D1Database, meetingId: number, round
 export async function reopenMeetingRound(db: D1Database, meetingId: number, roundId: number) {
 	const round = await first<{ id: number }>(db, 'SELECT id FROM meeting_rounds WHERE id = ? AND meeting_id = ?', roundId, meetingId);
 	if (!round) return;
-	await ensureStateRow(db, meetingId);
-	await db.batch([
-		db.prepare('UPDATE meeting_rounds SET closed = 0 WHERE id = ? AND meeting_id = ?').bind(roundId, meetingId),
-		db
-			.prepare(`UPDATE meeting_live_state SET active_round_id = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE meeting_id = ?`)
-			.bind(roundId, meetingId)
-	]);
+	await run(db, 'UPDATE meeting_rounds SET closed = 0 WHERE id = ? AND meeting_id = ?', roundId, meetingId);
 }
 
 export async function submitRoundEntry(

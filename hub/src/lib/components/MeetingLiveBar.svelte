@@ -388,7 +388,13 @@
 		if (pollTimer) clearTimeout(pollTimer);
 	});
 
-	const showDock = $derived(!!round || (canManage && panel !== 'none'));
+	// Never show a duplicate floating bottom dock when the round is already embedded inside the agenda, or once revealed & timer is up!
+	const roundIsEmbedded = $derived(
+		!!round && (snap.agenda ?? '').includes(`data-hub-block="ask" data-id="${round.id}"`)
+	);
+	const showDock = $derived(
+		(!!round && !roundIsEmbedded && !(round.revealed && timerExpired)) || (canManage && panel !== 'none')
+	);
 	const showFloatingCornerTimer = $derived(hasTimer && !activeTimerVisibleInAgenda && !showDock);
 </script>
 

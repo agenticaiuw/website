@@ -328,10 +328,10 @@
 			if (onStartVote) {
 				list.push({
 					id: 'live-vote',
-					label: 'Embed proposed Decision',
-					hint: 'Write a Decision beforehand (Not confirmed) — vote with reasoning & confirm inside agenda',
-					badge: 'Embed',
-					keywords: ['decision', 'vote', 'proposal', 'rule', 'confirm', 'embed'],
+					label: 'Decision (vote & confirm)',
+					hint: 'Embed a Proposed Decision right here — everyone votes with reasoning, confirms by majority or President',
+					badge: 'Decision',
+					keywords: ['decision', 'decisions', 'vote', 'proposal', 'rule', 'confirm', 'embed'],
 					run: () => {
 						onClose();
 						onStartVote(cleanedLine);
@@ -418,14 +418,18 @@
 				keywords: ['note', 'blue', 'during', 'quote'],
 				run: () => onInsert('> ')
 			},
-			{
-				id: 'decision',
-				label: 'Decision',
-				hint: 'Record a highlighted meeting decision',
-				badge: 'Format',
-				keywords: ['decision', 'decided', 'agree'],
-				run: () => onInsert('> **Decision:** ')
-			},
+			...(!onStartVote
+				? [
+						{
+							id: 'decision',
+							label: 'Decision',
+							hint: 'Record a highlighted meeting decision',
+							badge: 'Format',
+							keywords: ['decision', 'decided', 'agree'],
+							run: () => onInsert('> **Decision:** ')
+						}
+					]
+				: []),
 			{
 				id: 'proposal',
 				label: 'Proposal',
