@@ -626,7 +626,7 @@
 
 					{#if !dockMinimized}
 						<!-- Attendee Response Pad (shown on phones/laptops; hidden in Presentation mode so projector stays private) -->
-						{#if !round.closed && !inPresent}
+						{#if !round.closed}
 							{#if round.kind === 'vote'}
 								<div class="live-vote-pad">
 									<div class="live-vote-choices" role="group" aria-label="Your vote">

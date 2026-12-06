@@ -413,7 +413,7 @@
 
 			{#if err}<p class="ab-err">{err}</p>{/if}
 
-			{#if !round.closed && !inPresent}
+			{#if !round.closed}
 				<form class="ab-row-form" onsubmit={submitAsk}>
 					<input
 						type="text"
@@ -439,8 +439,6 @@
 				{#if round.myEntry && askSaved}
 					<p class="ab-hint">Your answer is saved — you can edit and click <strong>Update</strong> anytime until this question is locked.</p>
 				{/if}
-			{:else if !round.revealed && inPresent}
-				<p class="ab-hint">Everyone: submit your answer in the Hub before Reveal so we know everyone’s in.</p>
 			{/if}
 
 			{#if round.revealed}
@@ -513,7 +511,7 @@
 
 			{#if err}<p class="ab-err">{err}</p>{/if}
 
-			{#if dec.canVote && !inPresent}
+			{#if dec.canVote}
 				<form class="ab-vote-form" onsubmit={submitVote}>
 					<div class="ab-vote-picks" role="group" aria-label="Your vote">
 						<button type="button" class="ab-pick" class:sel-up={votePick === 'agree'} onclick={() => { votePick = 'agree'; voteSaved = false; }}>👍 Agree</button>
@@ -536,8 +534,6 @@
 						</button>
 					</div>
 				</form>
-			{:else if dec.status === 'proposed' && inPresent}
-				<p class="ab-hint">Everyone: record your vote and reasoning in the Hub before confirming.</p>
 			{/if}
 
 			{#if dec.votes.length > 0}
