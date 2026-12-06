@@ -13,7 +13,6 @@
 		cloud: '#1d3350',
 		automation: '#26324a',
 		os: '#26324a',
-		browser: '#1f3a28',
 		research: '#33284a',
 		architecture: '#33284a',
 		design: '#4a2233',

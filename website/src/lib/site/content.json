@@ -242,7 +242,9 @@
 				"team": 2,
 				"line": "Build a screenless wearable device as a much more convenient physical form of interacting with agents",
 				"goals": [],
-				"code": [],
+				"code": [
+					"hardware"
+				],
 				"heads": [
 					"Evan Liu"
 				],
@@ -261,9 +263,7 @@
 					"Extensions for Chrome and Safari, so agents can work in the browser you already use."
 				],
 				"code": [
-					"desktop",
-					"browser",
-					"phone"
+					"automation"
 				],
 				"heads": [
 					"Bala Shukla",
@@ -302,9 +302,7 @@
 					"Storage for each agent’s tools, memories and past sessions, and quick ways to search it."
 				],
 				"code": [
-					"server",
-					"vm",
-					"protocol"
+					"cloud"
 				],
 				"heads": [
 					"Anand Indukuri"
@@ -337,7 +335,9 @@
 					"How an agent decides what to keep in mind and what to set aside while it works.",
 					"AI models running on club hardware that every member can use in their own projects."
 				],
-				"code": [],
+				"code": [
+					"research"
+				],
 				"heads": [
 					"Ryan Khalili"
 				],
@@ -373,7 +373,7 @@
 					"Using Hive for their own work and telling the other teams what it can’t do yet."
 				],
 				"code": [
-					"dashboard"
+					"product-design"
 				],
 				"heads": [
 					"Joslyn DeGuzman"
@@ -393,7 +393,9 @@
 				"team": 8,
 				"line": "",
 				"goals": [],
-				"code": [],
+				"code": [
+					"https://github.com/agenticaiuw/website"
+				],
 				"heads": [
 					"Zahra Moosani"
 				],

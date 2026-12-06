@@ -96,6 +96,9 @@ export function renderMarkdown(src: string, options?: { checklistBullets?: boole
 		} else if ((m = line.match(/^\s*\d+[.)]\s+(.*)$/))) {
 			openList('ol');
 			out.push(`<li>${inline(m[1])}</li>`);
+		} else if (/^ {2,}/.test(line) && out.length > 0 && /(<\/span><\/label><\/li>|<\/li>|<\/p>)$/.test(out[out.length - 1])) {
+			const cont = inline(line.replace(/^ {2}/, ''));
+			out[out.length - 1] = out[out.length - 1].replace(/(<\/span><\/label><\/li>|<\/li>|<\/p>)$/, `<br>${cont}$1`);
 		} else {
 			closeList();
 			para.push(line);

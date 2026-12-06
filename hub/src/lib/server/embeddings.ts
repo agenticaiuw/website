@@ -71,7 +71,8 @@ async function collectHubDocs(db: D1Database): Promise<SourceDoc[]> {
 			db,
 			`SELECT p.id, p.slug, p.title, p.area, p.audience, p.team_id,
 			        (SELECT v.body FROM kb_versions v WHERE v.page_id = p.id ORDER BY v.id DESC LIMIT 1) AS body
-			 FROM kb_pages p WHERE p.removed_at = ''`
+			 FROM kb_pages p LEFT JOIN teams t ON t.id = p.team_id
+			 WHERE p.removed_at = '' AND (p.team_id IS NULL OR t.archived = 0)`
 		).catch(() => []),
 		all<{ id: number; name: string; email: string; role: string; title: string; major: string | null; teams: string | null }>(
 			db,
@@ -99,7 +100,7 @@ async function collectHubDocs(db: D1Database): Promise<SourceDoc[]> {
 			db,
 			`SELECT b.id, b.title, b.details, b.team_id, tm.name AS team_name, b.due_date
 			 FROM board_tasks b JOIN teams tm ON tm.id = b.team_id
-			 WHERE b.status != 'done' ORDER BY b.created_at DESC LIMIT 120`
+			 WHERE b.id IS NOT NULL AND b.id != '' AND b.status != 'done' AND tm.archived = 0 ORDER BY b.created_at DESC LIMIT 120`
 		).catch(() => []),
 		all<{ id: number; title: string; date: string; agenda: string; notes: string; team_id: number; kind: string }>(
 			db,
@@ -129,7 +130,7 @@ async function collectHubDocs(db: D1Database): Promise<SourceDoc[]> {
 			db,
 			`SELECT f.key, f.name, f.team_id, f.folder, t.name AS team_name
 			 FROM club_files f LEFT JOIN teams t ON t.id = f.team_id
-			 WHERE f.removed_at = '' ORDER BY f.updated_at DESC LIMIT 120`
+			 WHERE f.removed_at = '' AND (f.team_id IS NULL OR t.archived = 0) ORDER BY f.updated_at DESC LIMIT 120`
 		).catch(() => [])
 	]);
 

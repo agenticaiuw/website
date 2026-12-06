@@ -154,7 +154,9 @@ export default {
 				"team": 2,
 				"line": "Build a screenless wearable device as a much more convenient physical form of interacting with agents",
 				"goals": [],
-				"code": []
+				"code": [
+					"hardware"
+				]
 			},
 			{
 				"k": "automation",
@@ -168,9 +170,7 @@ export default {
 					"Extensions for Chrome and Safari, so agents can work in the browser you already use."
 				],
 				"code": [
-					"desktop",
-					"mobile",
-					"browser"
+					"automation"
 				]
 			},
 			{
@@ -200,7 +200,7 @@ export default {
 					"AI models running on club hardware that every member can use in their own projects."
 				],
 				"code": [
-					"cloud/docs"
+					"research"
 				]
 			},
 			{
@@ -215,7 +215,7 @@ export default {
 					"Using Hive for their own work and telling the other teams what it can’t do yet."
 				],
 				"code": [
-					"dashboard"
+					"product-design"
 				]
 			},
 			{
@@ -225,7 +225,9 @@ export default {
 				"team": 8,
 				"line": "",
 				"goals": [],
-				"code": []
+				"code": [
+					"https://github.com/agenticaiuw/website"
+				]
 			}
 		]
 	},

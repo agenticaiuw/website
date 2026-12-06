@@ -1247,9 +1247,13 @@ const TOOLS: ToolEntry[] = [
 		description: 'List Knowledge Base pages you can read.',
 		inputSchema: { type: 'object', properties: {} },
 		run: async (env, v) => {
-			const rows = await all<{ id: number; slug: string; title: string; area: string; audience: 'public' | 'members' | 'execs'; updated_at: string }>(
+			const rows = await all<{ id: number; slug: string; title: string; area: string; audience: 'public' | 'members' | 'execs'; updated_at: string | null }>(
 				env.DB,
-				"SELECT id, slug, title, area, audience, updated_at FROM kb_pages WHERE removed_at = '' ORDER BY sort, id"
+				`SELECT p.id, p.slug, p.title, p.area, p.audience,
+				        (SELECT max(v.edited_at) FROM kb_versions v WHERE v.page_id = p.id) AS updated_at
+				 FROM kb_pages p LEFT JOIN teams t ON t.id = p.team_id
+				 WHERE p.removed_at = '' AND (p.team_id IS NULL OR t.archived = 0)
+				 ORDER BY p.sort, p.id`
 			);
 			const readable = rows.filter((p) => canRead(v, p));
 			return {
@@ -1278,7 +1282,9 @@ const TOOLS: ToolEntry[] = [
 			if (!slug) throw new Error('slug is required.');
 			const page = await first<{ id: number; slug: string; title: string; area: string; audience: 'public' | 'members' | 'execs' }>(
 				env.DB,
-				"SELECT id, slug, title, area, audience FROM kb_pages WHERE slug = ? AND removed_at = ''",
+				`SELECT p.id, p.slug, p.title, p.area, p.audience
+				 FROM kb_pages p LEFT JOIN teams t ON t.id = p.team_id
+				 WHERE p.slug = ? AND p.removed_at = '' AND (p.team_id IS NULL OR t.archived = 0)`,
 				slug
 			);
 			if (!page || !canRead(v, page)) throw new Error('Knowledge page not found.');

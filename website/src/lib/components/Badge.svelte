@@ -2,7 +2,7 @@
 	/* badge, the club mascot: a plush badger in a game-day scarf. The same
 	   drawing as the game's character, with a cream die-cut outline so the ink
 	   lines stay visible on the dark site. */
-	type Prop = 'hardware' | 'cloud' | 'os' | 'browser' | 'architecture' | 'ux' | 'business';
+	type Prop = 'hardware' | 'cloud' | 'os' | 'architecture' | 'ux' | 'business';
 	interface Props {
 		size?: number | string;
 		mood?: 'rest' | 'happy';
@@ -22,7 +22,7 @@
 	const line = { stroke: INK, 'stroke-width': 6, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' } as const;
 	const BODY = 'M100 48 C146 48 166 82 166 122 C166 162 140 184 100 184 C60 184 34 162 34 122 C34 82 54 48 100 48 Z';
 	/* Props held up in the right hand raise that arm. */
-	const raised = $derived(wave || prop === 'browser' || prop === 'business');
+	const raised = $derived(wave || prop === 'business');
 	const right = $derived(raised ? 'M156 136 L182 104' : 'M156 136 L178 158');
 	const eyes = [76, 124];
 	const w = $derived(typeof size === 'number' ? `${size}px` : size);
@@ -108,11 +108,6 @@
 			<path d="M156 182 L212 182 L204 172 L164 172 Z" fill="#8e8880" {...line} />
 			<rect x="164" y="136" width="40" height="36" rx="6" fill="#5f97d6" {...line} />
 			<path d="M174 150 L180 155 L174 160 M184 161 H193" fill="none" stroke="#f6f1e6" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" />
-		{:else if prop === 'browser'}
-			<rect x="164" y="64" width="50" height="42" rx="8" fill="#f6f1e6" {...line} />
-			<path d="M164 78 H214" stroke={INK} stroke-width="5" />
-			<circle cx="173" cy="71" r="2.4" fill="#c5050c" /><circle cx="181" cy="71" r="2.4" fill="#f0b43a" /><circle cx="189" cy="71" r="2.4" fill="#6fbf7b" />
-			<path d="M173 88 H204 M173 96 H195" stroke="#aaa49c" stroke-width="4" stroke-linecap="round" />
 		{:else if prop === 'ux'}
 			<g transform="rotate(32 186 128)">
 				<rect x="179" y="92" width="14" height="58" rx="3" fill="#f0b43a" {...line} />

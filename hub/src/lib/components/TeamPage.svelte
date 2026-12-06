@@ -469,7 +469,7 @@
 						{#if data.about?.code.length}
 							<h3 class="team-about-label">{data.about.codeLabel}</h3>
 							<p class="team-line">
-								{#each data.about.code as folder, i}{#if i > 0}{', '}{/if}{#if data.about.repoHref}<a href="{data.about.repoHref}/tree/main/{folder.replace(/^\/+/, '')}" target="_blank" rel="noopener noreferrer">{folder} ↗</a>{:else}<code>{folder}</code>{/if}{/each}
+								{#each data.about.code as folder, i}{#if i > 0}{', '}{/if}{#if /^https?:\/\//i.test(folder)}<a href={folder} target="_blank" rel="noopener noreferrer">{folder.replace(/^https?:\/\/(?:www\.)?(?:github\.com\/)?/i, '').replace(/\/+$/, '')} ↗</a>{:else if data.about.repoHref}<a href="{data.about.repoHref}/tree/main/{folder.replace(/^\/+/, '')}" target="_blank" rel="noopener noreferrer">{folder} ↗</a>{:else}<code>{folder}</code>{/if}{/each}
 							</p>
 						{/if}
 					</section>

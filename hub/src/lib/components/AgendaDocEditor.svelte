@@ -1,71 +1,32 @@
 <script lang="ts">
 	import { tick } from 'svelte';
+	import { parseMarkdownToBlocks as parseBlocks, serializeBlocksToMarkdown, type DocBlock } from '$lib/agenda-blocks';
 	import { renderInline } from '$lib/markdown';
 	import SlashMenu from './SlashMenu.svelte';
 
-	export type DocBlock =
-		| { id: string; kind: 'check'; checked: boolean; text: string }
-		| { id: string; kind: 'note'; text: string }
-		| { id: string; kind: 'heading'; level: 1 | 2 | 3; text: string }
-		| { id: string; kind: 'divider'; text: '' }
-		| { id: string; kind: 'text'; text: string };
+	export type { DocBlock };
 
 	let nextId = 1;
 	const uid = () => `b${nextId++}`;
+	const parseMarkdownToBlocks = (src: string) => parseBlocks(src, uid);
 
-	function parseMarkdownToBlocks(src: string): DocBlock[] {
-		const lines = src.split(/\r?\n/);
-		const out: DocBlock[] = [];
-		for (const raw of lines) {
-			const line = raw.trimEnd();
-			if (!line.trim()) continue;
-			let m: RegExpMatchArray | null;
-			if (/^\s*---+\s*$/.test(line)) {
-				out.push({ id: uid(), kind: 'divider', text: '' });
-			} else if ((m = line.match(/^(#{1,3})\s+(.*)$/))) {
-				out.push({ id: uid(), kind: 'heading', level: m[1].length as 1 | 2 | 3, text: m[2] });
-			} else if ((m = line.match(/^\s*>\s?(.*)$/))) {
-				out.push({ id: uid(), kind: 'note', text: m[1] });
-			} else if ((m = line.match(/^\s*[-*•]\s+\[( |x|X)\]\s*(.*)$/))) {
-				out.push({ id: uid(), kind: 'check', checked: m[1].toLowerCase() === 'x', text: m[2] });
-			} else if ((m = line.match(/^\s*[-*•]\s+(.*)$/))) {
-				out.push({ id: uid(), kind: 'check', checked: false, text: m[1] });
-			} else {
-				out.push({ id: uid(), kind: 'text', text: line });
-			}
-		}
-		return out;
-	}
-
-	function serializeBlocksToMarkdown(blocks: DocBlock[]): string {
-		const lines: string[] = [];
-		for (const b of blocks) {
-			if (b.kind === 'divider') {
-				lines.push('---');
-			} else if (b.kind === 'heading') {
-				if (b.text.trim()) lines.push(`${'#'.repeat(b.level)} ${b.text.trim()}`);
-			} else if (b.kind === 'note') {
-				if (b.text.trim()) lines.push(`> ${b.text.trim()}`);
-			} else if (b.kind === 'check') {
-				if (b.text.trim()) lines.push(`- [${b.checked ? 'x' : ' '}] ${b.text.trim()}`);
-			} else if (b.text.trim()) {
-				lines.push(b.text.trim());
-			}
-		}
-		return lines.join('\n');
-	}
-
-	/** Render inline Markdown to HTML with non-editable clickable links so editing and viewing look 100% identical. */
+	/** Render inline Markdown to HTML (preserving newlines as <br>) with non-editable clickable links. */
 	function renderRichHtml(md: string): string {
 		if (!md) return '';
 		// Add a zero-width space after every non-editable <a> so Safari/WebKit always places the caret
 		// immediately after a trailing link instead of jumping to the far right edge of the block.
-		return renderInline(md)
-			.replace(/<a /g, '<a contenteditable="false" ')
-			.replace(/<\/a>/g, '</a>\u200b');
+		return md
+			.replace(/\r\n?/g, '\n')
+			.split('\n')
+			.map((line) =>
+				renderInline(line)
+					.replace(/<a /g, '<a contenteditable="false" ')
+					.replace(/<\/a>/g, '</a>\u200b')
+			)
+			.join('<br>');
 	}
 
-	/** Serialize a contenteditable block's DOM nodes back to clean inline Markdown. */
+	/** Serialize a contenteditable block's DOM nodes back to clean inline Markdown, preserving line breaks. */
 	function nodeToMarkdown(node: Node): string {
 		if (node.nodeType === Node.TEXT_NODE) {
 			return (node.textContent ?? '').replace(/\u200b/g, '').replace(/\u00a0/g, ' ');
@@ -73,7 +34,15 @@
 		if (node.nodeType !== Node.ELEMENT_NODE) return '';
 		const el = node as HTMLElement;
 		const tag = el.tagName.toLowerCase();
-		if (tag === 'br') return '';
+		if (tag === 'br') {
+			return el.hasAttribute('data-sentinel') ? '' : '\n';
+		}
+		if (tag === 'div' || tag === 'p') {
+			// Browsers wrap Shift+Enter/pasted lines in <div> or <p>; an empty <div><br></div> is one line break.
+			const children = Array.from(el.childNodes);
+			const onlyBr = children.length === 1 && children[0].nodeType === Node.ELEMENT_NODE && (children[0] as HTMLElement).tagName.toLowerCase() === 'br';
+			return onlyBr ? '' : children.map(nodeToMarkdown).join('');
+		}
 		const inner = Array.from(el.childNodes).map(nodeToMarkdown).join('');
 		if (tag === 'a') {
 			const href = el.getAttribute('href') ?? '';
@@ -91,7 +60,27 @@
 	}
 
 	function domToMarkdown(el: HTMLElement): string {
-		return Array.from(el.childNodes).map(nodeToMarkdown).join('').replace(/\r?\n/g, ' ');
+		const children = Array.from(el.childNodes);
+		let out = '';
+		for (let i = 0; i < children.length; i++) {
+			const child = children[i];
+			const isBlockEl =
+				child.nodeType === Node.ELEMENT_NODE &&
+				['div', 'p'].includes((child as HTMLElement).tagName.toLowerCase());
+			if (isBlockEl && i > 0 && !out.endsWith('\n')) {
+				out += '\n';
+			}
+			// Ignore a single browser-appended trailing <br> at the end of a contenteditable block.
+			if (
+				i === children.length - 1 &&
+				child.nodeType === Node.ELEMENT_NODE &&
+				(child as HTMLElement).tagName.toLowerCase() === 'br'
+			) {
+				continue;
+			}
+			out += nodeToMarkdown(child);
+		}
+		return out.replace(/\r\n?/g, '\n');
 	}
 
 	let {
@@ -211,7 +200,9 @@
 		const pre = document.createRange();
 		pre.selectNodeContents(el);
 		pre.setEnd(range.startContainer, range.startOffset);
-		return pre.toString().length === 0;
+		if (pre.toString().replace(/\u200b/g, '').length > 0) return false;
+		const frag = pre.cloneContents();
+		return !frag.querySelector('br, a');
 	}
 
 	function isCaretAtEnd(el: HTMLElement): boolean {
@@ -221,7 +212,11 @@
 		const post = document.createRange();
 		post.selectNodeContents(el);
 		post.setStart(range.endContainer, range.endOffset);
-		return post.toString().length === 0;
+		if (post.toString().replace(/\u200b/g, '').length > 0) return false;
+		const frag = post.cloneContents();
+		if (frag.querySelector('a')) return false;
+		const brs = Array.from(frag.querySelectorAll('br')).filter((b) => !b.hasAttribute('data-sentinel'));
+		return brs.length === 0;
 	}
 
 	function detectSlash(blockId: string, el: HTMLElement) {
@@ -232,8 +227,8 @@
 		const textNode = anchor as Text;
 		const pos = sel.anchorOffset;
 		const before = (textNode.textContent ?? '').slice(0, pos);
-		// Only trigger on a bare `/` at the start of the line or right after whitespace (never mid-word like mid/late).
-		if (!/(?:^|\s)\/$/.test(before)) return;
+		// Trigger on a bare `/` at the start of a line, right after whitespace, or right after a link/line-break sentinel.
+		if (!/(?:^|[\s\u200b])\/$/.test(before)) return;
 		const offset = pos - 1;
 		// Strip the trigger `/` immediately so the agenda text stays clean while typing in the slash popup textbox.
 		const fullText = textNode.textContent ?? '';
@@ -501,6 +496,36 @@
 		const el = e.currentTarget as HTMLElement;
 		const b = blocks[idx];
 		if (!b || b.kind === 'divider') return;
+
+		if (e.key === 'Enter' && e.shiftKey) {
+			e.preventDefault();
+			slashOpen = false;
+			const sel = window.getSelection();
+			if (sel && sel.rangeCount) {
+				const range = sel.getRangeAt(0);
+				range.deleteContents();
+				const br = document.createElement('br');
+				range.insertNode(br);
+				const nextRange = document.createRange();
+				nextRange.setStartAfter(br);
+				nextRange.collapse(true);
+				// WebKit/Safari needs a trailing sentinel <br> when a line break is inserted at the very end so the caret moves down visibly.
+				const post = document.createRange();
+				post.selectNodeContents(el);
+				post.setStartAfter(br);
+				const hasAfter = post.toString().replace(/\u200b/g, '').length > 0 || !!post.cloneContents().querySelector('br, a');
+				if (!hasAfter) {
+					const sentinel = document.createElement('br');
+					sentinel.setAttribute('data-sentinel', '1');
+					br.after(sentinel);
+				}
+				sel.removeAllRanges();
+				sel.addRange(nextRange);
+			}
+			blocks[idx] = { ...b, text: domToMarkdown(el) } as DocBlock;
+			emitChange();
+			return;
+		}
 
 		if (e.key === 'Enter' && !e.shiftKey) {
 			e.preventDefault();

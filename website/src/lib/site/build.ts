@@ -35,8 +35,12 @@ const toTeam =
 		goals: t.goals ?? [],
 		photos: (t.photos ?? []).filter((u) => typeof u === 'string' && /^https?:\/\//i.test(u)).map(safeHref),
 		...(t.meeting ? { meeting: t.meeting } : {}),
-		code: (t.code ?? []).map((folder) => {
-			const path = folder.replace(/^\/+|\/+$/g, '');
+		code: (t.code ?? []).map((entry) => {
+			if (/^https?:\/\//i.test(entry)) {
+				const label = entry.replace(/^https?:\/\/(?:www\.)?(?:github\.com\/)?/i, '').replace(/\/+$/, '');
+				return { label: label || entry, href: safeHref(entry) };
+			}
+			const path = entry.replace(/^\/+|\/+$/g, '');
 			return { label: `${path}/`, href: repo ? `${repo.replace(/\/+$/, '')}/tree/main/${path}` : '#' };
 		})
 	});
