@@ -134,15 +134,21 @@
 					</div>
 
 					<div class="who-era-pics" data-reveal>
-						<img src="/images/jobs-wozniak.jpg" alt="Steve Jobs and Steve Wozniak" loading="lazy" decoding="async" />
-						<img src="/images/gates-allen.jpg" alt="Paul Allen and Bill Gates" loading="lazy" decoding="async" />
+						<figure>
+							<img src="/images/jobs-wozniak.jpg" alt="Steve Jobs in the early days of Apple" loading="lazy" decoding="async" />
+							<figcaption>Steve Jobs, early Apple</figcaption>
+						</figure>
+						<figure>
+							<img src="/images/gates-allen.jpg" alt="Paul Allen and Bill Gates in the early days of Microsoft" loading="lazy" decoding="async" />
+							<figcaption>Paul Allen and Bill Gates, early Microsoft</figcaption>
+						</figure>
 					</div>
 				</div>
 
 				{#if whoWeAre.sections.length}
 					<div class="who-grid" data-stagger>
 						{#each whoWeAre.sections as sec, i (sec.heading)}
-							{@const hasMore = sec.paragraphs.length > 1}
+							{@const hasMore = sec.paragraphs.length > 1 || sec.paragraphs[0].length > 170}
 							{@const isOpen = !!expandedWho[sec.heading]}
 							<article class="card who-card" class:span-full={whoWeAre.sections.length % 2 === 1 && i === whoWeAre.sections.length - 1} data-reveal>
 								{#if hasMore}
@@ -161,9 +167,10 @@
 								{:else}
 									<h3>{sec.heading}</h3>
 								{/if}
-								<p>{sec.paragraphs[0]}</p>
-								{#if hasMore && isOpen}
-									{#each sec.paragraphs.slice(1) as p, pi (pi)}
+								{#if hasMore && !isOpen}
+									<p class="who-clamp">{sec.paragraphs.join(' ')}</p>
+								{:else}
+									{#each sec.paragraphs as p, pi (pi)}
 										<p>{p}</p>
 									{/each}
 								{/if}
@@ -494,6 +501,17 @@
 		gap: 0.85rem;
 		min-width: 0;
 	}
+	.who-era-pics figure {
+		display: grid;
+		gap: 0.4rem;
+		margin: 0;
+		min-width: 0;
+	}
+	.who-era-pics figcaption {
+		font-size: 0.8rem;
+		line-height: 1.35;
+		color: var(--faint, var(--muted));
+	}
 	.who-era-pics img {
 		display: block;
 		width: 100%;
@@ -542,6 +560,13 @@
 		font-size: clamp(0.95rem, 1.1vw, 1.02rem);
 		line-height: 1.6;
 		color: var(--muted);
+	}
+	.who-clamp {
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 3;
+		line-clamp: 3;
+		overflow: hidden;
 	}
 	.who-head-btn {
 		display: flex;
