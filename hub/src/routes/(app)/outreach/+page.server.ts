@@ -7,7 +7,7 @@ import type { Actions, PageServerLoad } from './$types';
 
 const backToOutreach = (form: FormData, key: 'ok' | 'error', value: string) => {
 	const next = new URLSearchParams({ [key]: value });
-	for (const [field, param] of [['contact_q', 'q'], ['contact_status', 'status'], ['contact_scope', 'scope'], ['contact_kind', 'kind']]) {
+	for (const [field, param] of [['contact_q', 'q'], ['contact_status', 'status'], ['contact_scope', 'scope'], ['contact_kind', 'kind'], ['contact_view', 'view']]) {
 		const v = str(form[field], 100);
 		if (v) next.set(param, v);
 	}
@@ -20,7 +20,7 @@ export const load: PageServerLoad = async ({ url, locals: { env, viewer } }) => 
 	const team = await businessTeamId(env.DB);
 	if (!team) error(404, 'Not found');
 	const next = new URLSearchParams();
-	for (const [from, to] of [['ok', 'ok'], ['error', 'error'], ['q', 'contact_q'], ['status', 'contact_status'], ['scope', 'contact_scope'], ['kind', 'contact_kind']])
+	for (const [from, to] of [['ok', 'ok'], ['error', 'error'], ['q', 'contact_q'], ['status', 'contact_status'], ['scope', 'contact_scope'], ['kind', 'contact_kind'], ['view', 'contact_view']])
 		if (url.searchParams.get(from)) next.set(to, url.searchParams.get(from)!);
 	next.set('tab', 'contacts');
 	redirect(303, `/teams/${team}?${next}`);

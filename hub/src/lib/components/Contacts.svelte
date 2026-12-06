@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import { submitOnSelect } from '$lib/actions.js';
 	import type { BulkField, ContactsSection, Outreach } from '$lib/server/outreach';
 	import Empty from './Empty.svelte';
@@ -9,8 +10,12 @@
 	const f = $derived(data.filter);
 	const filtered = $derived(!!(f.q || f.scope || f.kind));
 
-	type ViewMode = 'outcomes' | 'grants' | 'all';
-	let viewMode = $state<ViewMode>('outcomes');
+	type ViewMode = 'priority' | 'all';
+	let viewMode = $state<ViewMode>('priority');
+	$effect(() => {
+		const param = page.url.searchParams.get('contact_view');
+		if (param === 'all' || param === 'priority') viewMode = param;
+	});
 
 	type ContactRow = ContactsSection['rows'][number];
 	const isGrant = (r: ContactRow) => (r.kind ?? '').toLowerCase() === 'grant' || !!(r.amount ?? '').trim() || (r.requests?.length ?? 0) > 0;
@@ -26,15 +31,9 @@
 		);
 	};
 
-	const grantRows = $derived(data.rows.filter(isGrant));
 	const outcomeRows = $derived(data.rows.filter(hasOutcome));
 
-	const displayedRows = $derived.by(() => {
-		if (filtered) return data.rows;
-		if (viewMode === 'grants') return grantRows;
-		if (viewMode === 'outcomes' && outcomeRows.length > 0) return outcomeRows;
-		return data.rows;
-	});
+	const displayedRows = $derived(viewMode === 'priority' ? outcomeRows : data.rows);
 
 	const selectedRows = $derived(displayedRows.filter((r) => selectedSet.has(r.id)));
 	const anySelectedUnfocused = $derived(selectedRows.some((r) => !hasOutcome(r)));
@@ -113,19 +112,14 @@
 	<div class="contacts-head">
 		<h2 class="section-title" style="margin: 0;">Outreach <span class="count">{displayedRows.length}</span></h2>
 		<div class="contacts-head-actions">
-			{#if !filtered}
-				<div class="seg view-switch" role="group" aria-label="Filter view">
-					<button type="button" class:active={viewMode === 'outcomes'} onclick={() => (viewMode = 'outcomes')}>
-						Priority ({outcomeRows.length})
-					</button>
-					<button type="button" class:active={viewMode === 'grants'} onclick={() => (viewMode = 'grants')}>
-						Grants ({grantRows.length})
-					</button>
-					<button type="button" class:active={viewMode === 'all'} onclick={() => (viewMode = 'all')}>
-						All ({data.total})
-					</button>
-				</div>
-			{/if}
+			<div class="seg view-switch" role="group" aria-label="Filter view">
+				<button type="button" class:active={viewMode === 'priority'} onclick={() => (viewMode = 'priority')}>
+					Priority ({outcomeRows.length})
+				</button>
+				<button type="button" class:active={viewMode === 'all'} onclick={() => (viewMode = 'all')}>
+					All ({filtered ? data.rows.length : data.total})
+				</button>
+			</div>
 			{#if displayedRows.length > 0}
 				<button
 					type="button"
@@ -141,6 +135,7 @@
 	<p class="muted small" style="margin: 0;">UW offices, grants, clubs, companies, and external contacts. Only execs and the Business team see this.</p>
 	<form class="toolbar" method="get" action={root} use:submitOnSelect>
 		<input type="hidden" name="tab" value="contacts" />
+		<input type="hidden" name="contact_view" value={viewMode} />
 		<select name="contact_scope" aria-label="Scope">
 			<option value="" selected={!f.scope}>All (UW &amp; External)</option>
 			<option value="UW" selected={f.scope === 'UW'}>Internal (UW)</option>
@@ -150,10 +145,10 @@
 			<option value="" selected={!f.kind}>All types</option>
 			{#each data.options.kinds as k (k)}<option value={k} selected={f.kind === k}>{k}</option>{/each}
 		</select>
-		<input type="search" name="contact_q" value={f.q} placeholder="Search name, person, or notes" aria-label="Search outreach" />
+		<input type="search" name="contact_q" value={f.q} placeholder={viewMode === 'priority' ? 'Search priority outreach…' : 'Search all outreach…'} aria-label="Search outreach" />
 		<button class="btn js-hide">Filter</button>
 	</form>
-	{#if filtered}<p class="muted small">{data.rows.length} of {data.total}</p>{/if}
+	{#if filtered}<p class="muted small">{displayedRows.length} matching in {viewMode === 'priority' ? 'Priority' : 'All'}</p>{/if}
 	{#if selecting}
 		<div class="bulk-bar card" role="region" aria-label="Bulk actions">
 			<div class="bulk-meta">
@@ -177,7 +172,9 @@
 						<form method="post" action="/outreach?/bulkUpdate" style="display: contents;">
 							{#each activeSelected as id (id)}<input type="hidden" name="id" value={id} />{/each}
 							{#if f.q}<input type="hidden" name="contact_q" value={f.q} />{/if}
+							{#if f.scope}<input type="hidden" name="contact_scope" value={f.scope} />{/if}
 							{#if f.kind}<input type="hidden" name="contact_kind" value={f.kind} />{/if}
+							<input type="hidden" name="contact_view" value={viewMode} />
 							<input type="hidden" name="field" value="priority" />
 							<input type="hidden" name="value" value="Focus" />
 							<button class="btn small primary">Move to priority</button>
@@ -187,7 +184,9 @@
 						<form method="post" action="/outreach?/bulkUpdate" style="display: contents;">
 							{#each activeSelected as id (id)}<input type="hidden" name="id" value={id} />{/each}
 							{#if f.q}<input type="hidden" name="contact_q" value={f.q} />{/if}
+							{#if f.scope}<input type="hidden" name="contact_scope" value={f.scope} />{/if}
 							{#if f.kind}<input type="hidden" name="contact_kind" value={f.kind} />{/if}
+							<input type="hidden" name="contact_view" value={viewMode} />
 							<input type="hidden" name="field" value="priority" />
 							<input type="hidden" name="value" value="Archive" />
 							<button class="btn small">Remove from priority</button>
@@ -201,6 +200,7 @@
 					{#if f.q}<input type="hidden" name="contact_q" value={f.q} />{/if}
 					{#if f.scope}<input type="hidden" name="contact_scope" value={f.scope} />{/if}
 					{#if f.kind}<input type="hidden" name="contact_kind" value={f.kind} />{/if}
+					<input type="hidden" name="contact_view" value={viewMode} />
 					<select name="field" aria-label="Field to update" bind:value={bulkField} onchange={() => (bulkValue = '')}>
 						<option value="scope">Internal / External</option>
 						<option value="kind">Type</option>
@@ -299,7 +299,7 @@
 									<span class="muted">—</span>
 								{/if}
 							</td>
-							<td class="wide-only nowrap">{[r.scope, r.kind].filter(Boolean).join(' · ') || '—'}</td>
+							<td class="wide-only type-cell">{[r.scope, r.kind].filter(Boolean).join(' · ') || '—'}</td>
 						</tr>
 					{/each}
 				</tbody>
@@ -401,10 +401,15 @@
 		word-break: break-word;
 	}
 	.name-col {
-		width: 34%;
+		width: 32%;
 	}
 	.kind-col {
-		width: 104px;
+		width: 175px;
+	}
+	.type-cell {
+		white-space: normal;
+		line-height: 1.35;
+		font-size: 13.5px;
 	}
 	.outcome-col {
 		white-space: normal;
