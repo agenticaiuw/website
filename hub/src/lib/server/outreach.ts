@@ -8,6 +8,7 @@ export type Outreach = {
 	id: number;
 	name: string;
 	organization: string;
+	scope: string;
 	kind: string;
 	region: string;
 	email: string;
@@ -25,10 +26,17 @@ export type Outreach = {
 	updated_at: string;
 };
 
+export const OUTREACH_SCOPES = ['UW', 'External'] as const;
+export const OUTREACH_TYPES_BY_SCOPE: Record<string, readonly string[]> = {
+	UW: ['Grant', 'Office / Dept', 'Club', 'Person'],
+	External: ['Company', 'Grant', 'Club', 'Person']
+};
+
 /** The columns a form can set, with their longest allowed length. */
 const FIELDS = {
 	organization: 200,
 	name: 200,
+	scope: 40,
 	kind: 80,
 	region: 80,
 	email: 200,
@@ -66,15 +74,16 @@ export function readOutreach(form: FormData): {
 	return { values };
 }
 
-export type OutreachFilter = { q: string; status: string; kind: string };
+export type OutreachFilter = { q: string; status: string; scope?: string; kind: string };
 
 export function listOutreach(db: D1Database, f: OutreachFilter) {
 	const where: string[] = [];
 	const args: string[] = [];
-	for (const c of ['status', 'kind'] as const) {
-		if (!f[c]) continue;
+	for (const c of ['status', 'scope', 'kind'] as const) {
+		const val = f[c];
+		if (!val) continue;
 		where.push(`${c} = ?`);
-		args.push(f[c]);
+		args.push(val);
 	}
 	if (f.q) {
 		where.push(
@@ -94,10 +103,19 @@ export function listOutreach(db: D1Database, f: OutreachFilter) {
 /** Values already in use, offered as suggestions in the form. */
 export async function outreachOptions(db: D1Database) {
 	const col = (c: string) => db.prepare(`SELECT DISTINCT ${c} AS v FROM outreach WHERE ${c} != ''`);
-	const res = await db.batch<{ v: string }>([col('kind'), col('status'), col('priority'), col('region'), col('owner'), db.prepare('SELECT name AS v FROM members WHERE active = 1')]);
+	const res = await db.batch<{ v: string }>([
+		col('kind'),
+		col('status'),
+		col('priority'),
+		col('region'),
+		col('owner'),
+		db.prepare('SELECT name AS v FROM members WHERE active = 1'),
+		col('scope')
+	]);
 	const pick = (...i: number[]) => [...new Set(i.flatMap((n) => res[n].results.map((r) => r.v)))].sort((a, b) => a.localeCompare(b));
 	return {
-		kinds: pick(0),
+		scopes: [...new Set([...OUTREACH_SCOPES, ...res[6].results.map((r) => r.v)])],
+		kinds: [...new Set([...OUTREACH_TYPES_BY_SCOPE.UW, ...OUTREACH_TYPES_BY_SCOPE.External, ...pick(0)])],
 		statuses: pick(1),
 		priorities: pick(2),
 		regions: pick(3),
@@ -126,6 +144,7 @@ export const deleteOutreach = (db: D1Database, id: number) => run(db, 'DELETE FR
 export const BULK_FIELDS = {
 	status: 80,
 	priority: 40,
+	scope: 40,
 	kind: 80,
 	owner: 100,
 	region: 80
@@ -212,6 +231,7 @@ export async function contactsSection(db: D1Database, url: URL) {
 	const filter = {
 		q: str(url.searchParams.get('contact_q'), 100),
 		status: str(url.searchParams.get('contact_status'), 80),
+		scope: str(url.searchParams.get('contact_scope'), 40),
 		kind: str(url.searchParams.get('contact_kind'), 80)
 	};
 	const [rows, options, total, allRequests, allPeople, activityRows] = await Promise.all([
@@ -246,6 +266,7 @@ export async function contactsSection(db: D1Database, url: URL) {
 			id: r.id,
 			name: r.name,
 			organization: r.organization,
+			scope: r.scope,
 			kind: r.kind,
 			email: r.email,
 			owner: r.owner,

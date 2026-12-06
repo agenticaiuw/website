@@ -10,6 +10,7 @@ function fakeDb() {
 			id INTEGER PRIMARY KEY,
 			name TEXT NOT NULL DEFAULT '',
 			organization TEXT NOT NULL DEFAULT '',
+			scope TEXT NOT NULL DEFAULT '',
 			kind TEXT NOT NULL DEFAULT '',
 			region TEXT NOT NULL DEFAULT '',
 			email TEXT NOT NULL DEFAULT '',
@@ -49,6 +50,7 @@ function fakeDb() {
 const emptyContact = (organization: string) => ({
 	organization,
 	name: '',
+	scope: 'External',
 	kind: 'Company',
 	region: 'Madison',
 	email: '',
@@ -58,6 +60,8 @@ const emptyContact = (organization: string) => ({
 	owner: 'Evan',
 	status: 'Not contacted',
 	priority: 'Medium',
+	amount: '',
+	outcome: '',
 	notes: '',
 	source: ''
 });
@@ -69,7 +73,7 @@ test('parseOutreachIds keeps unique positive integers and ignores invalid entrie
 });
 
 test('isBulkField allows only bulk-editable columns', () => {
-	for (const ok of ['status', 'priority', 'kind', 'owner', 'region']) assert.equal(isBulkField(ok), true);
+	for (const ok of ['status', 'priority', 'scope', 'kind', 'owner', 'region']) assert.equal(isBulkField(ok), true);
 	for (const bad of ['email', 'id', 'notes', 'status; DROP TABLE outreach', '']) assert.equal(isBulkField(bad), false);
 });
 

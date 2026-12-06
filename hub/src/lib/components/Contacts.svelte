@@ -7,7 +7,7 @@
 	/** Grants, funding applications, meetings, and external contacts on the Business team's page. */
 	let { data, root }: { data: ContactsSection; root: string } = $props();
 	const f = $derived(data.filter);
-	const filtered = $derived(!!(f.q || f.kind));
+	const filtered = $derived(!!(f.q || f.scope || f.kind));
 
 	type ViewMode = 'outcomes' | 'grants' | 'all';
 	let viewMode = $state<ViewMode>('outcomes');
@@ -64,6 +64,7 @@
 	const someSelected = $derived(activeSelected.length > 0 && activeSelected.length < visibleIds.length);
 
 	const bulkOptions = $derived.by(() => {
+		if (bulkField === 'scope') return data.options.scopes;
 		if (bulkField === 'status') return data.options.statuses;
 		if (bulkField === 'priority') return data.options.priorities;
 		if (bulkField === 'kind') return data.options.kinds;
@@ -137,9 +138,14 @@
 			{/if}
 		</div>
 	</div>
-	<p class="muted small" style="margin: 0;">External people, departments, companies, clubs, and grants. Only execs and the Business team see this.</p>
+	<p class="muted small" style="margin: 0;">UW offices, grants, clubs, companies, and external contacts. Only execs and the Business team see this.</p>
 	<form class="toolbar" method="get" action={root} use:submitOnSelect>
 		<input type="hidden" name="tab" value="contacts" />
+		<select name="contact_scope" aria-label="Scope">
+			<option value="" selected={!f.scope}>All (UW &amp; External)</option>
+			<option value="UW" selected={f.scope === 'UW'}>Internal (UW)</option>
+			<option value="External" selected={f.scope === 'External'}>External</option>
+		</select>
 		<select name="contact_kind" aria-label="Type">
 			<option value="" selected={!f.kind}>All types</option>
 			{#each data.options.kinds as k (k)}<option value={k} selected={f.kind === k}>{k}</option>{/each}
@@ -193,15 +199,17 @@
 						<input type="hidden" name="id" value={id} />
 					{/each}
 					{#if f.q}<input type="hidden" name="contact_q" value={f.q} />{/if}
+					{#if f.scope}<input type="hidden" name="contact_scope" value={f.scope} />{/if}
 					{#if f.kind}<input type="hidden" name="contact_kind" value={f.kind} />{/if}
 					<select name="field" aria-label="Field to update" bind:value={bulkField} onchange={() => (bulkValue = '')}>
+						<option value="scope">Internal / External</option>
 						<option value="kind">Type</option>
 					</select>
 					<input
 						name="value"
 						bind:value={bulkValue}
 						list="bulk-outreach-values"
-						placeholder="New type"
+						placeholder={bulkField === 'scope' ? 'UW or External' : 'New type'}
 						aria-label="New value"
 						autocomplete="off"
 					/>
@@ -291,7 +299,7 @@
 									<span class="muted">—</span>
 								{/if}
 							</td>
-							<td class="wide-only nowrap">{r.kind || '—'}</td>
+							<td class="wide-only nowrap">{[r.scope, r.kind].filter(Boolean).join(' · ') || '—'}</td>
 						</tr>
 					{/each}
 				</tbody>

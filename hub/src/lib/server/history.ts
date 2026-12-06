@@ -149,12 +149,13 @@ export async function restoreOutreachSnapshot(
 		await run(
 			db,
 			`UPDATE outreach
-			 SET organization = ?, name = ?, kind = ?, region = ?, email = ?, phone = ?, link = ?,
+			 SET organization = ?, name = ?, scope = ?, kind = ?, region = ?, email = ?, phone = ?, link = ?,
 			     purpose = ?, owner = ?, status = ?, priority = ?, amount = ?, outcome = ?, notes = ?, source = ?,
 			     updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
 			 WHERE id = ?`,
 			r.organization ?? '',
 			r.name ?? '',
+			r.scope ?? '',
 			r.kind ?? '',
 			r.region ?? '',
 			r.email ?? '',
@@ -173,11 +174,12 @@ export async function restoreOutreachSnapshot(
 	} else {
 		await run(
 			db,
-			`INSERT INTO outreach (id, organization, name, kind, region, email, phone, link, purpose, owner, status, priority, amount, outcome, notes, source)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			`INSERT INTO outreach (id, organization, name, scope, kind, region, email, phone, link, purpose, owner, status, priority, amount, outcome, notes, source)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			outreachId,
 			r.organization ?? '',
 			r.name ?? '',
+			r.scope ?? '',
 			r.kind ?? '',
 			r.region ?? '',
 			r.email ?? '',

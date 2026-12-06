@@ -166,6 +166,7 @@ export const GET: RequestHandler = async ({ url, locals: { env, viewer: v } }) =
 	const contactSql = sqlAndTokens(tokens, [
 		'name',
 		'organization',
+		'scope',
 		'kind',
 		'status',
 		'email',
@@ -309,9 +310,9 @@ export const GET: RequestHandler = async ({ url, locals: { env, viewer: v } }) =
 				).catch(() => [])
 			: Promise.resolve([]),
 		want('contact') && business
-			? all<{ id: number; name: string; organization: string; kind: string; status: string; amount: string }>(
+			? all<{ id: number; name: string; organization: string; scope: string; kind: string; status: string; amount: string }>(
 					db,
-					`SELECT id, name, organization, kind, status, amount
+					`SELECT id, name, organization, scope, kind, status, amount
 					 FROM outreach
 					 WHERE ${contactSql.clause}
 					 ORDER BY CASE WHEN priority = 'Priority' THEN 0 ELSE 1 END, updated_at DESC
@@ -407,7 +408,7 @@ export const GET: RequestHandler = async ({ url, locals: { env, viewer: v } }) =
 			kind: 'contact',
 			id: String(c.id),
 			title: label,
-			subtitle: [c.kind, c.status, c.amount].filter(Boolean).join(' · ') || 'Outreach',
+			subtitle: [c.scope, c.kind, c.status, c.amount].filter(Boolean).join(' · ') || 'Outreach',
 			href: `/outreach/${c.id}`
 		});
 	}

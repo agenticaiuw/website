@@ -112,7 +112,7 @@ export async function loadTeamPage(env: Env, v: Viewer, url: URL, teamParam: str
 	// One row per person for a daily task, however many days are open.
 	const legacy = foldDaily(everyDay);
 	const requestedTab = url.searchParams.get('tab') as TeamTab | null;
-	const hasContactFilter = !!(url.searchParams.get('contact_q') || url.searchParams.get('contact_status') || url.searchParams.get('contact_kind'));
+	const hasContactFilter = !!(url.searchParams.get('contact_q') || url.searchParams.get('contact_status') || url.searchParams.get('contact_scope') || url.searchParams.get('contact_kind'));
 	const hasLibraryFilter = !!(
 		url.searchParams.get('library_type') ||
 		url.searchParams.get('library_person') ||

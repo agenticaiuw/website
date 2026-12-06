@@ -17,7 +17,8 @@
 		[r.organization ? r.name : '', ...data.people.map((p) => p.name)]
 			.filter((n, idx, arr) => !!n && arr.findIndex((x) => x.toLowerCase() === n.toLowerCase()) === idx)
 	);
-	const sub = $derived([allContactNames.join(', '), r.kind].filter(Boolean).join(' · '));
+	const scopeLabel = $derived(r.scope === 'UW' ? 'Internal (UW)' : r.scope);
+	const sub = $derived([scopeLabel, r.kind, allContactNames.join(', ')].filter(Boolean).join(' · '));
 
 	let editing = $state(false);
 	let saving = $state(false);
