@@ -299,17 +299,10 @@
 					</div>
 				{/if}
 
-				{#if r.outcome}
-					<div>
-						<h3 class="outreach-label">Summary</h3>
-						<div class="outreach-prose"><Markdown text={r.outcome} /></div>
-					</div>
-				{/if}
-
-				{#if r.notes}
+				{#if r.outcome || r.notes}
 					<div>
 						<h3 class="outreach-label">Notes</h3>
-						<div class="outreach-prose"><Markdown text={r.notes} /></div>
+						<div class="outreach-prose"><Markdown text={[r.outcome?.trim(), r.notes?.trim()].filter(Boolean).join('\n\n')} /></div>
 					</div>
 				{/if}
 			</section>

@@ -248,7 +248,7 @@
 							</th>
 						{/if}
 						<th class="name-col">Name</th>
-						<th class="wide-only">Summary</th>
+						<th class="wide-only">Notes</th>
 						<th class="wide-only kind-col">Type</th>
 					</tr>
 				</thead>

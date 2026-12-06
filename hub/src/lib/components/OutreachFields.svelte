@@ -36,6 +36,10 @@
 		return base;
 	});
 
+	const combinedNotes = $derived(
+		[row?.outcome?.trim(), row?.notes?.trim()].filter(Boolean).join('\n\n')
+	);
+
 	function selectScope(next: 'UW' | 'External') {
 		scope = next;
 		if (kind && !TYPES_BY_SCOPE[next].includes(kind)) {
@@ -75,11 +79,15 @@
 	<Field label="Link"><input name="link" maxlength={500} placeholder="Optional URL" value={v('link')} /></Field>
 </div>
 
-<Field label="Amount / value"><input name="amount" maxlength={120} placeholder="e.g. $1,000" value={v('amount')} /></Field>
-<Field label="Summary"><textarea name="outcome" rows={2} maxlength={1000} placeholder="What happened, current context, or next steps">{v('outcome')}</textarea></Field>
-<Field label="Notes"><textarea name="notes" rows={4} maxlength={5000} placeholder="Key details, next steps, links…">{v('notes')}</textarea></Field>
+{#if row?.amount}
+	<Field label="Amount / value"><input name="amount" maxlength={120} placeholder="e.g. $1,000" value={v('amount')} /></Field>
+{:else}
+	<input type="hidden" name="amount" value="" />
+{/if}
+<Field label="Notes"><textarea name="notes" rows={4} maxlength={5000} placeholder="Context, details, next steps, links…">{combinedNotes}</textarea></Field>
 
 <!-- Preserve legacy columns without cluttering the form -->
+<input type="hidden" name="outcome" value="" />
 <input type="hidden" name="name" value={row?.organization ? v('name') : ''} />
 <input type="hidden" name="status" value={v('status')} />
 <input type="hidden" name="region" value={v('region')} />
