@@ -42,7 +42,7 @@
 	},
 	"pages": {
 		"home": {
-			"title": "{{club}} · The flagship AI club at UW–Madison",
+			"title": "{{club}} · UW–Madison",
 			"blurb": "{{motto}}"
 		},
 		"hive": {
@@ -66,7 +66,7 @@
 		}
 	},
 	"vision": {
-		"label": "The flagship AI club at **UW–Madison**",
+		"label": "{{motto}}",
 		"text": "We expect the way **all of us interact with computers and do work** to **fundamentally change**, and **the members of Agentic AI UW are building that future.**",
 		"sourceLabel": "",
 		"sourceHref": ""
@@ -212,7 +212,10 @@
 			"A well-integrated version that's able to save 2.5 hours a week for the general public."
 		],
 		"repoCta": "See the code on GitHub",
-		"repoHref": "https://github.com/agenticaiuw/hive"
+		"repoHref": "https://github.com/agenticaiuw/hive",
+		"description": [
+			"The whole club collaborates on one large-scale project, that we call Project Hive."
+		]
 	},
 	"teams": {
 		"label": "Teams",

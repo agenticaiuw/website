@@ -27,11 +27,6 @@
 			<div class="art" class:has-photo={!!m.photo} style:--tile={TILE[m.subteam] ?? 'var(--surface-2)'}>
 				{#if m.photo}
 					<img src={m.photo} alt={m.name} width="320" height="320" loading="lazy" decoding="async" class="portrait" />
-					{#if m.subteam}
-						<span class="badge-pip" aria-hidden="true">
-							<Badge size={40} prop={m.subteam} mood={['business', 'ux', 'design'].includes(m.subteam) ? 'happy' : 'rest'} sticker={false} />
-						</span>
-					{/if}
 				{:else}
 					<Badge size={128} prop={m.subteam} mood={['business', 'ux', 'design'].includes(m.subteam) ? 'happy' : 'rest'} />
 				{/if}
@@ -99,23 +94,6 @@
 		object-fit: cover;
 		object-position: center 20%;
 	}
-	.badge-pip {
-		position: absolute;
-		right: 0.5rem;
-		bottom: 0.5rem;
-		display: grid;
-		place-items: center;
-		width: 2.5rem;
-		height: 2.5rem;
-		border-radius: 999px;
-		background: color-mix(in oklab, var(--surface) 88%, transparent);
-		border: 1.5px solid var(--line-strong);
-		backdrop-filter: blur(6px);
-		box-shadow: 0 4px 12px rgb(0 0 0 / 0.45);
-	}
-	.badge-pip :global(.badge) {
-		width: 2rem !important;
-	}
 	.body { display: flex; flex-direction: column; flex: 1; padding: 1rem 0.8rem 0.6rem; }
 	h3 { font-size: 1.35rem; line-height: 1.2; }
 	.role { margin-top: 0.15rem; font-size: 0.95rem; color: var(--muted); }
@@ -145,8 +123,8 @@
 	.board-rail.inset {
 		--rail-card: clamp(13.5rem, 19vw, 15.5rem);
 	}
-	.board-rail.inset .art { padding: 0.85rem 0 0.55rem; }
-	.board-rail.inset .art :global(.badge) { width: 96px !important; }
+	.board-rail.inset .art:not(.has-photo) { padding: 0.85rem 0 0.55rem; }
+	.board-rail.inset .art:not(.has-photo) :global(.badge) { width: 96px !important; }
 	.board-rail.inset .body { padding: 0.85rem 0.65rem 0.55rem; }
 	.board-rail.inset h3 { font-size: 1.15rem; }
 </style>

@@ -234,9 +234,33 @@ async function whoWeAreFromKb(db: D1Database): Promise<{ title: string; intro: s
 	return { title: row.title.trim(), intro, sections };
 }
 
+/** Reads the club's "Hive overview" page verbatim from the Hub Knowledge Base for the public homepage & Hive card. */
+async function hiveOverviewFromKb(db: D1Database): Promise<string[]> {
+	const row = await first<{ body: string | null }>(
+		db,
+		`SELECT (SELECT v.body FROM kb_versions v WHERE v.page_id = p.id ORDER BY v.id DESC LIMIT 1) AS body
+		 FROM kb_pages p
+		 WHERE p.slug = 'hive' AND p.removed_at = ''
+		 LIMIT 1`
+	).catch(() => null);
+	if (!row?.body?.trim()) return [];
+	return row.body
+		.replace(/\r\n?/g, '\n')
+		.split(/\n{2,}/)
+		.map((b) =>
+			b
+				.split('\n')
+				.map((l) => l.trim())
+				.filter(Boolean)
+				.join(' ')
+				.trim()
+		)
+		.filter(Boolean);
+}
+
 /** What the website is built from: the newest version of each section, teams with their people from the hub. */
 export async function siteFeed(db: D1Database, origin = 'https://hub.agenticaiuw.com') {
-	const [content, teams, board, advisors, execTeam, memberLinks, liveTeamCount, majorsInfo, rawDiscord, rawMailing, meetings, photos, hubEvents, whoWeAre] = await Promise.all([
+	const [content, teams, board, advisors, execTeam, memberLinks, liveTeamCount, majorsInfo, rawDiscord, rawMailing, meetings, photos, hubEvents, whoWeAre, hiveOverview] = await Promise.all([
 		siteContent(db),
 		hubTeams(db),
 		boardPeople(db),
@@ -259,7 +283,8 @@ export async function siteFeed(db: D1Database, origin = 'https://hub.agenticaiuw
 		nextMeetings(db),
 		websitePhotos(db, origin),
 		publishedHubEvents(db),
-		whoWeAreFromKb(db)
+		whoWeAreFromKb(db),
+		hiveOverviewFromKb(db)
 	]);
 	const photosByTeam = new Map<number, string[]>();
 	for (const p of photos) {
@@ -393,6 +418,7 @@ export async function siteFeed(db: D1Database, origin = 'https://hub.agenticaiuw
 	sections.photos = { items: photos };
 	sections.majors = majorsInfo;
 	sections.whoWeAre = whoWeAre;
+	sections.project = { ...sections.project, description: hiveOverview };
 	sections.join = { ...sections.join, lede: [sections.join.lede, sections.join.eligibility].filter(Boolean).join(' ') };
 	return content;
 }

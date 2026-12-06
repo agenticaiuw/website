@@ -1,15 +1,13 @@
 <script lang="ts">
 	import AgentGraph from './AgentGraph.svelte';
-	import Badge from './Badge.svelte';
 	import PhotoLightbox from './PhotoLightbox.svelte';
 	import Rail from './Rail.svelte';
 	import { richHtml, site } from '$lib/site';
 
-	const { club, vision, project, work, photos, whoWeAre, events, join, stats, press, partners } = site();
+	const { club, vision, project, photos, whoWeAre, events, join, stats, press, partners } = site();
 	/* The headline's runs cut into words, so each word can come up on its own. */
 	const words = (t: string) => t.split(/(\s+)/);
 
-	const projectTeams = work.subteams.items.filter((t: { k: string }) => t.k !== 'exec');
 	const communal = events.recurring?.[0] ?? null;
 
 	let brokenPhotos = $state<Record<string, boolean>>({});
@@ -19,6 +17,7 @@
 			.filter((src: string) => !brokenPhotos[src])
 	);
 	let lightboxIndex = $state<number | null>(null);
+	let expandedWho = $state<Record<string, boolean>>({});
 </script>
 
 <!-- 1. Hero: claim + vision + direct actions -->
@@ -59,19 +58,25 @@
 				</div>
 			</div>
 
+			{#if project.description?.length}
+				<div class="hive-desc">
+					{#each project.description as para, i (i)}
+						<p>{@html richHtml(para)}</p>
+					{/each}
+				</div>
+			{/if}
+
 			<p class="hive-goal">{@html richHtml(project.goal)}</p>
 
-			{#if projectTeams.length}
-				<ul class="team-pills" role="list">
-					{#each projectTeams as t (t.k)}
-						<li>
-							<a href="/teams/#{t.k}" class="team-pill">
-								<span class="pill-badge" aria-hidden="true"><Badge size="100%" prop={t.k} sticker={false} /></span>
-								<span>{t.short}</span>
-							</a>
-						</li>
-					{/each}
-				</ul>
+			{#if project.semester?.length}
+				<div class="hive-semester">
+					{#if project.semesterLabel}<p class="eyebrow">{project.semesterLabel}</p>{/if}
+					<ul class="hive-semester-list" role="list">
+						{#each project.semester as point, i (i)}
+							<li>{point}</li>
+						{/each}
+					</ul>
+				</div>
 			{/if}
 		</div>
 	</div>
@@ -111,11 +116,26 @@
 				{#if whoWeAre.sections.length}
 					<div class="who-grid" data-stagger>
 						{#each whoWeAre.sections as sec, i (sec.heading)}
+							{@const hasMore = sec.paragraphs.length > 1}
+							{@const isOpen = !!expandedWho[sec.heading]}
 							<article class="card who-card" class:span-full={whoWeAre.sections.length % 2 === 1 && i === whoWeAre.sections.length - 1} data-reveal>
 								<h3>{sec.heading}</h3>
-								{#each sec.paragraphs as p, pi (pi)}
-									<p>{p}</p>
-								{/each}
+								<p>{sec.paragraphs[0]}</p>
+								{#if hasMore && isOpen}
+									{#each sec.paragraphs.slice(1) as p, pi (pi)}
+										<p>{p}</p>
+									{/each}
+								{/if}
+								{#if hasMore}
+									<button
+										type="button"
+										class="who-toggle"
+										aria-expanded={isOpen}
+										onclick={() => (expandedWho[sec.heading] = !isOpen)}
+									>
+										{isOpen ? 'Show less' : 'Read more'}
+									</button>
+								{/if}
 							</article>
 						{/each}
 					</div>
@@ -140,7 +160,6 @@
 				</div>
 				<div class="communal-ctas">
 					<a href="/teams/" class="btn btn-ghost btn-sm">Teams <span aria-hidden="true">→</span></a>
-					<a href="/join/" class="btn btn-red btn-sm">Join <span aria-hidden="true">→</span></a>
 				</div>
 			</div>
 		{/if}
@@ -202,10 +221,11 @@
 	.hero-inner { display: flex; flex-direction: column; align-items: center; transform-origin: 50% 40%; }
 	.headline {
 		font-family: var(--font-sans);
-		font-size: clamp(2.1rem, min(11.5vw, 13svh), 8.5rem);
+		font-size: clamp(2rem, min(7.2vw, 9.2svh), 5.6rem);
+		max-width: 18ch;
 		font-weight: 900;
-		line-height: 0.92;
-		letter-spacing: -0.04em;
+		line-height: 0.96;
+		letter-spacing: -0.038em;
 		text-transform: uppercase;
 		text-wrap: balance;
 		color: var(--fg);
@@ -284,10 +304,19 @@
 		flex-wrap: wrap;
 		gap: 0.6rem;
 	}
-	.hive-goal {
+	.hive-desc {
+		display: grid;
+		gap: 0.6rem;
 		margin-top: clamp(1.2rem, 3svh, 1.85rem);
 		max-width: 52rem;
-		font-size: clamp(1.1rem, min(1.85vw, 3svh), 1.55rem);
+		font-size: clamp(1.02rem, 1.35vw, 1.18rem);
+		line-height: 1.55;
+		color: var(--fg);
+	}
+	.hive-goal {
+		margin-top: clamp(0.85rem, 2svh, 1.25rem);
+		max-width: 52rem;
+		font-size: clamp(1.08rem, min(1.75vw, 2.8svh), 1.45rem);
 		line-height: 1.48;
 		color: var(--muted);
 	}
@@ -295,43 +324,40 @@
 		color: var(--fg);
 		font-weight: 800;
 	}
-	.team-pills {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.55rem;
-		margin-top: clamp(1.25rem, 3svh, 2rem);
+	.hive-semester {
+		margin-top: clamp(1.25rem, 2.8svh, 1.8rem);
+		padding-top: clamp(1rem, 2.2svh, 1.4rem);
+		border-top: 1px solid var(--line);
+	}
+	.hive-semester-list {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 0.85rem 1.25rem;
+		margin-top: 0.65rem;
 		padding: 0;
 		list-style: none;
+		font-size: 0.94rem;
+		line-height: 1.5;
+		color: var(--muted);
 	}
-	.team-pill {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.5rem;
-		padding: 0.3rem 0.9rem 0.3rem 0.35rem;
+	.hive-semester-list li {
+		position: relative;
+		padding-left: 1rem;
+	}
+	.hive-semester-list li::before {
+		content: '';
+		position: absolute;
+		left: 0;
+		top: 0.55em;
+		width: 0.36rem;
+		height: 0.36rem;
 		border-radius: 999px;
-		border: 1px solid var(--line-strong);
-		background: var(--surface);
-		font-family: var(--font-sans);
-		font-size: 0.95rem;
-		font-weight: 700;
-		color: var(--fg);
-		transition: border-color 0.18s ease, background-color 0.18s ease, transform 0.18s ease;
+		background: var(--accent);
 	}
-	.team-pill:hover {
-		border-color: var(--accent);
-		background: var(--surface-2);
-		transform: translateY(-1px);
-	}
-	.pill-badge {
-		display: grid;
-		place-items: center;
-		width: 2rem;
-		height: 2rem;
-		padding: 0.12rem;
-		border-radius: 999px;
-		background: var(--surface-2);
-		border: 1px solid var(--line);
-		flex: none;
+	@media (max-width: 780px) {
+		.hive-semester-list {
+			grid-template-columns: minmax(0, 1fr);
+		}
 	}
 
 	/* ---- 3. Photos rail + Who we are ---- */
@@ -381,6 +407,7 @@
 	.who-grid {
 		display: grid;
 		grid-template-columns: repeat(2, minmax(0, 1fr));
+		align-items: start;
 		gap: clamp(0.85rem, 1.8vw, 1.25rem);
 		margin-top: clamp(1.5rem, 3.5svh, 2.4rem);
 	}
@@ -406,6 +433,22 @@
 		font-size: clamp(0.95rem, 1.1vw, 1.02rem);
 		line-height: 1.6;
 		color: var(--muted);
+	}
+	.who-toggle {
+		align-self: flex-start;
+		margin-top: 0.15rem;
+		padding: 0;
+		border: 0;
+		background: transparent;
+		font-family: var(--font-sans);
+		font-size: 0.9rem;
+		font-weight: 600;
+		color: var(--accent);
+		cursor: pointer;
+	}
+	.who-toggle:hover {
+		text-decoration: underline;
+		text-underline-offset: 3px;
 	}
 	@media (max-width: 780px) {
 		.who-grid {

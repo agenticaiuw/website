@@ -194,7 +194,11 @@ export function buildContent(input: Partial<Sections>) {
 		majors,
 		whoWeAre,
 		team,
-		project: { ...s.project, repoHref: safeHref(s.project.repoHref) },
+		project: {
+			...s.project,
+			description: Array.isArray(s.project?.description) ? (s.project.description as unknown[]).map(String).filter(Boolean) : [],
+			repoHref: safeHref(s.project.repoHref)
+		},
 		work: {
 			subteams: {
 				...s.teams,
