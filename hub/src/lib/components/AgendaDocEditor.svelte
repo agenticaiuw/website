@@ -117,6 +117,18 @@
 	let composerErr = $state('');
 	let composerInputEl = $state<HTMLInputElement | null>(null);
 	let savedInsertPos = $state<number | null>(null);
+	let lastCursorAfterPos = $state<number | null>(null);
+
+	function computeLineAfterPos(ed: Editor): number {
+		try {
+			const fromPos = ed.state.selection.$from;
+			// Prefer immediately after the current textblock (paragraph/heading) so it stays inside the same agenda item!
+			if (fromPos.depth >= 1) return fromPos.after(fromPos.depth);
+		} catch {
+			// fall through
+		}
+		return ed.state.doc.content.size;
+	}
 
 	function captureInsertPos() {
 		const ed = editor;
@@ -124,13 +136,7 @@
 			savedInsertPos = null;
 			return;
 		}
-		try {
-			const fromPos = ed.state.selection.$from;
-			// Insert right after the current paragraph/textblock so taskItem keeps its required leading paragraph.
-			savedInsertPos = fromPos.depth >= 1 ? fromPos.after() : ed.state.doc.content.size;
-		} catch {
-			savedInsertPos = ed.state.doc.content.size;
-		}
+		savedInsertPos = ed.isFocused ? computeLineAfterPos(ed) : (lastCursorAfterPos ?? computeLineAfterPos(ed));
 	}
 
 	export function openInlineComposer(kind: 'ask' | 'decision', prefill = '') {
@@ -546,35 +552,46 @@
 		return !!editor?.isFocused;
 	}
 
-	/** Inserts an embedded interactive Ask or Proposed Decision card right beneath the cursor and saves immediately. */
+	/** Inserts an embedded interactive Ask or Proposed Decision card right beneath the cursor (never jumping to the bottom of the agenda). */
 	export function insertAgendaBlock(kind: 'ask' | 'decision', blockId: number) {
 		const ed = editor;
 		if (!ed || readOnly || blockId < 1) return;
-		const nodeJson = { type: 'agendaBlock', attrs: { kind, blockId } };
-		const docSize = ed.state.doc.content.size;
-		const pos = savedInsertPos !== null ? Math.max(0, Math.min(savedInsertPos, docSize)) : docSize;
+		const blockType = ed.schema.nodes.agendaBlock;
+		if (!blockType) return;
+		const node = blockType.create({ kind, blockId });
+		const doc = ed.state.doc;
+		const targetPos = Math.max(0, Math.min(savedInsertPos ?? lastCursorAfterPos ?? computeLineAfterPos(ed), doc.content.size));
 
-		let ok = ed.chain().focus().insertContentAt(pos, nodeJson).run();
-		if (!ok || !ed.getHTML().includes(`data-id="${blockId}"`)) {
-			// Fallback: insert at top-level right after current block or at end of document.
-			try {
-				const fromPos = ed.state.selection.$from;
-				const topAfter = fromPos.depth >= 1 ? fromPos.after(1) : ed.state.doc.content.size;
-				ok = ed.chain().focus().insertContentAt(Math.min(topAfter, ed.state.doc.content.size), nodeJson).run();
-			} catch {
-				ok = false;
+		// Find the closest enclosing ancestor at targetPos that accepts an agendaBlock (usually the exact taskItem / listItem / doc).
+		let insertPos: number | null = null;
+		try {
+			const resolved = doc.resolve(targetPos);
+			for (let d = resolved.depth; d >= 0; d--) {
+				const parent = resolved.node(d);
+				const index = d === resolved.depth ? resolved.index(d) : resolved.indexAfter(d);
+				if (parent.canReplaceWith(index, index, blockType)) {
+					insertPos = d === resolved.depth ? targetPos : resolved.after(d + 1);
+					break;
+				}
 			}
+		} catch {
+			insertPos = null;
 		}
-		if (!ok || !ed.getHTML().includes(`data-id="${blockId}"`)) {
-			ed.chain().focus().insertContentAt(ed.state.doc.content.size, nodeJson).run();
+
+		if (insertPos !== null) {
+			const tr = ed.state.tr.insert(insertPos, node);
+			ed.view.dispatch(tr);
+		} else {
+			ed.chain().focus().insertContentAt(targetPos, { type: 'agendaBlock', attrs: { kind, blockId } }).run();
 		}
+
 		savedInsertPos = null;
 		const next = normalizeHtml(ed.getHTML());
 		lastSynced = next;
 		onChange?.(next, true);
 		requestAnimationFrame(() => {
 			mountEl
-				?.querySelector(`[data-hub-block="${kind}"][data-id="${blockId}"], .agenda-block-host:last-of-type`)
+				?.querySelector(`[data-hub-block="${kind}"][data-id="${blockId}"]`)
 				?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 		});
 	}
@@ -800,8 +817,11 @@
 					return false;
 				}
 			},
-			onTransaction() {
+			onTransaction({ editor: trEd }) {
 				txTick++;
+				if (trEd.isFocused) {
+					lastCursorAfterPos = computeLineAfterPos(trEd);
+				}
 			},
 			onUpdate({ editor: updated }) {
 				const next = normalizeHtml(updated.getHTML());
