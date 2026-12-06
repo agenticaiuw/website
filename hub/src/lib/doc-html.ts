@@ -79,7 +79,13 @@ export function sanitizeDocHtml(html: string): string {
 			const rawSrc = (readAttr(rawAttrs, 'src') ?? '').trim();
 			const decoded = rawSrc.replace(/&amp;/g, '&');
 			if (!SAFE_HREF.test(decoded)) return '';
-			const alt = (readAttr(rawAttrs, 'alt') ?? '').trim();
+			const rawAlt = (readAttr(rawAttrs, 'alt') ?? '').trim();
+			const alt = rawAlt
+				.replace(/&quot;/g, '"')
+				.replace(/&#39;/g, "'")
+				.replace(/&lt;/g, '<')
+				.replace(/&gt;/g, '>')
+				.replace(/&amp;/g, '&');
 			attrs.push(`src="${esc(decoded)}"`);
 			if (alt) attrs.push(`alt="${esc(alt)}"`);
 			attrs.push('loading="lazy"');

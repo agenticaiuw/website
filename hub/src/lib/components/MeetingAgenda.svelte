@@ -2,7 +2,7 @@
 	import { onMount, tick, type Snippet } from 'svelte';
 	import { invalidateAll } from '$app/navigation';
 	import { extractAgendaTimeboxes, formatCountdown, type LiveTimerState, type MeetingLiveSnapshot } from '$lib/agenda-timeboxes';
-	import { isRichHtml, toEditorHtml } from '$lib/doc-html';
+	import { isRichHtml, sanitizeDocHtml, toEditorHtml } from '$lib/doc-html';
 	import type { Content, Revision } from '$lib/meetings';
 	import type { MeetingRow } from '$lib/types';
 	import AgendaDocEditor from './AgendaDocEditor.svelte';
@@ -262,14 +262,19 @@
 			}
 			const changed =
 				merged.length !== current.length ||
-				merged.some((u, i) => u.member_id !== current[i]?.member_id || u.body !== current[i]?.body);
+				merged.some(
+					(u, i) =>
+						u.member_id !== current[i]?.member_id ||
+						sanitizeDocHtml(u.body) !== sanitizeDocHtml(current[i]?.body ?? '')
+				);
 			if (changed) {
 				updatesOverride = merged;
 			}
 		}
 		if (typeof snap.agenda === 'string' && snap.agenda.trim()) {
-			const locallyDirty = pendingText !== null || saveStatus === 'saving' || !!agendaEditor?.isFocused();
-			if (!locallyDirty && snap.agenda !== displayedAgenda) {
+			const recentlyEdited = Date.now() - lastLocalAgendaEditAt < 4000;
+			const locallyDirty = pendingText !== null || saveStatus === 'saving' || recentlyEdited || !!agendaEditor?.isFocused();
+			if (!locallyDirty && sanitizeDocHtml(snap.agenda) !== sanitizeDocHtml(displayedAgenda)) {
 				agendaOverride = snap.agenda;
 			}
 		}
@@ -310,6 +315,7 @@
 	let savedAt = $state('');
 	let saveTimer: ReturnType<typeof setTimeout> | null = null;
 	let pendingText: string | null = null;
+	let lastLocalAgendaEditAt = 0;
 
 	async function persistAgendaText(text: string): Promise<boolean> {
 		const fd = new FormData();
@@ -339,6 +345,7 @@
 				return;
 			}
 			saveStatus = 'saved';
+			lastLocalAgendaEditAt = Date.now();
 			savedAt = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 		} catch {
 			saveStatus = 'error';
@@ -346,6 +353,7 @@
 	}
 
 	function handleDocChange(nextMarkdown: string, immediate = false) {
+		lastLocalAgendaEditAt = Date.now();
 		agendaOverride = nextMarkdown;
 		pendingText = nextMarkdown;
 		if (saveTimer) {
@@ -384,6 +392,7 @@
 				return;
 			}
 			saveStatus = 'saved';
+			lastLocalAgendaEditAt = Date.now();
 			savedAt = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 		} catch {
 			saveStatus = 'error';

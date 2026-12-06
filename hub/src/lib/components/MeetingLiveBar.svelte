@@ -299,7 +299,7 @@
 			}
 			if (!myBody.trim()) {
 				errMsg = 'Write a short reason for your vote before submitting.';
-				voteReasonInput?.focus();
+				voteReasonInput?.focus({ preventScroll: true });
 				return;
 			}
 		}
@@ -326,7 +326,7 @@
 		myVote = choice;
 		savedFlash = false;
 		errMsg = '';
-		voteReasonInput?.focus();
+		voteReasonInput?.focus({ preventScroll: true });
 	}
 
 	async function promoteActiveRoundToDecision(r: LiveRoundState) {

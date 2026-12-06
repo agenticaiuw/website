@@ -99,14 +99,19 @@
 	let voteReason = $state('');
 	let voteSaved = $state(false);
 	let voteHydrated = $state(false);
+	let voteInputFocused = $state(false);
 	$effect(() => {
-		if (dec && !voteHydrated) {
+		if (!dec) return;
+		if (!voteHydrated) {
 			voteHydrated = true;
 			if (dec.myVote) {
 				votePick = dec.myVote.vote;
 				voteReason = dec.myVote.reason;
 				voteSaved = true;
 			}
+		} else if (!voteInputFocused && voteSaved && dec.myVote) {
+			if (dec.myVote.vote !== votePick) votePick = dec.myVote.vote;
+			if (dec.myVote.reason !== voteReason) voteReason = dec.myVote.reason;
 		}
 	});
 
@@ -522,10 +527,12 @@
 							required
 							placeholder="Required: explain your reasoning…"
 							bind:value={voteReason}
+							onfocus={() => (voteInputFocused = true)}
+							onblur={() => (voteInputFocused = false)}
 							oninput={() => (voteSaved = false)}
 						/>
 						<button type="submit" class="ab-btn ab-btn-primary" disabled={busy || !voteReason.trim()}>
-							{voteSaved ? 'Saved ✓' : 'Vote'}
+							{voteSaved ? 'Saved ✓' : dec.myVote ? 'Update vote' : 'Vote'}
 						</button>
 					</div>
 				</form>

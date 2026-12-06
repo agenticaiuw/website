@@ -8,7 +8,7 @@
 	import TaskItem from '@tiptap/extension-task-item';
 	import TaskList from '@tiptap/extension-task-list';
 	import StarterKit from '@tiptap/starter-kit';
-	import { toEditorHtml } from '$lib/doc-html';
+	import { sanitizeDocHtml, toEditorHtml } from '$lib/doc-html';
 	import {
 		cleanItemTitle,
 		extractItemTimeboxMinutes,
@@ -97,6 +97,8 @@
 	// Reactive tick counter bumped on every TipTap transaction so toolbar active states stay live.
 	let txTick = $state(0);
 	let lastSynced = '';
+	let lastSyncedCanon = '';
+	let syncedMeetingId = 0;
 
 	type ItemSlot = {
 		key: string;
@@ -117,7 +119,18 @@
 	let composerErr = $state('');
 	let composerInputEl = $state<HTMLInputElement | null>(null);
 	let savedInsertPos = $state<number | null>(null);
+	let savedSelectionPos = $state<number | null>(null);
 	let lastCursorAfterPos = $state<number | null>(null);
+
+	function canonicalHtml(html: string): string {
+		const norm = normalizeHtml(html);
+		return norm ? sanitizeDocHtml(norm) : '';
+	}
+
+	function markSynced(html: string) {
+		lastSynced = normalizeHtml(html);
+		lastSyncedCanon = canonicalHtml(lastSynced);
+	}
 
 	function computeLineAfterPos(ed: Editor): number {
 		try {
@@ -130,7 +143,8 @@
 		return ed.state.doc.content.size;
 	}
 
-	function captureInsertPos() {
+	function captureInsertPos(preserveExisting = false) {
+		if (preserveExisting && savedInsertPos !== null) return;
 		const ed = editor;
 		if (!ed) {
 			savedInsertPos = null;
@@ -140,19 +154,22 @@
 	}
 
 	export function openInlineComposer(kind: 'ask' | 'decision', prefill = '') {
-		captureInsertPos();
+		// Preserve exact cursor position captured when opening /slash menu; otherwise capture current cursor.
+		captureInsertPos(savedInsertPos !== null);
 		inlineComposer = kind;
 		composerTitle = prefill.trim().slice(0, 200);
 		composerRule = '';
 		composerErr = '';
-		tick().then(() => composerInputEl?.focus());
+		tick().then(() => composerInputEl?.focus({ preventScroll: true }));
 	}
 
 	function toggleInlineComposer(kind: 'ask' | 'decision') {
 		if (inlineComposer === kind) {
 			inlineComposer = 'none';
+			savedInsertPos = null;
 			return;
 		}
+		savedInsertPos = null;
 		openInlineComposer(kind);
 	}
 
@@ -233,7 +250,7 @@
 		}
 		ed.view.dispatch(tr);
 		const next = normalizeHtml(ed.getHTML());
-		lastSynced = next;
+		markSynced(next);
 		onChange?.(next, true);
 		openSlotKey = null;
 		requestAnimationFrame(measureItemSlots);
@@ -365,7 +382,7 @@
 			}
 			chain.run();
 			const next = normalizeHtml(ed.getHTML());
-			lastSynced = next;
+			markSynced(next);
 			onChange?.(next, true);
 		} catch {
 			uploadError = 'Could not upload image.';
@@ -387,6 +404,8 @@
 	}
 
 	function openSlashMenu(ed: Editor) {
+		savedInsertPos = computeLineAfterPos(ed);
+		savedSelectionPos = ed.state.selection.from;
 		slashQuery = '';
 		slashLine = currentParagraphText(ed);
 		slashOpen = true;
@@ -396,45 +415,57 @@
 		slashOpen = false;
 		slashQuery = '';
 		tick().then(() => {
-			if (inlineComposer === 'none') editor?.commands.focus();
+			if (inlineComposer === 'none') {
+				savedInsertPos = null;
+				savedSelectionPos = null;
+				editor?.commands.focus(undefined, { scrollIntoView: false });
+			}
 		});
 	}
 
 	function insertFromSlash(inserted: string) {
 		const ed = editor;
+		const restorePos = savedSelectionPos;
 		slashOpen = false;
 		slashQuery = '';
+		savedInsertPos = null;
+		savedSelectionPos = null;
 		if (!ed) return;
+
+		if (restorePos !== null) {
+			const clamped = Math.max(0, Math.min(restorePos, ed.state.doc.content.size));
+			ed.chain().setTextSelection(clamped).run();
+		}
 
 		if (inserted === '- ') {
 			toggleListSmart(ed, 'bulletList');
 			return;
 		}
 		if (inserted === '- [ ] ') {
-			ed.chain().focus().toggleTaskList().run();
+			ed.chain().focus(undefined, { scrollIntoView: false }).toggleTaskList().run();
 			return;
 		}
 		if (inserted === '> ') {
-			ed.chain().focus().toggleBlockquote().run();
+			ed.chain().focus(undefined, { scrollIntoView: false }).toggleBlockquote().run();
 			return;
 		}
 		if (inserted === '> **Decision:** ') {
-			ed.chain().focus().setBlockquote().insertContent('<strong>Decision:</strong> ').run();
+			ed.chain().focus(undefined, { scrollIntoView: false }).setBlockquote().insertContent('<strong>Decision:</strong> ').run();
 			return;
 		}
 		if (inserted === '### ') {
-			ed.chain().focus().toggleHeading({ level: 3 }).run();
+			ed.chain().focus(undefined, { scrollIntoView: false }).toggleHeading({ level: 3 }).run();
 			return;
 		}
 		if (inserted === '\n---\n') {
-			ed.chain().focus().setHorizontalRule().run();
+			ed.chain().focus(undefined, { scrollIntoView: false }).setHorizontalRule().run();
 			return;
 		}
 
 		// Handle inline image insertions from /upload (![alt](url))
 		const imgMatches = Array.from(inserted.matchAll(/!\[([^\]]*)\]\(([^)\s]+)\)/g));
 		if (imgMatches.length) {
-			let chain = ed.chain().focus();
+			let chain = ed.chain().focus(undefined, { scrollIntoView: false });
 			for (const m of imgMatches) {
 				chain = chain.setImage({ src: m[2], alt: m[1] || 'image' });
 			}
@@ -444,16 +475,16 @@
 			}
 			chain.run();
 			const next = normalizeHtml(ed.getHTML());
-			lastSynced = next;
+			markSynced(next);
 			onChange?.(next, true);
 			return;
 		}
 
 		// Convert inline link/text insertions (from Hub link picker, file upload, timestamp, or AI) to rich HTML.
 		const html = renderInline(inserted.trimEnd());
-		ed.chain().focus().insertContent(`${html}&nbsp;`).run();
+		ed.chain().focus(undefined, { scrollIntoView: false }).insertContent(`${html}&nbsp;`).run();
 		const next = normalizeHtml(ed.getHTML());
-		lastSynced = next;
+		markSynced(next);
 		onChange?.(next, true);
 	}
 
@@ -543,13 +574,18 @@
 		const endPos = ed.state.doc.content.size;
 		ed.chain().insertContentAt(endPos, html).run();
 		const next = normalizeHtml(ed.getHTML());
-		lastSynced = next;
+		markSynced(next);
 		onChange?.(next, true);
 	}
 
-	/** True while the user's cursor is inside this editor OR inside an embedded Ask/Decision input (so live polling never clobbers typing). */
+	/** True while the user's cursor is inside this editor, SlashMenu, composer, or an embedded Ask/Decision input (so live polling never clobbers typing or selection). */
 	export function isFocused(): boolean {
-		return !!editor?.isFocused || (typeof document !== 'undefined' && !!mountEl?.contains(document.activeElement));
+		return (
+			!!editor?.isFocused ||
+			slashOpen ||
+			inlineComposer !== 'none' ||
+			(typeof document !== 'undefined' && !!mountEl?.contains(document.activeElement))
+		);
 	}
 
 	/** Inserts an embedded interactive Ask or Proposed Decision card right beneath the cursor (never jumping to the bottom of the agenda). */
@@ -582,17 +618,21 @@
 			const tr = ed.state.tr.insert(insertPos, node);
 			ed.view.dispatch(tr);
 		} else {
-			ed.chain().focus().insertContentAt(targetPos, { type: 'agendaBlock', attrs: { kind, blockId } }).run();
+			ed.chain().insertContentAt(targetPos, { type: 'agendaBlock', attrs: { kind, blockId } }).run();
 		}
 
 		savedInsertPos = null;
+		savedSelectionPos = null;
 		const next = normalizeHtml(ed.getHTML());
-		lastSynced = next;
+		markSynced(next);
 		onChange?.(next, true);
 		requestAnimationFrame(() => {
-			mountEl
-				?.querySelector(`[data-hub-block="${kind}"][data-id="${blockId}"]`)
-				?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+			const el = mountEl?.querySelector<HTMLElement>(`[data-hub-block="${kind}"][data-id="${blockId}"]`);
+			if (!el) return;
+			const rect = el.getBoundingClientRect();
+			if (rect.top < 72 || rect.bottom > window.innerHeight - 24) {
+				el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+			}
 		});
 	}
 
@@ -625,7 +665,8 @@
 	onMount(() => {
 		if (!mountEl) return;
 		const initialHtml = toEditorHtml(value);
-		lastSynced = normalizeHtml(initialHtml);
+		markSynced(initialHtml);
+		syncedMeetingId = meetingId;
 
 		const AgendaBlockNode = Node.create({
 			name: 'agendaBlock',
@@ -658,14 +699,18 @@
 			addNodeView() {
 				return ({ node, getPos, editor: viewEd }) => {
 					const dom = document.createElement('div');
+					const blockKind = node.attrs.kind === 'decision' ? 'decision' : 'ask';
+					const blockIdNum = Number(node.attrs.blockId || 0);
 					dom.className = 'agenda-block-host';
+					dom.dataset.hubBlock = blockKind;
+					dom.dataset.id = String(blockIdNum);
 					let mounted: Record<string, unknown> | null = null;
 					if (liveBlockStore && onLivePost) {
 						mounted = mount(InlineAgendaBlock, {
 							target: dom,
 							props: {
-								kind: node.attrs.kind === 'decision' ? 'decision' : 'ask',
-								blockId: Number(node.attrs.blockId || 0),
+								kind: blockKind,
+								blockId: blockIdNum,
 								store: liveBlockStore,
 								onPost: onLivePost,
 								onRemove: readOnly
@@ -779,7 +824,7 @@
 					if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
 						event.preventDefault();
 						const next = normalizeHtml(ed.getHTML());
-						lastSynced = next;
+						markSynced(next);
 						onChange?.(next, true);
 						onSaveNow?.();
 						return true;
@@ -826,7 +871,7 @@
 			onUpdate({ editor: updated }) {
 				const next = normalizeHtml(updated.getHTML());
 				if (next !== lastSynced) {
-					lastSynced = next;
+					markSynced(next);
 					onChange?.(next, false);
 				}
 			}
@@ -899,16 +944,31 @@
 		}
 	});
 
-	// Sync external value changes (initial load or switching meetings) without interrupting typing in the doc or embedded blocks.
+	// Sync external value changes (initial load, switching meetings, or remote edits) without interrupting typing or jumping scroll!
 	$effect(() => {
 		const ed = editor;
 		if (!ed) return;
 		const incoming = toEditorHtml(value);
-		const norm = normalizeHtml(incoming);
+		const canonIncoming = canonicalHtml(incoming);
 		const insideBlockInput = typeof document !== 'undefined' && !!mountEl?.contains(document.activeElement);
-		if (norm !== lastSynced && !ed.isFocused && !insideBlockInput) {
-			lastSynced = norm;
-			ed.commands.setContent(incoming || '', { emitUpdate: false });
+		if (ed.isFocused || slashOpen || inlineComposer !== 'none' || insideBlockInput) return;
+		if (canonIncoming === lastSyncedCanon) return;
+		if (canonIncoming === canonicalHtml(ed.getHTML())) {
+			markSynced(incoming);
+			return;
+		}
+		const sameMeeting = syncedMeetingId === meetingId;
+		const prevScrollY = sameMeeting && typeof window !== 'undefined' ? window.scrollY : null;
+		syncedMeetingId = meetingId;
+		markSynced(incoming);
+		ed.commands.setContent(incoming || '', { emitUpdate: false });
+		if (prevScrollY !== null && typeof window !== 'undefined') {
+			window.scrollTo({ top: prevScrollY, behavior: 'instant' as ScrollBehavior });
+			requestAnimationFrame(() => {
+				if (Math.abs(window.scrollY - prevScrollY) > 4) {
+					window.scrollTo({ top: prevScrollY, behavior: 'instant' as ScrollBehavior });
+				}
+			});
 		}
 	});
 
@@ -1083,7 +1143,7 @@
 					<button type="submit" class="btn small primary" disabled={composerBusy || !composerTitle.trim()}>
 						{composerBusy ? 'Adding…' : inlineComposer === 'ask' ? 'Embed question' : 'Embed decision'}
 					</button>
-					<button type="button" class="btn small ghost" onclick={() => (inlineComposer = 'none')}>Cancel</button>
+					<button type="button" class="btn small ghost" onclick={() => { inlineComposer = 'none'; savedInsertPos = null; }}>Cancel</button>
 					{#if composerErr}<span class="gdoc-upload-err">{composerErr}</span>{/if}
 				</form>
 			{/if}
@@ -1128,7 +1188,7 @@
 				<button type="submit" class="btn small primary" disabled={composerBusy || !composerTitle.trim()}>
 					{composerBusy ? 'Adding…' : inlineComposer === 'ask' ? 'Embed question' : 'Embed decision'}
 				</button>
-				<button type="button" class="btn small ghost" onclick={() => (inlineComposer = 'none')}>Cancel</button>
+				<button type="button" class="btn small ghost" onclick={() => { inlineComposer = 'none'; savedInsertPos = null; }}>Cancel</button>
 				{#if composerErr}<span class="gdoc-upload-err">{composerErr}</span>{/if}
 			</form>
 		</div>
@@ -1374,9 +1434,12 @@
 	}
 
 	.inline-composer-sticky {
-		position: sticky;
-		top: 62px;
-		z-index: 25;
+		position: fixed;
+		top: 66px;
+		left: 50%;
+		transform: translateX(-50%);
+		width: min(760px, calc(100vw - 32px));
+		z-index: 10040;
 	}
 	.inline-composer {
 		display: flex;

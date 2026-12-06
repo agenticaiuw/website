@@ -153,7 +153,7 @@
 		aiReply = '';
 		aiSteps = [];
 		aiError = '';
-		tick().then(() => aiInputEl?.focus());
+		tick().then(() => aiInputEl?.focus({ preventScroll: true }));
 	}
 
 	async function submitAiCommand(e: SubmitEvent) {
@@ -226,7 +226,7 @@
 		actionAssignee = actionPeople[0] ? String(actionPeople[0].id) : '';
 		actionDue = defaultDue;
 		actionError = '';
-		tick().then(() => actionTitleEl?.focus());
+		tick().then(() => actionTitleEl?.focus({ preventScroll: true }));
 	}
 
 	function openBoardForm() {
@@ -234,7 +234,7 @@
 		boardTitle = '';
 		boardDue = defaultDue;
 		boardError = '';
-		tick().then(() => boardTitleEl?.focus());
+		tick().then(() => boardTitleEl?.focus({ preventScroll: true }));
 	}
 
 	async function fetchCarryMeetings(q: string) {
@@ -300,7 +300,7 @@
 		carrySelected = {};
 		carryError = '';
 		fetchCarryMeetings('');
-		tick().then(() => carryInputEl?.focus());
+		tick().then(() => carryInputEl?.focus({ preventScroll: true }));
 	}
 
 	function openLinkPicker(kind: HubLinkItem['kind'] | 'all') {
@@ -310,7 +310,7 @@
 		linkSelected = {};
 		activeIdx = -1;
 		fetchLinks('', kind);
-		tick().then(() => linkSearchEl?.focus());
+		tick().then(() => linkSearchEl?.focus({ preventScroll: true }));
 	}
 
 	const builtins = $derived.by((): BuiltinCmd[] => {
@@ -646,7 +646,7 @@
 		subView = 'menu';
 		menuQuery = query.trim();
 		activeIdx = -1;
-		tick().then(() => menuInputEl?.focus());
+		tick().then(() => menuInputEl?.focus({ preventScroll: true }));
 	});
 
 	// Live-search whenever the user types in the popup's search textbox.
@@ -855,6 +855,10 @@
 				return;
 			}
 			const q = menuQuery.trim();
+			if (q.length >= 1 && filteredBuiltins.length > 0) {
+				filteredBuiltins[0].run();
+				return;
+			}
 			if (q.length >= 2 && semanticRanFor !== `all:${q}`) {
 				fetchLinks(q, 'all', true);
 			}
