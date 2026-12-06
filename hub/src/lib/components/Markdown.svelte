@@ -104,6 +104,9 @@
 		gap: 0.55em;
 		margin: 0.3em 0;
 	}
+	.prose :global(li[data-type='taskItem'] > label) {
+		display: none;
+	}
 	.prose :global(li[data-type='taskItem']::before) {
 		content: '○';
 		color: var(--muted);

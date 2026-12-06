@@ -34,7 +34,6 @@ export function valuesFromSections(sections: Record<string, Data>): Live {
 		university: str(club.university),
 		founded: str(club.founded),
 		motto: str(club.motto),
-		sub_motto: str(club.subMotto),
 		email: str(links.email),
 		board: bullets(members.map((m) => `${str(m.name)}: ${str(m.title)}${str(m.leads) ? `, heads ${str(m.leads)}` : ''}`)),
 		board_sentence: andList(members.map((m) => `${str(m.name)} (${str(m.title)}, heads the ${str(m.leads)} team)`)),

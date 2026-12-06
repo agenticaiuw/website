@@ -153,7 +153,7 @@
 			<h2 id="chooser-title" class="chooser-title">Hive for iPhone</h2>
 			<p class="chooser-lede">Hive isn't in the App Store yet, so Apple requires registering your iPhone with the club before installing.</p>
 			<div class="options one">
-				<a class="card option" href={iphoneHub}>
+				<a class="card option" href={iphoneHub} target="_blank" rel="noopener noreferrer">
 					<span class="option-name">Register &amp; install Hive</span>
 					<span class="option-note">Sign in with your club email on the Member Hub to register this iPhone in two taps, then install Hive straight onto it.</span>
 					<span class="option-go">Continue to Member Hub <span aria-hidden="true">→</span></span>
@@ -204,7 +204,7 @@
 
 			<h3 class="group" id="dl-iphone">iPhone <span>Not in the App Store yet: club members register their iPhone in two taps on the Member Hub before installing.</span></h3>
 			<ul class="files" role="list">
-				<li><a class="card file" class:mine={os === 'ios'} href={iphoneHub}>
+				<li><a class="card file" class:mine={os === 'ios'} href={iphoneHub} target="_blank" rel="noopener noreferrer">
 					<span class="file-name">Register &amp; install{#if os === 'ios'}<span class="mine-tag">This iPhone</span>{/if}</span>
 					<span class="file-get">Member Hub <span aria-hidden="true">→</span></span>
 				</a></li>
@@ -368,8 +368,6 @@
 		color: var(--accent);
 	}
 	.point p { font-size: clamp(1rem, min(1.4vw, 2.5svh), 1.25rem); line-height: 1.5; color: var(--fg); }
-	.repo { display: inline-block; margin-top: clamp(0.9rem, 2.4svh, 1.4rem); font-family: var(--font-sans); font-size: 1.05rem; font-weight: 700; color: var(--accent); }
-	.repo:hover, .repo:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
 
 	@media (prefers-reduced-motion: reduce) {
 		.cue span { animation: none; }

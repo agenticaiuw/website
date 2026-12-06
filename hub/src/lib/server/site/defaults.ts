@@ -5,12 +5,11 @@ export default {
 		"shortName": "Agentic AI",
 		"university": "University of Wisconsin–Madison",
 		"founded": 2026,
-		"motto": "Build products that make a difference in everyday life.",
-		"subMotto": "A community of builders, learners, entrepreneurs, techno optimists."
+		"motto": "The best way to predict the future is to create it."
 	},
 	"vision": {
-		"label": "The flagship AI club at **UW–Madison**",
-		"text": "We expect the way **all of us interact with computers and do work** to **fundamentally change**, and **the members of Agentic AI UW are building that future.**",
+		"label": "{{motto}}",
+		"text": "In {{club}}, we continue to experiment and build with Modern AI and Digital Agents to completely reimagine the way we interact with computers and do work.",
 		"sourceLabel": "",
 		"sourceHref": ""
 	},
@@ -344,7 +343,7 @@ export default {
 	},
 	"pages": {
 		"home": {
-			"title": "{{club}} · The flagship AI club at UW–Madison",
+			"title": "{{club}} · UW–Madison",
 			"blurb": "{{motto}}"
 		},
 		"hive": {

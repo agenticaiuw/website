@@ -150,7 +150,7 @@
 		</label>
 	{:else if f.t === 'long' || f.t === 'rich'}
 		<TokenText k={f.k} value={String(value ?? '')} label={f.label} hint={f.hint} optional={f.optional} multiline={true} format={f.format ?? (f.t === 'rich' ? 'bold' : null)} {live} />
-	{:else if f.t === 'text'}
+	{:else if f.t === 'text' || (f.t === 'url' && /\{\{/.test(String(value ?? '')))}
 		<TokenText k={f.k} value={String(value ?? '')} label={f.label} hint={f.hint} optional={f.optional} format={f.format ?? null} {live} />
 	{:else}
 		<label class="field">

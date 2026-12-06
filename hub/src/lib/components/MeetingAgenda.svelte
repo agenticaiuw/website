@@ -281,7 +281,13 @@
 		};
 		try {
 			if (typeof target.requestFullscreen === 'function') {
-				Promise.resolve(target.requestFullscreen()).catch(() => {});
+				Promise.resolve(target.requestFullscreen()).catch(() => {
+					try {
+						target.webkitRequestFullscreen?.();
+					} catch {
+						// Fallback overlay still works if fullscreen is blocked.
+					}
+				});
 			} else if (typeof target.webkitRequestFullscreen === 'function') {
 				target.webkitRequestFullscreen();
 			} else if (typeof target.webkitRequestFullScreen === 'function') {
@@ -433,9 +439,9 @@
 									{inPresent}
 									readOnly={!canEditUpdate(u.member_id)}
 									showToolbar={false}
+									compact={true}
 									placeholder="Add notes for {u.name}…"
 									onChange={(next, immediate) => handleUpdateChange(u.member_id, next, immediate)}
-									onSaveNow={() => persistUpdate(u.member_id, u.body)}
 									onActionCreated={() => {
 										presentDirty = true;
 									}}
@@ -498,9 +504,9 @@
 								{inPresent}
 								readOnly={!canEditUpdate(u.member_id)}
 								showToolbar={false}
+								compact={true}
 								placeholder="Write your update…"
 								onChange={(next, immediate) => handleUpdateChange(u.member_id, next, immediate)}
-								onSaveNow={() => persistUpdate(u.member_id, u.body)}
 								onActionCreated={() => {
 									invalidateAll().catch(() => {});
 								}}

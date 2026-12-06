@@ -21,9 +21,9 @@ export function singleTeamFields(teamsSection: Section): Field[] {
 	const list = teamsSection.fields.find((f) => f.t === 'list' && f.k === 'items');
 	if (!list || list.t !== 'list') return [];
 	const byKey = new Map(list.fields.map((f) => [f.k, f]));
-	const order = ['line', 'goals', 'code', 'k'];
+	const order = ['line', 'goals', 'code'];
 	const ordered = order.map((k) => byKey.get(k)).filter((f): f is Field => !!f);
-	const rest = list.fields.filter((f) => f.k !== 'team' && !order.includes(f.k));
+	const rest = list.fields.filter((f) => f.k !== 'team' && f.k !== 'k' && !order.includes(f.k));
 	return [...ordered, ...rest];
 }
 
@@ -135,7 +135,7 @@ export async function publicFields(db: D1Database, pageId: number, editable: boo
 				teamLinks,
 				editor: editable
 					? {
-							data: section.key === 'teams' ? withHubTeams(data, teams) : data,
+							data: section.key === 'stats' ? sections.stats : section.key === 'teams' ? withHubTeams(data, teams) : data,
 							base: row?.id ?? 0,
 							teams,
 							board
@@ -187,6 +187,24 @@ export async function savePublicFields(request: Request, env: Env, viewer: Viewe
 					items: Array.isArray(current.items) ? current.items : []
 				}
 			: coerce(section.fields, input, errors);
+	if (section.key === 'stats' && Array.isArray(data.items)) {
+		const usedKeys = new Set<string>();
+		data.items = (data.items as Data[]).map((item, idx) => {
+			const label = String(item.label ?? '').trim();
+			let k = String(item.key ?? '')
+				.trim()
+				.toLowerCase()
+				.replace(/[^a-z0-9_-]+/g, '-')
+				.replace(/^-+|-+$/g, '');
+			if (!k) k = slugify(label) || `stat-${idx + 1}`;
+			let candidate = k;
+			let suffix = 2;
+			while (usedKeys.has(candidate)) candidate = `${k}-${suffix++}`;
+			usedKeys.add(candidate);
+			const prose = String(item.prose ?? '').trim() || label;
+			return { ...item, key: candidate, prose };
+		});
+	}
 	if (section.key === 'board') {
 		const valid = new Set((await boardPeople(env.DB)).map((p) => p.id));
 		const chosen = (data.members as { member: number }[]).map((p) => p.member);
@@ -469,7 +487,7 @@ export async function saveTeamWebsiteEntry(
 		canManageSite && inputObj.shared && typeof inputObj.shared === 'object'
 			? coerce(sharedFields, inputObj.shared, errors, 'Shared Teams page')
 			: null;
-	const k = String(coerced.k ?? '')
+	const k = String(coerced.k ?? fallbackData.k ?? slugify(team.name))
 		.trim()
 		.toLowerCase();
 	if (k && !/^[a-z0-9-]+$/.test(k)) {

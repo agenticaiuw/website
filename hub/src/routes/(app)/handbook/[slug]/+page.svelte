@@ -15,7 +15,7 @@
 	import SignHint from '$lib/components/SignHint.svelte';
 	import TeamWebsiteCard from '$lib/components/TeamWebsiteCard.svelte';
 	import { formatTimestamp } from '$lib/dates';
-	import { fillLive, LIVE_TOKENS } from '$lib/live';
+	import { fillLive } from '$lib/live';
 	import { signedCommit } from '$lib/passkey-client';
 	import { isExec } from '$lib/perm';
 	import type { ActionData, PageData } from './$types';
@@ -258,16 +258,6 @@
 				{/if}
 			</div>
 			<SignHint />
-			<details class="disclose site-tokens">
-				<summary>Placeholders</summary>
-				<p class="hint">Type one instead of copying a fact kept somewhere else; it shows the current value from where it’s kept.</p>
-				<dl>
-					{#each LIVE_TOKENS as [t, d]}
-						<dt><code>{t}</code></dt>
-						<dd>{d}</dd>
-					{/each}
-				</dl>
-			</details>
 		</div>
 		<article class="card handbook" aria-label="Preview">
 			<Markdown text={fillLive(currentText, data.live)} empty="Nothing here yet." />

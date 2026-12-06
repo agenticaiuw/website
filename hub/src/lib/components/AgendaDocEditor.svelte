@@ -24,6 +24,7 @@
 		inPresent = false,
 		readOnly = false,
 		showToolbar = true,
+		compact = false,
 		placeholder = '',
 		onChange,
 		onSaveNow,
@@ -40,6 +41,7 @@
 		inPresent?: boolean;
 		readOnly?: boolean;
 		showToolbar?: boolean;
+		compact?: boolean;
 		placeholder?: string;
 		onChange?: (nextHtml: string, immediate?: boolean) => void;
 		onSaveNow?: () => void;
@@ -498,7 +500,7 @@
 	};
 </script>
 
-<div class="gdoc-wrap" class:gdoc-present={inPresent} class:gdoc-readonly={readOnly} class:gdoc-compact={!showToolbar}>
+<div class="gdoc-wrap" class:gdoc-present={inPresent} class:gdoc-readonly={readOnly} class:gdoc-compact={compact}>
 	{#if !readOnly && showToolbar}
 		<div class="gdoc-toolbar-dock" style="--gdoc-sticky-top: {stickyTop}px;">
 			<div class="gdoc-toolbar" role="toolbar" aria-label="Formatting">

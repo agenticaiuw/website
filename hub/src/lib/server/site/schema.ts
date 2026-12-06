@@ -102,11 +102,11 @@ export const SECTIONS: Section[] = [
 				item: 'number',
 				title: 'label',
 				fields: [
-					text('key', 'Key'),
+					text('key', 'Key', undefined, true),
 					{ t: 'number', k: 'n', label: 'Number', hint: 'For keys “discord”, “mailing”, “team”, and “majors”, exact live counts sync automatically from Discord, the Google Group, and the Hub roster.' },
 					{ t: 'bool', k: 'approx', label: 'Approximate', hint: 'Shows as ~600, and “nearly 600” in sentences.' },
 					text('label', 'Label'),
-					text('prose', 'In a sentence')
+					text('prose', 'In a sentence', undefined, true)
 				]
 			}
 		]

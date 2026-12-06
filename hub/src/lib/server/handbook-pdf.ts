@@ -3,9 +3,88 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
 import { all } from './db.ts';
 import { fillLive, type Live } from '../live.ts';
+import { applySectionOverrides, loadKbConfig } from './kb-structure.ts';
+import { SECTIONS, type Field, type Section } from './site/schema.ts';
+import { siteFeed } from './website.ts';
 
-type Row = { title: string; area: string; audience: string; body: string | null; team_id: number | null };
+type Row = { id: number; title: string; area: string; audience: string; body: string | null; team_id: number | null };
 type Run = { text: string; bold: boolean };
+type Data = Record<string, unknown>;
+
+function inlineItemMd(fields: Field[], entry: Data, live: Live): string {
+	const parts: string[] = [];
+	if (entry.name && fields.some((f) => f.t === 'member' || f.t === 'team')) {
+		parts.push(`**${String(entry.name).trim()}**`);
+	}
+	for (const f of fields) {
+		if (f.t === 'list' || f.t === 'group' || f.t === 'strings' || f.t === 'member' || f.t === 'team') continue;
+		const v = fillLive(String(entry[f.k] ?? ''), live).trim();
+		if (!v || v === 'false') continue;
+		if (!parts.length) parts.push(`**${v}**`);
+		else parts.push(v);
+	}
+	return parts.join(' — ');
+}
+
+function fieldsToMd(fields: Field[], entry: Data, live: Live): string[] {
+	const lines: string[] = [];
+	for (const f of fields) {
+		const val = entry[f.k];
+		if (f.t === 'member' || f.t === 'team') {
+			if (entry.name) lines.push(`**${f.label}:** ${String(entry.name).trim()}`);
+		} else if (f.t === 'list' && Array.isArray(val) && val.length) {
+			lines.push('', `### ${f.label}`);
+			for (const item of val as Data[]) {
+				const line = inlineItemMd(f.fields, item ?? {}, live);
+				if (line) lines.push(`- ${line}`);
+			}
+			lines.push('');
+		} else if (f.t === 'group' && val && typeof val === 'object') {
+			const sub = fieldsToMd(f.fields, val as Data, live);
+			if (sub.length) lines.push('', `### ${f.label}`, ...sub, '');
+		} else if (f.t === 'strings' && Array.isArray(val) && val.length) {
+			lines.push('', `### ${f.label}`);
+			for (const s of val) {
+				const text = fillLive(String(s ?? ''), live).trim();
+				if (text) lines.push(`- ${text}`);
+			}
+			lines.push('');
+		} else if (val !== '' && val !== null && val !== undefined && (typeof val === 'string' || typeof val === 'number' || typeof val === 'boolean')) {
+			const text = typeof val === 'boolean' ? (val ? 'Yes' : 'No') : fillLive(String(val), live).trim();
+			if (!text) continue;
+			if (text.includes('\n')) lines.push('', `**${f.label}**`, text, '');
+			else lines.push(`**${f.label}:** ${text}`);
+		}
+	}
+	return lines;
+}
+
+function sectionToMd(section: Section, data: Data | undefined, live: Live): string {
+	if (!data) return '';
+	if (section.key === 'stats') {
+		const items = Array.isArray(data.items) ? (data.items as Data[]) : [];
+		const rows = items
+			.map((r) => {
+				const n = Number(r.n);
+				const label = fillLive(String(r.label ?? ''), live).trim();
+				if (!label || !Number.isFinite(n)) return '';
+				return `- **${r.approx ? '~' : ''}${n.toLocaleString('en-US')}** ${label}`;
+			})
+			.filter(Boolean);
+		return rows.length ? `## ${section.title}\n\n${rows.join('\n')}` : '';
+	}
+	const fields = section.key === 'teams' ? section.fields.filter((f) => f.k !== 'items') : section.fields;
+	const entry =
+		section.key === 'join' &&
+		typeof data.lede === 'string' &&
+		typeof data.eligibility === 'string' &&
+		data.eligibility.trim() &&
+		data.lede.trim().endsWith(data.eligibility.trim())
+			? { ...data, lede: data.lede.trim().slice(0, -data.eligibility.trim().length).trim() }
+			: data;
+	const body = fieldsToMd(fields, entry, live).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+	return body ? `## ${section.title}\n\n${body}` : '';
+}
 
 const PAGE_W = 612;
 const PAGE_H = 792;
@@ -153,7 +232,9 @@ class Writer {
 		let para: string[] = [];
 		const flush = () => {
 			if (para.length) {
-				this.paragraph(inlineRuns(para.join(' ')));
+				para.forEach((line, idx) => {
+					this.paragraph(inlineRuns(line), { gapAfter: idx < para.length - 1 ? 2.5 : undefined });
+				});
 				para = [];
 			}
 		};
@@ -216,22 +297,50 @@ class Writer {
 }
 
 /** Every page this reader may see, in knowledge-base order, as one PDF. */
-export async function handbookPdf(db: D1Database, opts: { exec: boolean; clubName: string; zone: string; live: Live }) {
-	const rows = await all<Row>(
-		db,
-		`SELECT p.title, p.area, p.audience, p.team_id,
-			(SELECT body FROM kb_versions WHERE page_id = p.id ORDER BY id DESC LIMIT 1) AS body
-		 FROM kb_pages p LEFT JOIN teams t ON t.id = p.team_id
-		 WHERE p.removed_at = '' AND (p.audience = 'members' OR ?1) AND (p.team_id IS NULL OR (t.archived = 0 AND (t.kind != 'exec' OR ?1)))
-		 ORDER BY p.sort, p.title`,
-		opts.exec ? 1 : 0
-	);
+export async function handbookPdf(
+	db: D1Database,
+	opts: { exec: boolean; clubName: string; zone: string; live: Live; sections?: Record<string, Data> }
+) {
+	const [rows, fieldLinks, config, feed] = await Promise.all([
+		all<Row>(
+			db,
+			`SELECT p.id, p.title, p.area, p.audience, p.team_id,
+				(SELECT body FROM kb_versions WHERE page_id = p.id ORDER BY id DESC LIMIT 1) AS body
+			 FROM kb_pages p LEFT JOIN teams t ON t.id = p.team_id
+			 WHERE p.removed_at = '' AND (p.audience = 'members' OR ?1) AND (p.team_id IS NULL OR (t.archived = 0 AND (t.kind != 'exec' OR ?1)))
+			 ORDER BY p.sort, p.title`,
+			opts.exec ? 1 : 0
+		),
+		all<{ page_id: number; section: string }>(
+			db,
+			'SELECT page_id, section FROM kb_website_fields ORDER BY sort, section'
+		).catch(() => []),
+		loadKbConfig(db).catch(() => null),
+		opts.sections ? Promise.resolve(null) : siteFeed(db).catch(() => null)
+	]);
+	const sections = opts.sections ?? feed?.sections ?? {};
+	const byPage = new Map<number, string[]>();
+	for (const link of fieldLinks) {
+		const list = byPage.get(link.page_id) ?? [];
+		list.push(link.section);
+		byPage.set(link.page_id, list);
+	}
+	const sectionByKey = new Map(SECTIONS.map((s) => [s.key, config ? applySectionOverrides(s, config) : s]));
+
 	const pages = rows
 		.map((r) => {
+			const blocks = (byPage.get(r.id) ?? [])
+				.map((key) => {
+					const sec = sectionByKey.get(key);
+					return sec ? sectionToMd(sec, sections[key], opts.live) : '';
+				})
+				.filter(Boolean);
 			const raw = r.body?.trim() ?? '';
 			const filled = raw ? fillLive(raw, opts.live) : '';
 			const overview = r.team_id != null && !raw.includes(`{{team_overview:${r.team_id}}}`) ? String(opts.live[`team_overview:${r.team_id}`] ?? '') : '';
-			return { ...r, content: [overview, filled].filter(Boolean).join('\n\n') };
+			const prose = [overview, filled].filter(Boolean).join('\n\n');
+			const parts = blocks.length && prose ? [...blocks, '---', prose] : [...blocks, prose];
+			return { ...r, content: parts.filter(Boolean).join('\n\n') };
 		})
 		.filter((r) => r.content.trim());
 

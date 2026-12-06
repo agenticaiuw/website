@@ -155,14 +155,14 @@ export const GET: RequestHandler = async ({ url, locals: { env, viewer: v } }) =
 	const personSql = sqlAndTokens(tokens, ['name', 'email', 'title', 'major']);
 	const teamSql = sqlAndTokens(tokens, ['name']);
 	const subteamSql = sqlAndTokens(tokens, ['s.name', 't.name']);
-	const taskSql = sqlAndTokens(tokens, ['t.title', 'a.name', 'COALESCE(tm.name, "")', 'COALESCE(t.notes, "")']);
+	const taskSql = sqlAndTokens(tokens, ['t.title', 'a.name', "COALESCE(tm.name, '')", "COALESCE(t.details, '')"]);
 	const boardSql = sqlAndTokens(tokens, [
 		'b.title',
-		'COALESCE(b.details, "")',
+		"COALESCE(b.details, '')",
 		'tm.name',
 		"COALESCE((SELECT group_concat(m.name, ' ') FROM board_task_people bp JOIN members m ON m.id = bp.member_id WHERE bp.task_id = b.id), '')"
 	]);
-	const meetingSql = sqlAndTokens(tokens, ['m.title', 'm.date', 'COALESCE(tm.name, "")']);
+	const meetingSql = sqlAndTokens(tokens, ['m.title', 'm.date', "COALESCE(tm.name, '')"]);
 	const contactSql = sqlAndTokens(tokens, [
 		'name',
 		'organization',
@@ -174,7 +174,7 @@ export const GET: RequestHandler = async ({ url, locals: { env, viewer: v } }) =
 		'notes',
 		"COALESCE((SELECT group_concat(p.name || ' ' || p.role || ' ' || p.email, ' ') FROM outreach_people p WHERE p.outreach_id = outreach.id), '')"
 	]);
-	const fileSql = sqlAndTokens(tokens, ['f.name', 'f.folder', 'COALESCE(f.photo_group, "")', 'COALESCE(t.name, "")']);
+	const fileSql = sqlAndTokens(tokens, ['f.name', 'f.folder', "COALESCE(f.photo_group, '')", "COALESCE(t.name, '')"]);
 
 	const taskLimit = kind === 'task' || parsed.boostKinds.has('task') ? 16 : 8;
 	const boardLimit = kind === 'board' || parsed.boostKinds.has('board') ? 12 : 6;
@@ -315,7 +315,7 @@ export const GET: RequestHandler = async ({ url, locals: { env, viewer: v } }) =
 					`SELECT id, name, organization, scope, kind, status, amount
 					 FROM outreach
 					 WHERE ${contactSql.clause}
-					 ORDER BY CASE WHEN priority = 'Priority' THEN 0 ELSE 1 END, updated_at DESC
+					 ORDER BY CASE WHEN priority = 'Focus' THEN 0 ELSE 1 END, updated_at DESC
 					 LIMIT ${contactLimit}`,
 					...contactSql.params
 				).catch(() => [])

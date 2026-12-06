@@ -314,15 +314,6 @@
 		flex-wrap: wrap;
 		gap: 0.6rem;
 	}
-	.hive-desc {
-		display: grid;
-		gap: 0.6rem;
-		margin-top: clamp(1.2rem, 3svh, 1.85rem);
-		max-width: 52rem;
-		font-size: clamp(1.02rem, 1.35vw, 1.18rem);
-		line-height: 1.55;
-		color: var(--fg);
-	}
 	.hive-goal {
 		margin-top: clamp(0.85rem, 2svh, 1.25rem);
 		max-width: 52rem;
@@ -333,41 +324,6 @@
 	.hive-goal :global(strong) {
 		color: var(--fg);
 		font-weight: 800;
-	}
-	.hive-semester {
-		margin-top: clamp(1.25rem, 2.8svh, 1.8rem);
-		padding-top: clamp(1rem, 2.2svh, 1.4rem);
-		border-top: 1px solid var(--line);
-	}
-	.hive-semester-list {
-		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-		gap: 0.85rem 1.25rem;
-		margin-top: 0.65rem;
-		padding: 0;
-		list-style: none;
-		font-size: 0.94rem;
-		line-height: 1.5;
-		color: var(--muted);
-	}
-	.hive-semester-list li {
-		position: relative;
-		padding-left: 1rem;
-	}
-	.hive-semester-list li::before {
-		content: '';
-		position: absolute;
-		left: 0;
-		top: 0.55em;
-		width: 0.36rem;
-		height: 0.36rem;
-		border-radius: 999px;
-		background: var(--accent);
-	}
-	@media (max-width: 780px) {
-		.hive-semester-list {
-			grid-template-columns: minmax(0, 1fr);
-		}
 	}
 	.hive-teams-list {
 		display: grid;

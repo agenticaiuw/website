@@ -90,21 +90,27 @@ async function collectHubDocs(db: D1Database): Promise<SourceDoc[]> {
 			 FROM subteams s JOIN teams t ON t.id = s.team_id
 			 WHERE s.archived = 0 AND t.archived = 0`
 		).catch(() => []),
-		all<{ id: number; title: string; details: string; assignee: string; due_date: string; team_id: number | null }>(
+		all<{ id: number; title: string; details: string; assignee: string; due_date: string; team_id: number | null; status: string }>(
 			db,
-			`SELECT t.id, t.title, t.details, a.name AS assignee, t.due_date, t.team_id
+			`SELECT t.id, t.title, t.details, a.name AS assignee, t.due_date, t.team_id, t.status
 			 FROM tasks t JOIN members a ON a.id = t.assignee_id
-			 WHERE t.status != 'done' ORDER BY t.id DESC LIMIT 120`
+			 LEFT JOIN teams tm ON tm.id = t.team_id
+			 WHERE t.status != 'dropped' AND (t.team_id IS NULL OR tm.archived = 0)
+			 ORDER BY CASE WHEN t.status = 'open' THEN 0 ELSE 1 END, t.id DESC LIMIT 200`
 		).catch(() => []),
 		all<{ id: string; title: string; details: string; team_id: number; team_name: string; due_date: string }>(
 			db,
 			`SELECT b.id, b.title, b.details, b.team_id, tm.name AS team_name, b.due_date
 			 FROM board_tasks b JOIN teams tm ON tm.id = b.team_id
-			 WHERE b.id IS NOT NULL AND b.id != '' AND b.status != 'done' AND tm.archived = 0 ORDER BY b.created_at DESC LIMIT 120`
+			 WHERE b.id IS NOT NULL AND b.id != '' AND b.status != 'dropped' AND tm.archived = 0
+			 ORDER BY CASE WHEN b.status != 'done' THEN 0 ELSE 1 END, b.created_at DESC LIMIT 160`
 		).catch(() => []),
 		all<{ id: number; title: string; date: string; agenda: string; notes: string; team_id: number; kind: string }>(
 			db,
-			`SELECT id, title, date, agenda, notes, team_id, kind FROM meetings ORDER BY date DESC, id DESC LIMIT 60`
+			`SELECT m.id, m.title, m.date, m.agenda, m.notes, m.team_id, m.kind
+			 FROM meetings m LEFT JOIN teams t ON t.id = m.team_id
+			 WHERE m.team_id IS NULL OR t.archived = 0
+			 ORDER BY m.date DESC, m.id DESC LIMIT 60`
 		).catch(() => []),
 		all<{ meeting_id: number; member_id: number; member_name: string; meeting_title: string; meeting_date: string; team_id: number; body: string }>(
 			db,
@@ -112,6 +118,8 @@ async function collectHubDocs(db: D1Database): Promise<SourceDoc[]> {
 			 FROM meeting_updates u
 			 JOIN members mb ON mb.id = u.member_id
 			 JOIN meetings m ON m.id = u.meeting_id
+			 LEFT JOIN teams t ON t.id = m.team_id
+			 WHERE m.team_id IS NULL OR t.archived = 0
 			 ORDER BY u.updated_at DESC LIMIT 80`
 		).catch(() => []),
 		all<{ id: number; subject: string; last_at: string; sender: string; snippet: string }>(
@@ -187,11 +195,12 @@ async function collectHubDocs(db: D1Database): Promise<SourceDoc[]> {
 		});
 	}
 	for (const t of tasks) {
+		const statusNote = t.status === 'done' ? ' · Done' : '';
 		docs.push({
 			kind: 'task',
 			item_id: String(t.id),
 			title: t.title,
-			subtitle: `${t.assignee} · due ${t.due_date}`,
+			subtitle: `${t.assignee} · due ${t.due_date}${statusNote}`,
 			href: `/tasks/${t.id}`,
 			team_id: t.team_id,
 			visibility: 'team',
