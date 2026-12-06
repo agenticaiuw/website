@@ -118,6 +118,7 @@ function formatRound(round: RoundRow, entries: EntryRow[], viewerId: number): Li
 		closed,
 		createdAt: round.created_at,
 		submittedCount: entries.length,
+		submittedMemberIds: entries.map((e) => e.member_id),
 		myEntry: mine ? { vote: mine.vote, body: mine.body } : null,
 		entries: mappedEntries,
 		...(round.kind === 'vote' && revealed ? { counts: voteCounts(entries) } : {})

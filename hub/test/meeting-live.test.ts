@@ -160,6 +160,7 @@ test('silent input hides text until reveal and supports upvoting after reveal', 
 	let snap = await getMeetingLiveSnapshot(db, 86, 2, false);
 	assert.equal(snap.activeRound?.entries.length, 0);
 	assert.equal(snap.activeRound?.submittedCount, 2);
+	assert.deepEqual(snap.activeRound?.submittedMemberIds, [2, 3]);
 
 	await revealMeetingRound(db, 86, roundId);
 	snap = await getMeetingLiveSnapshot(db, 86, 1, true);

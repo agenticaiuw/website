@@ -2,10 +2,22 @@
 	import type { LiveDecisionBlock, LiveRoundState, MeetingLiveSnapshot } from '$lib/agenda-timeboxes';
 	import { decidedHowLabel } from '$lib/decisions';
 
+	export type LiveAttendee = {
+		id: number;
+		name: string;
+		status?: string | null;
+	};
+
 	export type LiveBlockStore = {
+		meetingId: number;
 		snap: MeetingLiveSnapshot;
 		inPresent: boolean;
 		rosterCount: number;
+		attendees: LiveAttendee[];
+		actionPeople: { id: number; name: string }[];
+		defaultDue: string;
+		canCreateAction: boolean;
+		onActionCreated?: () => void;
 	};
 
 	let {
@@ -62,6 +74,93 @@
 		}
 	});
 
+	// Inline quick Action Item assignment state (turns any answer or decision into a real Hub Task in 1 click!)
+	let assignOpen = $state(false);
+	let assignTitle = $state('');
+	let assignTo = $state<number>(0);
+	let assignDue = $state('');
+	let assignBusy = $state(false);
+	let assignErr = $state('');
+	let assignedHere = $state<Array<{ id: number; title: string; assignee_name: string; due_date: string; href: string }>>([]);
+
+	function openAssignForm(prefillTitle: string, preferredMemberId = 0) {
+		assignTitle = prefillTitle.trim().slice(0, 200);
+		assignTo = preferredMemberId || store.actionPeople[0]?.id || 0;
+		assignDue = store.defaultDue || new Date(Date.now() + 7 * 86400_000).toISOString().slice(0, 10);
+		assignErr = '';
+		assignOpen = true;
+	}
+
+	async function submitAssignTask(e: SubmitEvent) {
+		e.preventDefault();
+		if (assignBusy || !assignTitle.trim() || !assignTo || !assignDue) return;
+		assignBusy = true;
+		assignErr = '';
+		try {
+			const fd = new FormData();
+			fd.append('title', assignTitle.trim());
+			fd.append('assignee', String(assignTo));
+			fd.append('due', assignDue);
+			const res = await fetch(`/meetings/${store.meetingId}/actions`, {
+				method: 'POST',
+				body: fd,
+				headers: { accept: 'application/json' }
+			});
+			const data = (await res.json().catch(() => null)) as
+				| { ok?: boolean; tasks?: Array<{ id: number; title: string; assignee_name: string; due_date: string; href: string }>; error?: string }
+				| null;
+			if (!res.ok || !data?.ok) {
+				assignErr = data?.error || 'Could not assign task.';
+				return;
+			}
+			if (data.tasks?.length) {
+				assignedHere = [...assignedHere, ...data.tasks];
+			}
+			assignOpen = false;
+			assignTitle = '';
+			store.onActionCreated?.();
+		} catch {
+			assignErr = 'Network error — try again.';
+		} finally {
+			assignBusy = false;
+		}
+	}
+
+	// Real-time attendee submission tracking (shows who submitted vs who we're still waiting on!)
+	function shortName(full: string, allList: LiveAttendee[]): string {
+		const parts = full.trim().split(/\s+/);
+		const first = parts[0] || full;
+		const dup = allList.filter((a) => (a.name.trim().split(/\s+/)[0] || '').toLowerCase() === first.toLowerCase()).length > 1;
+		return dup && parts.length > 1 ? `${first} ${parts[parts.length - 1][0]}.` : first;
+	}
+
+	const submittedIds = $derived.by(() => {
+		if (kind === 'ask' && round) {
+			return new Set<number>(round.submittedMemberIds ?? round.entries.map((e) => e.memberId));
+		}
+		if (kind === 'decision' && dec) {
+			return new Set<number>(dec.votes.map((v) => v.memberId));
+		}
+		return new Set<number>();
+	});
+
+	const trackedAttendees = $derived.by(() => {
+		const all = store.attendees ?? [];
+		if (!all.length) return [] as LiveAttendee[];
+		const hasPresentMarks = all.some((a) => a.status === 'present' || a.status === 'late');
+		if (hasPresentMarks) {
+			return all.filter((a) => a.status === 'present' || a.status === 'late' || submittedIds.has(a.id));
+		}
+		return all.filter((a) => a.status !== 'absent' && a.status !== 'excused');
+	});
+
+	const submittedPeople = $derived(trackedAttendees.filter((a) => submittedIds.has(a.id)));
+	const waitingPeople = $derived(trackedAttendees.filter((a) => !submittedIds.has(a.id)));
+	const showAttendanceTracker = $derived(
+		trackedAttendees.length > 0 &&
+			((kind === 'ask' && round && !round.closed) || (kind === 'decision' && dec && dec.status === 'proposed'))
+	);
+
 	async function runAction(payload: Record<string, unknown>): Promise<boolean> {
 		busy = true;
 		err = '';
@@ -104,6 +203,65 @@
 	}
 </script>
 
+{#snippet attendanceTracker()}
+	{#if showAttendanceTracker}
+		<div class="ab-tracker" aria-label="Attendee response progress">
+			{#if waitingPeople.length === 0 && submittedPeople.length > 0}
+				<span class="ab-all-in">✓ All {submittedPeople.length} attendees responded</span>
+			{:else}
+				{#if waitingPeople.length > 0}
+					<div class="ab-track-row">
+						<span class="ab-track-lbl">Waiting ({waitingPeople.length}):</span>
+						<span class="ab-chips">
+							{#each waitingPeople as p (p.id)}
+								<span class="ab-chip ab-chip-wait">{shortName(p.name, trackedAttendees)}</span>
+							{/each}
+						</span>
+					</div>
+				{/if}
+				{#if submittedPeople.length > 0}
+					<div class="ab-track-row">
+						<span class="ab-track-lbl ab-lbl-done">Submitted ({submittedPeople.length}):</span>
+						<span class="ab-chips">
+							{#each submittedPeople as p (p.id)}
+								<span class="ab-chip ab-chip-done">✓ {shortName(p.name, trackedAttendees)}</span>
+							{/each}
+						</span>
+					</div>
+				{/if}
+			{/if}
+		</div>
+	{/if}
+{/snippet}
+
+{#snippet inlineAssignBox()}
+	{#if assignOpen && store.canCreateAction}
+		<form class="ab-assign-form" onsubmit={submitAssignTask}>
+			<input type="text" maxlength="200" required placeholder="Action item…" bind:value={assignTitle} />
+			<select bind:value={assignTo} aria-label="Assign to" required>
+				{#each store.actionPeople as p (p.id)}
+					<option value={p.id}>{p.name}</option>
+				{/each}
+			</select>
+			<input type="date" bind:value={assignDue} aria-label="Due date" required />
+			<button type="submit" class="ab-btn ab-btn-good" disabled={assignBusy || !assignTitle.trim() || !assignTo}>
+				{assignBusy ? 'Assigning…' : 'Assign'}
+			</button>
+			<button type="button" class="ab-x" onclick={() => (assignOpen = false)} title="Cancel">×</button>
+			{#if assignErr}<span class="ab-err">{assignErr}</span>{/if}
+		</form>
+	{/if}
+	{#if assignedHere.length > 0}
+		<div class="ab-assigned-list">
+			{#each assignedHere as t (t.id)}
+				<a class="ab-assigned-pill" href={t.href} target="_blank" rel="noopener noreferrer">
+					✓ Task: <strong>{t.title}</strong> → {t.assignee_name} (due {t.due_date}) ↗
+				</a>
+			{/each}
+		</div>
+	{/if}
+{/snippet}
+
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
 	class="ab-card"
@@ -126,7 +284,7 @@
 			<div class="ab-head">
 				<span class="ab-badge ab-badge-ask">Ask</span>
 				<span class="ab-status" class:is-live={round.revealed}>
-					{round.revealed ? 'Revealed' : 'Hidden'} · {round.submittedCount}{store.rosterCount > 0 ? `/${store.rosterCount}` : ''}
+					{round.revealed ? 'Revealed' : 'Hidden'} · {round.submittedCount}{trackedAttendees.length > 0 ? `/${trackedAttendees.length}` : ''}
 				</span>
 				<div class="ab-actions">
 					{#if canManage}
@@ -161,6 +319,10 @@
 
 			<p class="ab-title">{round.prompt}</p>
 
+			{#if !round.revealed}
+				{@render attendanceTracker()}
+			{/if}
+
 			{#if err}<p class="ab-err">{err}</p>{/if}
 
 			{#if !round.closed && !inPresent}
@@ -177,7 +339,7 @@
 					</button>
 				</form>
 			{:else if !round.revealed && inPresent}
-				<p class="ab-hint">Open this meeting on your phone or laptop to answer — hidden until Reveal.</p>
+				<p class="ab-hint">Everyone: submit your answer in the Hub before Reveal so we know everyone’s in.</p>
 			{/if}
 
 			{#if round.revealed}
@@ -194,12 +356,21 @@
 									title="Upvote"
 								>▲ {entry.upvotes}</button>
 								<span class="ab-entry-text"><strong>{entry.name}:</strong> {entry.body}</span>
+								{#if store.canCreateAction}
+									<button
+										type="button"
+										class="ab-mini-assign"
+										title="Turn this point into a Hub action item"
+										onclick={() => openAssignForm(entry.body, entry.memberId)}
+									>+ Task</button>
+								{/if}
 							</li>
 						{/each}
 					</ul>
 				{:else}
 					<p class="ab-hint">No answers yet.</p>
 				{/if}
+				{@render inlineAssignBox()}
 			{/if}
 		{/if}
 	{:else}
@@ -232,6 +403,10 @@
 				<p class="ab-rule">{dec.rule}</p>
 			{/if}
 
+			{#if dec.status === 'proposed'}
+				{@render attendanceTracker()}
+			{/if}
+
 			{#if err}<p class="ab-err">{err}</p>{/if}
 
 			{#if dec.canVote && !inPresent}
@@ -256,7 +431,7 @@
 					</div>
 				</form>
 			{:else if dec.status === 'proposed' && inPresent}
-				<p class="ab-hint">Open this meeting on your phone or laptop to vote with your reasoning.</p>
+				<p class="ab-hint">Everyone: record your vote and reasoning in the Hub before confirming.</p>
 			{/if}
 
 			{#if dec.votes.length > 0}
@@ -270,16 +445,27 @@
 				</ul>
 			{/if}
 
-			{#if dec.status === 'proposed'}
-				<div class="ab-foot">
-					<span class="ab-hint">
+			<div class="ab-foot">
+				<span class="ab-hint">
+					{#if dec.status === 'proposed'}
 						{#if dec.stats.hasMajority}
 							Majority reached ({dec.stats.agree}/{dec.stats.total})
 						{:else}
 							Needs &gt;50% 👍 Agree to confirm ({dec.stats.agree}/{dec.stats.total})
 						{/if}
-					</span>
-					<div class="ab-actions">
+					{:else if dec.decidedHow}
+						{decidedHowLabel(dec.decidedHow)}{dec.ownerName ? ` · Owner: ${dec.ownerName}` : ''}
+					{/if}
+				</span>
+				<div class="ab-actions">
+					{#if store.canCreateAction}
+						<button
+							type="button"
+							class="ab-btn"
+							onclick={() => openAssignForm(dec.title)}
+						>+ Assign task</button>
+					{/if}
+					{#if dec.status === 'proposed'}
 						{#if dec.stats.hasMajority && (dec.canManage || dec.isPresident)}
 							<button
 								type="button"
@@ -295,11 +481,11 @@
 								onclick={() => runAction({ action: 'decision_confirm', decisionId: dec.id })}
 							>Confirm (President)</button>
 						{/if}
-					</div>
+					{/if}
 				</div>
-			{:else if dec.decidedHow}
-				<p class="ab-hint" style="margin: 0;">{decidedHowLabel(dec.decidedHow)}{dec.ownerName ? ` · Owner: ${dec.ownerName}` : ''}</p>
-			{/if}
+			</div>
+
+			{@render inlineAssignBox()}
 		{/if}
 	{/if}
 </div>
@@ -388,6 +574,7 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 6px;
+		flex-wrap: wrap;
 	}
 	.ab-link {
 		font-size: 0.76rem;
@@ -421,6 +608,60 @@
 		font-size: 0.8rem;
 		color: #f87171;
 	}
+
+	/* Live attendee submission tracker */
+	.ab-tracker {
+		display: flex;
+		flex-direction: column;
+		gap: 5px;
+		padding: 7px 10px;
+		border-radius: 8px;
+		background: color-mix(in srgb, var(--surface) 75%, var(--bg));
+		border: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
+		font-size: 0.76rem;
+	}
+	.ab-all-in {
+		color: var(--good, #34d399);
+		font-weight: 650;
+	}
+	.ab-track-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 5px;
+	}
+	.ab-track-lbl {
+		font-weight: 650;
+		color: var(--muted);
+		flex: none;
+	}
+	.ab-lbl-done {
+		color: var(--good, #34d399);
+	}
+	.ab-chips {
+		display: inline-flex;
+		flex-wrap: wrap;
+		gap: 4px;
+	}
+	.ab-chip {
+		display: inline-flex;
+		align-items: center;
+		padding: 1px 7px;
+		border-radius: 999px;
+		font-size: 0.73rem;
+		font-weight: 500;
+	}
+	.ab-chip-wait {
+		background: var(--surface-2);
+		border: 1px solid var(--line);
+		color: var(--muted);
+	}
+	.ab-chip-done {
+		background: color-mix(in srgb, var(--good, #34d399) 14%, var(--surface));
+		border: 1px solid color-mix(in srgb, var(--good, #34d399) 35%, var(--line));
+		color: var(--good, #34d399);
+	}
+
 	.ab-row-form {
 		display: flex;
 		gap: 6px;
@@ -503,6 +744,76 @@
 		border-color: var(--good, #34d399);
 		color: var(--good, #34d399);
 	}
+	.ab-mini-assign {
+		flex: none;
+		margin-left: auto;
+		height: 24px;
+		padding: 0 8px;
+		border-radius: 6px;
+		border: 1px solid var(--line);
+		background: transparent;
+		color: var(--muted);
+		font: 600 0.72rem/1 var(--sans);
+		cursor: pointer;
+		white-space: nowrap;
+	}
+	.ab-mini-assign:hover {
+		border-color: var(--good, #34d399);
+		color: var(--good, #34d399);
+		background: color-mix(in srgb, var(--good, #34d399) 12%, var(--surface));
+	}
+	.ab-assign-form {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 6px;
+		padding: 8px 10px;
+		border-radius: 8px;
+		border: 1px solid color-mix(in srgb, var(--good, #34d399) 40%, var(--line));
+		background: color-mix(in srgb, var(--good, #34d399) 6%, var(--surface));
+	}
+	.ab-assign-form input[type='text'] {
+		flex: 1 1 180px;
+		min-width: 0;
+		height: 30px;
+		padding: 0 8px;
+		border-radius: 6px;
+		border: 1px solid var(--line);
+		background: var(--bg);
+		color: var(--fg);
+		font: 400 0.84rem/1.2 var(--sans);
+	}
+	.ab-assign-form select,
+	.ab-assign-form input[type='date'] {
+		height: 30px;
+		padding: 0 7px;
+		border-radius: 6px;
+		border: 1px solid var(--line);
+		background: var(--bg);
+		color: var(--fg);
+		font: 500 0.8rem/1.2 var(--sans);
+	}
+	.ab-assigned-list {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+	}
+	.ab-assigned-pill {
+		display: inline-flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 4px;
+		padding: 4px 9px;
+		border-radius: 7px;
+		background: color-mix(in srgb, var(--good, #34d399) 12%, var(--surface));
+		border: 1px solid color-mix(in srgb, var(--good, #34d399) 35%, var(--line));
+		color: var(--good, #34d399);
+		font-size: 0.78rem;
+		text-decoration: none;
+	}
+	.ab-assigned-pill:hover {
+		text-decoration: underline;
+	}
 	.ab-x {
 		width: 24px;
 		height: 24px;
@@ -563,6 +874,7 @@
 	}
 	.ab-entry-text {
 		min-width: 0;
+		flex: 1 1 auto;
 		color: var(--fg);
 	}
 	.ab-foot {

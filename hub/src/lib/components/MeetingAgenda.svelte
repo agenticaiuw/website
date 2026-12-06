@@ -42,7 +42,7 @@
 		canEditUpdates?: boolean;
 		mayWriteUpdate?: boolean;
 		requestsUpdates?: boolean;
-		roster?: { id: number; name: string }[];
+		roster?: { id: number; name: string; status?: string | null }[];
 		actionPeople?: { id: number; name: string }[];
 		defaultDue?: string;
 		liveState?: MeetingLiveSnapshot;
@@ -146,6 +146,7 @@
 	let canManageLive = $state(false);
 	let activeTimerVisibleInAgenda = $state(false);
 	let liveBlockStore = $state<LiveBlockStore>({
+		meetingId: 0,
 		snap: {
 			serverNow: '',
 			canManage: false,
@@ -156,12 +157,25 @@
 			recentRounds: []
 		},
 		inPresent: false,
-		rosterCount: 0
+		rosterCount: 0,
+		attendees: [],
+		actionPeople: [],
+		defaultDue: '',
+		canCreateAction: false,
+		onActionCreated: undefined
 	});
 
 	$effect(() => {
+		liveBlockStore.meetingId = m.id;
 		liveBlockStore.inPresent = presenting;
 		liveBlockStore.rosterCount = roster.length;
+		liveBlockStore.attendees = roster.map((r) => ({ id: r.id, name: r.name, status: r.status ?? null }));
+		liveBlockStore.actionPeople = actionPeople;
+		liveBlockStore.defaultDue = defaultDue;
+		liveBlockStore.canCreateAction = canEditUpdates;
+		liveBlockStore.onActionCreated = () => {
+			invalidateAll().catch(() => {});
+		};
 	});
 
 	$effect(() => {

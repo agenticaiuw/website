@@ -27,6 +27,7 @@ export type LiveRoundState = {
 	closed: boolean;
 	createdAt: string;
 	submittedCount: number;
+	submittedMemberIds?: number[];
 	myEntry: { vote: LiveVoteChoice; body: string } | null;
 	entries: LiveRoundEntry[];
 	counts?: { up: number; sideways: number; down: number };

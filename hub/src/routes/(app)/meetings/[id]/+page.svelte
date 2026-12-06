@@ -260,6 +260,33 @@
 			</div>
 		{/key}
 
+		{#if data.actions.length > 0 || data.editable}
+			<details class="actions-panel" id="actions" open={data.actions.length > 0 || !presenting}>
+				<summary class="actions-head">
+					<span class="actions-title-row">
+						<span class="actions-icon" aria-hidden="true">✓</span>
+						<h2 class="actions-title">Action items</h2>
+						<span class="actions-count">{data.actions.length}</span>
+					</span>
+				</summary>
+				<div class="actions-body">
+					{#if data.actions.length > 0}
+						<TaskList tasks={data.actions} {today} viewer={v} show={['assignee', 'team']} back="/meetings/{m.id}#actions" />
+					{:else}
+						<p class="hint" style="margin: 0;">No action items assigned yet — assign one below or click <strong>+ Task</strong> on any Ask answer or Decision above.</p>
+					{/if}
+					{#if data.editable && actionPeople.length > 0}
+						<form method="post" action="/meetings/{m.id}/actions" class="actions-add-box quick-action-row">
+							<input type="text" name="title" maxlength="200" required placeholder="Assign action item (e.g. Set up Hive PR branch rules)…" />
+							<MemberSelect name="assignee" members={actionPeople} blank="Assign to…" required />
+							<input type="date" name="due" value={data.defaultDue} required aria-label="Due date" />
+							<button type="submit" class="btn small primary">Assign</button>
+						</form>
+					{/if}
+				</div>
+			</details>
+		{/if}
+
 		{#if !presenting}
 		{#if data.ratifiedDecisions.length > 0}
 			<section class="card stack meeting-dec-strip">
@@ -538,6 +565,21 @@
 		padding-top: 10px;
 		border-top: 1px solid var(--line);
 		margin: 0;
+	}
+	.quick-action-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px;
+	}
+	.quick-action-row input[type='text'] {
+		flex: 1 1 220px;
+		min-width: 0;
+	}
+	.quick-action-row :global(select),
+	.quick-action-row input[type='date'] {
+		flex: 0 1 auto;
+		width: auto;
 	}
 	.action-row-compact {
 		grid-template-columns: minmax(0, 1fr) !important;
