@@ -199,10 +199,14 @@ const nextMeetings = (db: D1Database) => nextTeamMeetings(db, CLUB_TIMEZONE).cat
 
 /** What the website is built from: the newest version of each section, teams with their people from the hub. */
 export async function siteFeed(db: D1Database, origin = 'https://hub.agenticaiuw.com') {
-	const [content, teams, board, execTeam, memberLinks, liveTeamCount, majorsInfo, rawDiscord, rawMailing, meetings, photos, hubEvents] = await Promise.all([
+	const [content, teams, board, advisors, execTeam, memberLinks, liveTeamCount, majorsInfo, rawDiscord, rawMailing, meetings, photos, hubEvents] = await Promise.all([
 		siteContent(db),
 		hubTeams(db),
 		boardPeople(db),
+		all<{ id: number; name: string; title: string; linkedin: string }>(
+			db,
+			"SELECT id, name, COALESCE(title, '') AS title, TRIM(COALESCE(linkedin, '')) AS linkedin FROM members WHERE active = 1 AND lower(COALESCE(title, '')) LIKE '%advisor%' ORDER BY name"
+		).catch(() => []),
 		first<{ id: number; name: string; description: string }>(
 			db,
 			"SELECT id, name, COALESCE(description, '') AS description FROM teams WHERE kind = 'exec' AND archived = 0 ORDER BY id LIMIT 1"
@@ -269,6 +273,20 @@ export async function siteFeed(db: D1Database, origin = 'https://hub.agenticaiuw
 		const { member, ...profile } = card;
 		return [{ ...profile, name: person.name, leads: headed.map((t) => t.short).join(' and '), subteam: headed[0]?.k ?? '' }];
 	});
+	for (const a of advisors) {
+		if (boardMembers.some((m) => m.name === a.name)) continue;
+		const title = a.title.trim().toLowerCase() === 'advisor' ? 'Faculty Advisor' : a.title.trim() || 'Faculty Advisor';
+		boardMembers.push({
+			name: a.name,
+			title,
+			leads: '',
+			subteam: '',
+			linkedin: a.linkedin,
+			officeHours: '',
+			photo: '',
+			blurb: ''
+		});
+	}
 	sections.board = { ...sections.board, members: boardMembers };
 	if (execTeam) {
 		const execPhotos = photosByTeam.get(execTeam.id) ?? [];

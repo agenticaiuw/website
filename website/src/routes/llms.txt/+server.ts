@@ -48,7 +48,7 @@ ${work.subteams.items.map((t) => [`### ${t.name}`, ...(t.line ? ['', t.line] : [
 
 ## Founding board
 
-${team.members.map((m) => `- ${m.name}, ${m.title}. Heads the ${m.leads} team. LinkedIn: ${m.linkedin}${m.officeHours ? ` Office hours: ${m.officeHours}` : ''}`).join('\n')}
+${team.members.map((m) => `- ${m.name}, ${m.title}.${m.leads ? ` Heads the ${m.leads} team.` : ''}${m.linkedin && m.linkedin !== '#' ? ` LinkedIn: ${m.linkedin}` : ''}${m.officeHours && m.officeHours !== '#' ? ` Office hours: ${m.officeHours}` : ''}`).join('\n')}
 
 ## ${events.heading}
 

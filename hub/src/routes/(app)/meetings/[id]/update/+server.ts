@@ -1,4 +1,5 @@
 import { error, json, redirect } from '@sveltejs/kit';
+import { isRichHtml, sanitizeDocHtml } from '$lib/doc-html';
 import { canEditMeeting } from '$lib/perm';
 import { run } from '$lib/server/db';
 import { readForm, str, withNotice } from '$lib/server/form';
@@ -21,7 +22,8 @@ export const POST: RequestHandler = async ({ params, request, locals: { env, vie
 	const parsedId = Number(form.member_id);
 	const requestedId = Number.isInteger(parsedId) && parsedId > 0 ? parsedId : null;
 	const targetId = requestedId && canEdit ? requestedId : v.id;
-	const body = str(form.body, 2000);
+	const rawBody = str(form.body, 15_000);
+	const body = isRichHtml(rawBody) ? sanitizeDocHtml(rawBody).slice(0, 15_000) : rawBody;
 	if (body)
 		await run(
 			env.DB,

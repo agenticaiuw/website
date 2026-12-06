@@ -1,4 +1,5 @@
 import { error, json, redirect } from '@sveltejs/kit';
+import { isRichHtml, sanitizeDocHtml } from '$lib/doc-html';
 import { all, nowIso, run } from '$lib/server/db';
 import { id, readForm, str } from '$lib/server/form';
 import { loadMeeting } from '$lib/server/meeting-access';
@@ -35,6 +36,20 @@ export const POST: RequestHandler = async ({ params, request, locals: { env, vie
 		const line = `- ${title}${minutes ? ` (~${minutes} min)` : ''}`;
 		await run(db, 'UPDATE meetings SET agenda = ? WHERE id = ?', [m.agenda.trim(), line].filter(Boolean).join('\n').slice(0, 50_000), m.id);
 		if (wantsJson) return json({ ok: true, line, href: path });
+		redirect(303, `${path}?ok=saved#agenda`);
+	}
+	const trimmedRaw = raw.slice(0, 80_000).trim();
+	if (isRichHtml(trimmedRaw)) {
+		const cleanHtml = sanitizeDocHtml(trimmedRaw).slice(0, 80_000);
+		const stmts = [
+			db.prepare('UPDATE meetings SET agenda = ? WHERE id = ?').bind(cleanHtml, m.id),
+			db.prepare('UPDATE meeting_agenda SET removed = 1 WHERE meeting_id = ? AND removed = 0').bind(m.id)
+		];
+		if (form.unified_notes === '1') {
+			stmts.push(db.prepare("UPDATE meetings SET notes = '' WHERE id = ?").bind(m.id));
+		}
+		await db.batch(stmts);
+		if (request.headers.get('accept')?.includes('application/json')) return json({ ok: true });
 		redirect(303, `${path}?ok=saved#agenda`);
 	}
 	const [checklist, decisions] = await Promise.all([

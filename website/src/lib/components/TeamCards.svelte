@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import Badge from './Badge.svelte';
+	import PhotoLightbox from './PhotoLightbox.svelte';
 	import TeamGrid from './TeamGrid.svelte';
 	import { site } from '$lib/site';
 	const { work } = site();
@@ -11,6 +12,14 @@
 	   Without JavaScript every team shows, one after another. */
 	let active = $state(0);
 	let tabs: HTMLButtonElement[] = $state([]);
+	let brokenPhotos = $state<Record<string, boolean>>({});
+	const visiblePhotos = (photos: string[]) => photos.filter((src) => !brokenPhotos[src]);
+	let lightboxPhotos = $state<string[]>([]);
+	let lightboxIndex = $state<number | null>(null);
+	const openLightbox = (photos: string[], idx: number) => {
+		lightboxPhotos = photos;
+		lightboxIndex = idx;
+	};
 	const pick = (i: number, focus = false, syncHash = true) => {
 		active = (i + teams.length) % teams.length;
 		if (syncHash && typeof window !== 'undefined') {
@@ -61,14 +70,15 @@
 	</div>
 
 	{#each teams as t, i (t.k)}
+		{@const shownPhotos = visiblePhotos(t.photos)}
 		<div id={t.k} class="card panel scroll-mt-24" class:off={active !== i} role="tabpanel" aria-labelledby="tab-{t.k}" tabindex="0">
 			<h2 class="name">{t.name}</h2>
-			{#if t.photos.length}
-				<div class="team-photos" class:single={t.photos.length === 1}>
-					{#each t.photos as src (src)}
-						<div class="team-photo">
-							<img {src} alt="" loading="lazy" decoding="async" />
-						</div>
+			{#if shownPhotos.length}
+				<div class="team-photos" class:single={shownPhotos.length === 1}>
+					{#each shownPhotos as src, pi (src)}
+						<button type="button" class="team-photo" aria-label="View photo fullscreen" onclick={() => openLightbox(shownPhotos, pi)}>
+							<img {src} alt="" loading="lazy" decoding="async" onerror={() => (brokenPhotos[src] = true)} />
+						</button>
 					{/each}
 				</div>
 			{/if}
@@ -120,6 +130,8 @@
 		</div>
 	{/each}
 </div>
+
+<PhotoLightbox photos={lightboxPhotos} bind:index={lightboxIndex} />
 
 <style>
 	.explorer { display: grid; gap: clamp(0.75rem, 2svh, 1.25rem); }
@@ -239,11 +251,24 @@
 		max-width: 26rem;
 	}
 	.team-photo {
+		display: block;
+		width: 100%;
+		padding: 0;
 		aspect-ratio: 4 / 3;
 		border-radius: var(--r);
 		overflow: hidden;
 		background: var(--surface-2);
 		border: 1px solid var(--line);
+		cursor: zoom-in;
+		transition: transform 0.2s ease, border-color 0.2s ease;
+	}
+	.team-photo:hover {
+		transform: translateY(-2px);
+		border-color: var(--line-strong);
+	}
+	.team-photo:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
 	}
 	.team-photo img {
 		width: 100%;

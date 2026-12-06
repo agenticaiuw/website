@@ -33,16 +33,20 @@
 			<div class="body">
 				<h3>{m.name}</h3>
 				<p class="role">{m.title}</p>
-				<p class="leads-label">Heads</p>
-				<a href="/teams/#{m.subteam}" class="team-link">
-					{m.leads} team <span aria-hidden="true">→</span>
-				</a>
+				{#if m.leads && m.subteam}
+					<p class="leads-label">Heads</p>
+					<a href="/teams/#{m.subteam}" class="team-link">
+						{m.leads} team <span aria-hidden="true">→</span>
+					</a>
+				{/if}
 				{#if m.blurb}
 					<p class="blurb">{m.blurb}</p>
 				{/if}
-				<a href={m.linkedin} target="_blank" rel="noopener noreferrer" class="linkedin">
-					LinkedIn <span aria-hidden="true">↗</span><span class="sr-only"> for {m.name} (opens in a new tab)</span>
-				</a>
+				{#if m.linkedin && m.linkedin !== '#'}
+					<a href={m.linkedin} target="_blank" rel="noopener noreferrer" class="linkedin">
+						LinkedIn <span aria-hidden="true">↗</span><span class="sr-only"> for {m.name} (opens in a new tab)</span>
+					</a>
+				{/if}
 			</div>
 		</li>
 	{/each}

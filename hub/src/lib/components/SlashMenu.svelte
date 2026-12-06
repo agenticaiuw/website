@@ -104,8 +104,13 @@
 			for (const f of Array.from(files)) fd.append('files', f);
 			const res = await fetch('/files/upload', { method: 'POST', body: fd });
 			if (res.ok) {
-				const data = (await res.json()) as { files?: { name: string; href: string }[] };
-				const links = (data.files ?? []).map((f) => `[${f.name}](${f.href})`).join(' ');
+				const data = (await res.json()) as { files?: { name: string; href: string; media_type?: string }[] };
+				const parts = (data.files ?? []).map((f) =>
+					/^image\//i.test(f.media_type ?? '') || /\.(png|jpe?g|gif|webp|avif)$/i.test(f.name)
+						? `![${f.name}](${f.href}?inline=1)`
+						: `[${f.name}](${f.href})`
+				);
+				const links = parts.join(' ');
 				if (links) onInsert(`${links} `);
 				else onClose();
 			} else {

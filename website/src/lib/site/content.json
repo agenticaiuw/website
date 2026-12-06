@@ -188,6 +188,16 @@
 				"name": "Zahra Moosani",
 				"leads": "Business",
 				"subteam": "business"
+			},
+			{
+				"name": "Kaiser Pister",
+				"title": "Faculty Advisor",
+				"leads": "",
+				"subteam": "",
+				"linkedin": "",
+				"officeHours": "",
+				"photo": "",
+				"blurb": ""
 			}
 		]
 	},
@@ -224,7 +234,8 @@
 					"Anand Indukuri",
 					"Ife Solarin",
 					"Bala Shukla",
-					"Zahra Moosani"
+					"Zahra Moosani",
+					"Kaiser Pister"
 				],
 				"leads": [],
 				"goals": [],
@@ -285,7 +296,6 @@
 				],
 				"meeting": "Sun, Dec 6, 2:00–4:00 PM · Wisconsin Entrepreneurship Hub 2nd floor (1403 University Ave)",
 				"photos": [
-					"https://hub.agenticaiuw.com/api/site/photo/17fa4479-8f9d-4320-84b7-d816b7f157b6",
 					"https://hub.agenticaiuw.com/api/site/photo/28144197-b8af-4b92-b9f7-c9bf2a435e5b",
 					"https://hub.agenticaiuw.com/api/site/photo/1d60f8dd-cf5c-497e-842c-1ff163f53b05"
 				]
@@ -440,7 +450,7 @@
 				"name": "Sunday Communal Hours",
 				"kind": "Weekly",
 				"cadence": "Every Sunday",
-				"time": "12:00 to 4:00 PM",
+				"time": "11:30 AM to 7:30 PM",
 				"location": "Wisconsin Entrepreneurship Hub, 2nd floor (1403 University Ave)",
 				"body": ""
 			}
@@ -497,7 +507,7 @@
 		"heading": "Partner with us",
 		"lede": "Sponsor the club, bring us a real problem or speak to our members.",
 		"ways": [],
-		"supportersHeading": "Supported & advised by",
+		"supportersHeading": "Supported by",
 		"supporters": [
 			{
 				"name": "UW–Madison College of Computing & Artificial Intelligence (CAI)",
@@ -507,11 +517,6 @@
 			{
 				"name": "UW–Madison Computer Sciences Advising",
 				"role": "Student organization funding",
-				"body": ""
-			},
-			{
-				"name": "Kaiser Pister",
-				"role": "Faculty advisor",
 				"body": ""
 			}
 		],
@@ -532,13 +537,6 @@
 				"group": "Nov 22 Cloud Team",
 				"teamId": 3,
 				"takenAt": "2026-11-22"
-			},
-			{
-				"key": "17fa4479-8f9d-4320-84b7-d816b7f157b6",
-				"url": "https://hub.agenticaiuw.com/api/site/photo/17fa4479-8f9d-4320-84b7-d816b7f157b6",
-				"group": "Oct 12 Browser Team",
-				"teamId": 9,
-				"takenAt": "2026-10-12"
 			},
 			{
 				"key": "28144197-b8af-4b92-b9f7-c9bf2a435e5b",

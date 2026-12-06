@@ -2,6 +2,7 @@ import { requestsWrittenUpdates } from '../meeting-teams.ts';
 // Email bodies. Plain HTML with inline styles so they render the same in Gmail, Outlook and Apple Mail.
 
 import { addDays, dueLabel, formatDate, formatDue, formatTime, formatTimeRange, isTime } from '../dates.ts';
+import { docToPlainText } from '../doc-html.ts';
 import { TASK_SOON_HOURS } from './schedule.ts';
 
 export { andList, esc } from '../text.ts';
@@ -388,7 +389,7 @@ export function meetingEmail(name: string | null, m: EmailMeeting, today: string
 					: `${teams} ${several ? 'meet' : 'meets'} ${on}.`;
 	const repeats = opts.repeats ? ` ${opts.repeats}` : '';
 	const url = `${appUrl}/meetings/${m.id}`;
-	const agenda = m.agenda.trim();
+	const agenda = docToPlainText(m.agenda);
 	const askUpdate = requestsWrittenUpdates(m) && !opts.announce && !opts.changed && !opts.added && !opts.hosting;
 	const updateUrl = `${appUrl}/meetings/${m.id}?view=preparation#updates`;
 	const html =

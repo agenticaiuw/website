@@ -39,7 +39,7 @@
 	<div class="shell">
 		<h2 id="office-hours-heading" class="slide-title" data-reveal>{join.officeHoursHeading}</h2>
 		<ul class="oh-grid" role="list" data-stagger>
-			{#each team.members as m (m.name)}
+			{#each team.members.filter((m) => m.officeHours && m.officeHours !== '#') as m (m.name)}
 				<li data-reveal>
 					<a href={m.officeHours} target="_blank" rel="noopener noreferrer" class="card oh-card">
 						<span class="oh-art" aria-hidden="true"><Badge size="100%" prop={m.subteam} sticker={false} /></span>

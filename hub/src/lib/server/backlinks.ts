@@ -1,4 +1,5 @@
 import { formatDate } from '$lib/dates';
+import { docToPlainText, isRichHtml } from '$lib/doc-html';
 import { isExec } from '$lib/perm';
 import { all, MEETING_VISIBLE, visible } from '$lib/server/db';
 import type { Viewer } from '$lib/types';
@@ -63,6 +64,16 @@ export async function backlinksFor(db: D1Database, v: Viewer, targetPath: string
 	const seen = new Set<string>();
 
 	const extractLine = (text: string) => {
+		if (isRichHtml(text)) {
+			const blocks = text.split(/<\/(?:p|li|h[1-6]|blockquote|div)>/i);
+			for (const b of blocks) {
+				if (b.includes(token)) {
+					const clean = docToPlainText(`${b}</p>`).split('\n')[0]?.trim() ?? '';
+					if (clean) return clean;
+				}
+			}
+			return '';
+		}
 		for (const raw of text.split(/\r?\n/)) {
 			const line = raw.trim();
 			if (line.includes(token)) return line;

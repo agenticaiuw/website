@@ -78,7 +78,11 @@ export const organization = (site: Site) => {
 			name: club.university,
 			address: { '@type': 'PostalAddress', addressLocality: 'Madison', addressRegion: 'WI', addressCountry: 'US' }
 		},
-		member: team.members.map((m) => ({ '@type': 'OrganizationRole', roleName: m.title, member: { '@type': 'Person', name: m.name, sameAs: m.linkedin } })),
+		member: team.members.map((m) => ({
+			'@type': 'OrganizationRole',
+			roleName: m.title,
+			member: { '@type': 'Person', name: m.name, ...(m.linkedin && m.linkedin !== '#' ? { sameAs: m.linkedin } : {}) }
+		})),
 		knowsAbout: ['Agentic AI', 'AI agents', 'Local AI models', 'Computer-use agents', 'Browser agents', 'Wearable AI'],
 		// Profiles only; the Discord link is an invite, not a profile.
 		sameAs: social.filter((s) => s.href && s.name !== 'Discord').map((s) => s.href)

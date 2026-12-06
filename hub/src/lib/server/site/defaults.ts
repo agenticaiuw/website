@@ -243,7 +243,7 @@ export default {
 				"name": "Sunday Communal Hours",
 				"kind": "Weekly",
 				"cadence": "Every Sunday",
-				"time": "12:00 to 4:00 PM",
+				"time": "11:30 AM to 7:30 PM",
 				"location": "Wisconsin Entrepreneurship Hub, 2nd floor (1403 University Ave)",
 				"body": ""
 			}
@@ -296,7 +296,7 @@ export default {
 		"heading": "Partner with us",
 		"lede": "Sponsor the club, bring us a real problem or speak to our members.",
 		"ways": [],
-		"supportersHeading": "Supported & advised by",
+		"supportersHeading": "Supported by",
 		"supporters": [
 			{
 				"name": "UW–Madison College of Computing & Artificial Intelligence (CAI)",
@@ -306,11 +306,6 @@ export default {
 			{
 				"name": "UW–Madison Computer Sciences Advising",
 				"role": "Student organization funding",
-				"body": ""
-			},
-			{
-				"name": "Kaiser Pister",
-				"role": "Faculty advisor",
 				"body": ""
 			}
 		],

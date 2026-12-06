@@ -2,6 +2,7 @@
 	import { onMount, type Snippet } from 'svelte';
 	import { invalidateAll } from '$app/navigation';
 	import { formatDate, formatTimeRange } from '$lib/dates';
+	import { isRichHtml, toEditorHtml } from '$lib/doc-html';
 	import type { Content, Revision } from '$lib/meetings';
 	import type { MeetingRow } from '$lib/types';
 	import AgendaDocEditor from './AgendaDocEditor.svelte';
@@ -57,9 +58,32 @@
 
 	/** Combine m.agenda, any legacy structured agenda items, and any legacy meeting notes into one unified doc. */
 	const fullAgenda = $derived.by(() => {
-		const parts: string[] = [];
-		if (m.agenda.trim()) parts.push(m.agenda.trim());
+		const rawAgenda = m.agenda.trim();
 		const legacy = content.agenda.filter((a) => !a.removed);
+		const noteParts: string[] = [];
+		if (m.notes.trim()) noteParts.push(m.notes.trim());
+		const latest = new Map<string, Revision>();
+		for (const r of revisions) latest.set(r.entry_id, r);
+		for (const r of latest.values()) {
+			if (r.body.trim()) noteParts.push(r.body.trim());
+		}
+		if (isRichHtml(rawAgenda)) {
+			const htmlParts = [rawAgenda];
+			if (legacy.length) {
+				const lines = legacy.map((item) => {
+					const dur = item.duration_minutes > 0 ? ` (~${item.duration_minutes} min)` : '';
+					const note = item.body?.trim() ? `\n  - ${item.body.trim().replace(/\n/g, '\n  ')}` : '';
+					return `- **${item.title}**${dur}${note}`;
+				});
+				htmlParts.push(toEditorHtml(lines.join('\n')));
+			}
+			if (noteParts.length) {
+				htmlParts.push(toEditorHtml(asNoteLines(noteParts.join('\n\n'))));
+			}
+			return htmlParts.join('');
+		}
+		const parts: string[] = [];
+		if (rawAgenda) parts.push(rawAgenda);
 		if (legacy.length) {
 			const lines = legacy.map((item) => {
 				const dur = item.duration_minutes > 0 ? ` (~${item.duration_minutes} min)` : '';
@@ -67,13 +91,6 @@
 				return `- **${item.title}**${dur}${note}`;
 			});
 			parts.push(lines.join('\n'));
-		}
-		const noteParts: string[] = [];
-		if (m.notes.trim()) noteParts.push(m.notes.trim());
-		const latest = new Map<string, Revision>();
-		for (const r of revisions) latest.set(r.entry_id, r);
-		for (const r of latest.values()) {
-			if (r.body.trim()) noteParts.push(r.body.trim());
 		}
 		if (noteParts.length) parts.push(asNoteLines(noteParts.join('\n\n')));
 		return parts.join('\n\n');
@@ -348,8 +365,8 @@
 									{defaultDue}
 									{inPresent}
 									readOnly={!canEditUpdate(u.member_id)}
-									bulletStyle="bullet"
-									appendLabel={u.body.trim() ? (mode === 'during' ? '+ Add a note' : '+ Add a bullet') : ' '}
+									showToolbar={false}
+									placeholder="Write your update…"
 									onChange={(next, immediate) => handleUpdateChange(u.member_id, next, immediate)}
 									onSaveNow={() => persistUpdate(u.member_id, u.body)}
 									onActionCreated={() => {
@@ -384,8 +401,8 @@
 								{defaultDue}
 								{inPresent}
 								readOnly={!canEditUpdate(u.member_id)}
-								bulletStyle="bullet"
-								appendLabel={u.body.trim() ? (mode === 'during' ? '+ Add a note' : '+ Add a bullet') : ' '}
+								showToolbar={false}
+								placeholder="Write your update…"
 								onChange={(next, immediate) => handleUpdateChange(u.member_id, next, immediate)}
 								onSaveNow={() => persistUpdate(u.member_id, u.body)}
 								onActionCreated={() => {

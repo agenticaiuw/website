@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import Section from '$lib/components/Section.svelte';
 	import Badge from '$lib/components/Badge.svelte';
+	import PhotoLightbox from '$lib/components/PhotoLightbox.svelte';
 	import Rail from '$lib/components/Rail.svelte';
 	import { site } from '$lib/site';
 	import type { ClubEvent } from '$lib/site';
@@ -17,6 +18,14 @@
 	const past = $derived(events.items.filter((e) => (e.dateEnd ?? e.date) < now).reverse());
 	const recurring = $derived(events.recurring ?? []);
 	const discord = social.find((s) => s.name === 'Discord')?.href;
+	let brokenPhotos = $state<Record<string, boolean>>({});
+	const visiblePhotos = (photos: string[]) => photos.filter((src) => !brokenPhotos[src]);
+	let lightboxPhotos = $state<string[]>([]);
+	let lightboxIndex = $state<number | null>(null);
+	const openLightbox = (photos: string[], idx: number) => {
+		lightboxPhotos = photos;
+		lightboxIndex = idx;
+	};
 
 	/* A run of days collapses to one stamp: "SEP 9 to 10". */
 	const fmtDate = (iso: string, isoEnd?: string) => {
@@ -31,6 +40,7 @@
 
 {#snippet card(e: ClubEvent)}
 	{@const d = fmtDate(e.date, e.dateEnd)}
+	{@const shownPhotos = visiblePhotos(e.photos)}
 	<li data-reveal class="card event">
 		<div class="top">
 			<div class="date-stamp">
@@ -43,12 +53,12 @@
 			</div>
 		</div>
 		<h3>{e.name}</h3>
-		{#if e.photos.length}
-			<div class="ev-photos" class:multi={e.photos.length > 1}>
-				{#each e.photos as src (src)}
-					<div class="ev-photo">
-						<img {src} alt="" loading="lazy" decoding="async" />
-					</div>
+		{#if shownPhotos.length}
+			<div class="ev-photos" class:multi={shownPhotos.length > 1}>
+				{#each shownPhotos as src, pi (src)}
+					<button type="button" class="ev-photo" aria-label="View photo fullscreen" onclick={() => openLightbox(shownPhotos, pi)}>
+						<img {src} alt="" loading="lazy" decoding="async" onerror={() => (brokenPhotos[src] = true)} />
+					</button>
 				{/each}
 			</div>
 		{/if}
@@ -106,6 +116,8 @@
 	{/snippet}
 </Section>
 
+<PhotoLightbox photos={lightboxPhotos} bind:index={lightboxIndex} />
+
 <style>
 	.group-title { font-family: var(--font-sans); font-size: clamp(1.3rem, min(2.2vw, 4svh), 1.9rem); font-weight: 800; letter-spacing: -0.02em; }
 	.group-title.past { margin-top: clamp(1rem, 2.8svh, 2.25rem); }
@@ -137,7 +149,26 @@
 	h3 { margin-top: clamp(0.6rem, 1.6svh, 0.9rem); font-family: var(--font-sans); font-size: clamp(1.15rem, min(1.6vw, 2.9svh), 1.35rem); font-weight: 800; line-height: 1.2; letter-spacing: -0.015em; }
 	.ev-photos { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; margin-top: 0.6rem; }
 	.ev-photos.multi { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-	.ev-photo { aspect-ratio: 4 / 3; border-radius: var(--r-sm); overflow: hidden; background: var(--surface-2); border: 1px solid var(--line); }
+	.ev-photo {
+		display: block;
+		width: 100%;
+		padding: 0;
+		aspect-ratio: 4 / 3;
+		border-radius: var(--r-sm);
+		overflow: hidden;
+		background: var(--surface-2);
+		border: 1px solid var(--line);
+		cursor: zoom-in;
+		transition: transform 0.2s ease, border-color 0.2s ease;
+	}
+	.ev-photo:hover {
+		transform: translateY(-2px);
+		border-color: var(--line-strong);
+	}
+	.ev-photo:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
+	}
 	.ev-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
 	.body { margin-top: 0.45rem; font-size: clamp(0.95rem, min(1.15vw, 2.1svh), 1rem); line-height: 1.5; color: var(--muted); }
 	.past-list { --rail-card: clamp(17rem, 25vw, 22.5rem); }
