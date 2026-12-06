@@ -13,6 +13,7 @@
 	// the right. On a narrow screen one shows at a time.
 	let { data, children }: { data: LayoutData; children: Snippet } = $props();
 	const current = $derived(page.params.id ? Number(page.params.id) : null);
+	const isSentLog = $derived(page.route.id?.startsWith('/(app)/email/sent') ?? false);
 	const composing = $derived(page.route.id === '/(app)/email/new');
 	let listPane: HTMLElement;
 	let mobileList: { folder: string; y: number } | undefined;
@@ -58,12 +59,35 @@
 		goto(`/email?${params}`, { keepFocus: true });
 	}
 
-	const sentHref = (id: number) => {
+	const sentHref = (r: { id: number; thread_id: number | null }) => {
 		const params = new URLSearchParams();
+		if (r.thread_id) {
+			params.set('show', 'sent');
+			params.set('sent', String(r.id));
+			if (data.showAuto) params.set('auto', '1');
+			if (data.q) params.set('q', data.q);
+			return `/email/${r.thread_id}?${params}`;
+		}
 		if (data.showAuto) params.set('auto', '1');
 		if (data.q) params.set('q', data.q);
-		return `/email/sent/${id}${params.size ? `?${params}` : ''}`;
+		return `/email/sent/${r.id}${params.size ? `?${params}` : ''}`;
 	};
+
+	const activeSentId = $derived.by(() => {
+		if (data.show !== 'sent') return null;
+		if (isSentLog) return current;
+		const s = page.url.searchParams.get('sent');
+		if (s && /^[0-9]+$/.test(s)) return Number(s);
+		return data.sent.find((r) => r.thread_id === current)?.id ?? null;
+	});
+
+	function handleThreadRowClick(e: MouseEvent, id: number) {
+		if (!selectMode && activeSelected.length === 0) return;
+		const target = e.target as HTMLElement | null;
+		if (target?.closest('input[type="checkbox"]')) return;
+		e.preventDefault();
+		toggleThread(id, !selectedSet.has(id), e.shiftKey);
+	}
 
 	function toggleThread(id: number, checked: boolean, shiftKey: boolean) {
 		const idx = visibleThreadIds.indexOf(id);
@@ -229,7 +253,7 @@
 						<ul class="rows">
 							{#each g.rows as r (r.id)}
 								<li>
-									<a href={sentHref(r.id)} class="row" aria-current={r.id === current ? 'page' : undefined}>
+									<a href={sentHref(r)} class="row" aria-current={r.id === activeSentId ? 'page' : undefined}>
 										<span class="pic" style="--hue: {avatarHue(r.to_email)}" aria-hidden="true">{initials(r.to_email.split(/[\s,]/)[0])}</span>
 										<span class="sender">{r.to_email}</span>
 										<time class="when" datetime={r.created_at}>{listDate(r.created_at, data.zone)}</time>
@@ -247,7 +271,11 @@
 						<h2 class="group">{g.label}</h2>
 						<ul class="rows">
 							{#each g.rows as t (t.id)}
-								<li class="row-wrap" class:is-selected={selectedSet.has(t.id)}>
+								<li
+									class="row-wrap"
+									class:is-selected={selectedSet.has(t.id)}
+									class:is-selecting={selectMode || activeSelected.length > 0}
+								>
 									{#if selectMode || activeSelected.length > 0}
 										<label class="mail-check">
 											<input
@@ -263,6 +291,7 @@
 										class="row"
 										class:unread={t.unread && t.status === 'open' && t.id !== current}
 										aria-current={t.id === current ? 'page' : undefined}
+										onclick={(e) => handleThreadRowClick(e, t.id)}
 									>
 										<span class="pic" style="--hue: {avatarHue(t.who)}" aria-hidden="true">{initials(t.who)}</span>
 										<span class="sender">{t.who}{#if t.count > 1}<span class="sender-n"> {t.count}</span>{/if}</span>
@@ -494,6 +523,10 @@
 	.row-wrap > .row {
 		flex: 1;
 		min-width: 0;
+	}
+	.row-wrap.is-selecting {
+		cursor: pointer;
+		user-select: none;
 	}
 	.row-wrap.is-selected {
 		background: color-mix(in srgb, var(--accent) 10%, transparent);

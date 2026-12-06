@@ -260,15 +260,36 @@ export async function threadList(db: D1Database, status: 'open' | 'done', query 
 }
 
 /** The Sent folder: manual emails sent from the club's address (and optionally automatic Hub emails), newest first. Sign-in codes stay out. */
-export type SentEmail = { id: number; to_email: string; subject: string; kind: string; status: string; error: string; created_at: string };
+export type SentEmail = { id: number; to_email: string; subject: string; kind: string; status: string; error: string; created_at: string; thread_id: number | null };
 export const sentList = (db: D1Database, query = '', includeAuto = false) => {
 	const q = query.trim();
-	const kindWhere = includeAuto ? "kind != 'login'" : "kind = 'inbox'";
-	if (!q) return all<SentEmail>(db, `SELECT id, to_email, subject, kind, status, error, created_at FROM email_log WHERE ${kindWhere} ORDER BY id DESC LIMIT 150`);
+	const kindWhere = includeAuto ? "e.kind != 'login'" : "e.kind = 'inbox'";
+	const threadSub = `CASE WHEN e.kind = 'inbox' THEN (
+		SELECT COALESCE(t.merged_into, m.thread_id)
+		FROM inbox_messages m
+		JOIN inbox_threads t ON t.id = m.thread_id
+		WHERE m.direction = 'out' AND m.subject = e.subject
+		ORDER BY abs(julianday(m.created_at) - julianday(e.created_at)) ASC, m.id DESC
+		LIMIT 1
+	) ELSE NULL END AS thread_id`;
+	if (!q) {
+		return all<SentEmail>(
+			db,
+			`SELECT e.id, e.to_email, e.subject, e.kind, e.status, e.error, e.created_at, ${threadSub}
+			 FROM email_log e
+			 WHERE ${kindWhere}
+			 ORDER BY e.id DESC
+			 LIMIT 150`
+		);
+	}
 	const like = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 	return all<SentEmail>(
 		db,
-		`SELECT id, to_email, subject, kind, status, error, created_at FROM email_log WHERE ${kindWhere} AND (to_email LIKE ?1 ESCAPE '\\' OR subject LIKE ?1 ESCAPE '\\' OR kind LIKE ?1 ESCAPE '\\') ORDER BY id DESC LIMIT 150`,
+		`SELECT e.id, e.to_email, e.subject, e.kind, e.status, e.error, e.created_at, ${threadSub}
+		 FROM email_log e
+		 WHERE ${kindWhere} AND (e.to_email LIKE ?1 ESCAPE '\\' OR e.subject LIKE ?1 ESCAPE '\\' OR e.kind LIKE ?1 ESCAPE '\\')
+		 ORDER BY e.id DESC
+		 LIMIT 150`,
 		like
 	);
 };

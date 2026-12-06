@@ -19,7 +19,19 @@
 			.map((s) => s.trim())
 			.filter(Boolean)
 	);
-	const sentQuery = $derived(data.showAuto ? '?auto=1' : '');
+	const sentHref = (item: { id: number; thread_id: number | null }) => {
+		const params = new URLSearchParams();
+		if (item.thread_id) {
+			params.set('show', 'sent');
+			params.set('sent', String(item.id));
+			if (data.showAuto) params.set('auto', '1');
+			if (data.q) params.set('q', data.q);
+			return `/email/${item.thread_id}?${params}`;
+		}
+		if (data.showAuto) params.set('auto', '1');
+		if (data.q) params.set('q', data.q);
+		return `/email/sent/${item.id}${params.size ? `?${params}` : ''}`;
+	};
 </script>
 
 {#snippet arrow(d: string)}
@@ -36,12 +48,12 @@
 			{/if}
 			<span class="steps">
 				{#if newer}
-					<a class="icon-btn" href="/email/sent/{newer.id}{sentQuery}" title="Newer" aria-label="Newer">{@render arrow('m15 18-6-6 6-6')}</a>
+					<a class="icon-btn" href={sentHref(newer)} title="Newer" aria-label="Newer">{@render arrow('m15 18-6-6 6-6')}</a>
 				{:else}
 					<span class="icon-btn off" aria-hidden="true">{@render arrow('m15 18-6-6 6-6')}</span>
 				{/if}
 				{#if older}
-					<a class="icon-btn" href="/email/sent/{older.id}{sentQuery}" title="Older" aria-label="Older">{@render arrow('m9 18 6-6-6-6')}</a>
+					<a class="icon-btn" href={sentHref(older)} title="Older" aria-label="Older">{@render arrow('m9 18 6-6-6-6')}</a>
 				{:else}
 					<span class="icon-btn off" aria-hidden="true">{@render arrow('m9 18 6-6-6-6')}</span>
 				{/if}

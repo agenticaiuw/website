@@ -70,7 +70,7 @@ export const actions: Actions = {
 		const { subject, input } = await readNewCompose(request, back, env);
 		const sent = await sendNewMessage(env, viewer.id, subject, input, env.TIMEZONE);
 		if (!sent.threadId) redirect(303, withNotice(back, 'error', 'inbox-email-failed'));
-		redirect(303, `/email/${sent.threadId}?${sent.ok ? 'ok=inbox-email-sent' : 'error=inbox-email-failed'}#end`);
+		redirect(303, `/email/${sent.threadId}?show=sent&${sent.ok ? 'ok=inbox-email-sent' : 'error=inbox-email-failed'}#end`);
 	},
 
 	/** Outlook's Schedule send: kept until the time picked (club time), then the cron sends it. */

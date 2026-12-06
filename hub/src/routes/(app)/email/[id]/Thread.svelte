@@ -24,10 +24,61 @@
 	let opened = $state<Record<number, boolean>>({});
 	const isOpen = (m: Msg, i: number) => opened[m.id] ?? (i === 0 || i === msgs.length - 1 || !!m.error);
 
-	// The arrows step through the list beside it: left is newer, right is older.
+	// The arrows step through the list beside it (Open, Done, or Sent): left is newer, right is older.
+	const sentItemHref = (r: { id: number; thread_id: number | null }) => {
+		const params = new URLSearchParams();
+		if (r.thread_id) {
+			params.set('show', 'sent');
+			params.set('sent', String(r.id));
+			if (data.showAuto) params.set('auto', '1');
+			if (data.q) params.set('q', data.q);
+			return `/email/${r.thread_id}?${params}`;
+		}
+		if (data.showAuto) params.set('auto', '1');
+		if (data.q) params.set('q', data.q);
+		return `/email/sent/${r.id}${params.size ? `?${params}` : ''}`;
+	};
+	const threadItemHref = (id: number) => (data.q ? `/email/${id}?q=${encodeURIComponent(data.q)}` : `/email/${id}`);
+	const sentAt = $derived.by(() => {
+		if (data.show !== 'sent') return -1;
+		const sid = page.url.searchParams.get('sent');
+		if (sid && /^[0-9]+$/.test(sid)) {
+			const exact = data.sent.findIndex((x) => x.id === Number(sid));
+			if (exact >= 0) return exact;
+		}
+		return data.sent.findIndex((x) => x.thread_id === t.id);
+	});
 	const at = $derived(data.threads.findIndex((x) => x.id === t.id));
-	const newer = $derived(at > 0 ? data.threads[at - 1] : null);
-	const older = $derived(at >= 0 && at < data.threads.length - 1 ? data.threads[at + 1] : null);
+	const newerHref = $derived(
+		data.show === 'sent'
+			? sentAt > 0
+				? sentItemHref(data.sent[sentAt - 1])
+				: null
+			: at > 0
+				? threadItemHref(data.threads[at - 1].id)
+				: null
+	);
+	const olderHref = $derived(
+		data.show === 'sent'
+			? sentAt >= 0 && sentAt < data.sent.length - 1
+				? sentItemHref(data.sent[sentAt + 1])
+				: null
+			: at >= 0 && at < data.threads.length - 1
+				? threadItemHref(data.threads[at + 1].id)
+				: null
+	);
+	const backHref = $derived.by(() => {
+		const params = new URLSearchParams();
+		if (data.show === 'sent') {
+			params.set('show', 'sent');
+			if (data.showAuto) params.set('auto', '1');
+		} else if (t.status === 'done') {
+			params.set('show', 'done');
+		}
+		if (data.q) params.set('q', data.q);
+		return `/email${params.size ? `?${params}` : ''}`;
+	});
+	const actionSuffix = $derived(data.show === 'sent' ? `&show=sent${data.showAuto ? '&auto=1' : ''}` : '');
 
 	type Mode = 'reply' | 'all' | 'forward';
 	type InlineImg = { cid: string; file: File; previewUrl: string };
@@ -321,24 +372,36 @@
 	<span class="pic" style="--hue: {avatarHue(name)}" aria-hidden="true">{initials(name)}</span>
 {/snippet}
 
+{#snippet addrLine(label: string, raw: string)}
+	{@const addrs = bccList(raw)}
+	{#if addrs.length > 4}
+		<details class="bcc-fold muted small">
+			<summary>{label}: {addrs.length} recipients</summary>
+			<div class="bcc-all">{raw}</div>
+		</details>
+	{:else}
+		<div class="muted small">{label}: {raw || '—'}</div>
+	{/if}
+{/snippet}
+
 <div class="read card">
 	<header class="read-head">
 		<div class="tools">
-			<a class="btn ghost back" href={t.status === 'done' ? '/email?show=done' : '/email'}>Back</a>
+			<a class="btn ghost back" href={backHref}>Back</a>
 			{#if t.status === 'open'}
-				<form method="post" action="?/done"><button class="btn">Done</button></form>
+				<form method="post" action="?/done{actionSuffix}"><button class="btn">Done</button></form>
+				<form method="post" action="?/unread"><button class="btn ghost">Mark unread</button></form>
 			{:else}
-				<form method="post" action="?/reopen"><button class="btn">Reopen</button></form>
+				<form method="post" action="?/reopen{actionSuffix}"><button class="btn">Reopen</button></form>
 			{/if}
-			<form method="post" action="?/unread"><button class="btn ghost">Mark unread</button></form>
 			<span class="steps">
-				{#if newer}
-					<a class="icon-btn" href="/email/{newer.id}" title="Newer" aria-label="Newer">{@render icon(icons.left)}</a>
+				{#if newerHref}
+					<a class="icon-btn" href={newerHref} title="Newer" aria-label="Newer">{@render icon(icons.left)}</a>
 				{:else}
 					<span class="icon-btn off" aria-hidden="true">{@render icon(icons.left)}</span>
 				{/if}
-				{#if older}
-					<a class="icon-btn" href="/email/{older.id}" title="Older" aria-label="Older">{@render icon(icons.right)}</a>
+				{#if olderHref}
+					<a class="icon-btn" href={olderHref} title="Older" aria-label="Older">{@render icon(icons.right)}</a>
 				{:else}
 					<span class="icon-btn off" aria-hidden="true">{@render icon(icons.right)}</span>
 				{/if}
@@ -367,19 +430,9 @@
 								<strong>{nameOf(m)}</strong>
 								{#if m.from_name}<span class="muted small">&lt;{m.from_email}&gt;</span>{/if}
 							{/if}
-							{#if m.to_emails || !m.bcc_emails}<div class="muted small">To: {m.to_emails || '—'}</div>{/if}
-							{#if m.cc_emails}<div class="muted small">Cc: {m.cc_emails}</div>{/if}
-							{#if m.bcc_emails}
-								{@const bccAddrs = bccList(m.bcc_emails)}
-								{#if bccAddrs.length > 4}
-									<details class="bcc-fold muted small">
-										<summary>Bcc: {bccAddrs.length} recipients</summary>
-										<div class="bcc-all">{m.bcc_emails}</div>
-									</details>
-								{:else}
-									<div class="muted small">Bcc: {m.bcc_emails}</div>
-								{/if}
-							{/if}
+							{#if m.to_emails || !m.bcc_emails}{@render addrLine('To', m.to_emails)}{/if}
+							{#if m.cc_emails}{@render addrLine('Cc', m.cc_emails)}{/if}
+							{#if m.bcc_emails}{@render addrLine('Bcc', m.bcc_emails)}{/if}
 						</div>
 						<div class="msg-side">
 							<div class="acts">
@@ -422,6 +475,13 @@
 							</details>
 						{/if}
 					{/if}
+					{#if !compose && i === msgs.length - 1}
+						<div class="msg-reply-bar">
+							<button type="button" class="btn" onclick={() => start('reply', m)}>{@render icon(icons.reply, 16)} Reply</button>
+							<button type="button" class="btn" onclick={() => start('all', m)}>{@render icon(icons.all, 16)} Reply all</button>
+							<button type="button" class="btn" onclick={() => start('forward', m)}>{@render icon(icons.forward, 16)} Forward</button>
+						</div>
+					{/if}
 				{/if}
 			</li>
 		{/each}
@@ -431,21 +491,11 @@
 					{@render pic(s.sender ?? 'Someone')}
 					<div class="msg-who">
 						<strong>{s.sender ?? 'Someone'}</strong> <span class="muted small">Scheduled for {fullDate(s.send_at, data.zone)}</span>
-						{#if s.to_emails || !s.bcc_emails}<div class="muted small">To: {s.to_emails || '—'}</div>{/if}
-						{#if s.cc_emails}<div class="muted small">Cc: {s.cc_emails}</div>{/if}
-						{#if s.bcc_emails}
-							{@const bccAddrs = bccList(s.bcc_emails)}
-							{#if bccAddrs.length > 4}
-								<details class="bcc-fold muted small">
-									<summary>Bcc: {bccAddrs.length} recipients</summary>
-									<div class="bcc-all">{s.bcc_emails}</div>
-								</details>
-							{:else}
-								<div class="muted small">Bcc: {s.bcc_emails}</div>
-							{/if}
-						{/if}
+						{#if s.to_emails || !s.bcc_emails}{@render addrLine('To', s.to_emails)}{/if}
+						{#if s.cc_emails}{@render addrLine('Cc', s.cc_emails)}{/if}
+						{#if s.bcc_emails}{@render addrLine('Bcc', s.bcc_emails)}{/if}
 					</div>
-					<form method="post" action="?/cancel" class="msg-side">
+					<form method="post" action="?/cancel{actionSuffix}" class="msg-side">
 						<input type="hidden" name="scheduled" value={s.id} />
 						<button class="btn ghost">Cancel</button>
 					</form>
@@ -474,7 +524,7 @@
 				e.currentTarget.value = '';
 			}}
 		/>
-		<form class="compose" id="reply" bind:this={formEl} method="post" action="?/send" enctype="multipart/form-data" use:enhance={submit}>
+		<form class="compose" id="reply" bind:this={formEl} method="post" action="?/send{actionSuffix}" enctype="multipart/form-data" use:enhance={submit}>
 			<input type="hidden" name="mode" value={compose.mode === 'forward' ? 'forward' : 'reply'} />
 			<input type="hidden" name="of" value={compose.of} />
 			<p class="muted small compose-from">{compose.mode === 'forward' ? 'Forward' : 'Reply'} from {data.from}</p>
@@ -569,10 +619,12 @@
 				<span>Files <span class="muted small">(optional, under 18 MB together)</span></span>
 				<input type="file" name="file" multiple />
 			</label>
-			<label class="check">
-				<input type="checkbox" name="done" checked />
-				<span>Mark done after sending</span>
-			</label>
+			{#if t.status === 'open'}
+				<label class="check">
+					<input type="checkbox" name="done" checked />
+					<span>Mark done after sending</span>
+				</label>
+			{/if}
 			<div class="send-row">
 				<span class="split">
 					<button class="btn primary" disabled={sending}>{sending ? 'Sending…' : 'Send'}</button>
@@ -586,7 +638,7 @@
 						<span>Schedule send</span>
 						<input type="datetime-local" name="send_at" value={tomorrow} />
 					</label>
-					<button class="btn" formaction="?/schedule" disabled={sending}>Schedule send</button>
+					<button class="btn" formaction="?/schedule{actionSuffix}" disabled={sending}>Schedule send</button>
 				</div>
 			{/if}
 		</form>
@@ -811,10 +863,25 @@
 	.bcc-all {
 		margin-top: 4px;
 		padding: 8px 10px;
+		max-height: 200px;
+		overflow-y: auto;
+		overflow-x: hidden;
 		border-radius: 8px;
 		background: var(--surface-2);
 		overflow-wrap: anywhere;
 		line-height: 1.45;
+	}
+	.msg-reply-bar {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px;
+		padding-top: 4px;
+	}
+	.msg-reply-bar .btn {
+		min-height: 34px;
+		padding: 0 13px;
+		gap: 6px;
 	}
 	.compose {
 		display: grid;
