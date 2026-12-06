@@ -226,44 +226,39 @@
 
 	function detectSlash(blockId: string, el: HTMLElement) {
 		const sel = window.getSelection();
-		if (!sel || !sel.rangeCount || !sel.isCollapsed) {
-			slashOpen = false;
-			return;
-		}
+		if (!sel || !sel.rangeCount || !sel.isCollapsed) return;
 		const anchor = sel.anchorNode;
-		if (!anchor || anchor.nodeType !== Node.TEXT_NODE || !el.contains(anchor)) {
-			slashOpen = false;
-			return;
-		}
+		if (!anchor || anchor.nodeType !== Node.TEXT_NODE || !el.contains(anchor)) return;
 		const textNode = anchor as Text;
 		const pos = sel.anchorOffset;
 		const before = (textNode.textContent ?? '').slice(0, pos);
-		const match = before.match(/(?:^|\s)\/([^\s/\n][^/\n]{0,38})?$/);
-		if (match) {
-			const q = match[1] ?? '';
-			const offset = before.lastIndexOf('/' + q);
-			slashBlockId = blockId;
-			slashNode = textNode;
-			slashStart = offset;
-			slashEnd = pos;
-			slashQuery = q;
-			// Capture the full Markdown of this block (including links like [Product Design](/teams/7)) + its parent bullet if it's a note!
-			const idx = blocks.findIndex((x) => x.id === blockId);
-			const thisMd = domToMarkdown(el).replace(new RegExp(`\\/${q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`), '').trim();
-			let parentLine = '';
-			if (idx > 0 && blocks[idx]?.kind === 'note') {
-				for (let j = idx - 1; j >= 0; j--) {
-					if (blocks[j].kind !== 'note' && blocks[j].kind !== 'divider') {
-						parentLine = blocks[j].text.trim();
-						break;
-					}
+		// Only trigger on a bare `/` at the start of the line or right after whitespace (never mid-word like mid/late).
+		if (!/(?:^|\s)\/$/.test(before)) return;
+		const offset = pos - 1;
+		// Strip the trigger `/` immediately so the agenda text stays clean while typing in the slash popup textbox.
+		const fullText = textNode.textContent ?? '';
+		textNode.textContent = fullText.slice(0, offset) + fullText.slice(pos);
+		const idx = blocks.findIndex((x) => x.id === blockId);
+		const thisMd = domToMarkdown(el).trim();
+		if (idx !== -1 && blocks[idx].kind !== 'divider') {
+			blocks[idx] = { ...blocks[idx], text: domToMarkdown(el) } as DocBlock;
+		}
+		let parentLine = '';
+		if (idx > 0 && blocks[idx]?.kind === 'note') {
+			for (let j = idx - 1; j >= 0; j--) {
+				if (blocks[j].kind !== 'note' && blocks[j].kind !== 'divider') {
+					parentLine = blocks[j].text.trim();
+					break;
 				}
 			}
-			slashLine = parentLine ? `${parentLine}\n${thisMd}` : thisMd;
-			slashOpen = true;
-		} else {
-			slashOpen = false;
 		}
+		slashBlockId = blockId;
+		slashNode = textNode;
+		slashStart = offset;
+		slashEnd = offset;
+		slashQuery = '';
+		slashLine = parentLine ? `${parentLine}\n${thisMd}` : thisMd;
+		slashOpen = true;
 	}
 
 	function closeSlash() {
@@ -271,7 +266,24 @@
 		slashQuery = '';
 		if (slashBlockId) {
 			const el = blockEls.get(slashBlockId);
-			tick().then(() => el?.focus());
+			const node = slashNode;
+			const offset = slashStart;
+			movingFocus = true;
+			tick().then(() => {
+				if (el) {
+					el.focus();
+					const sel = window.getSelection();
+					if (sel && node && el.contains(node)) {
+						const range = document.createRange();
+						const clamped = Math.min(offset, (node.textContent ?? '').length);
+						range.setStart(node, clamped);
+						range.collapse(true);
+						sel.removeAllRanges();
+						sel.addRange(range);
+					}
+				}
+				movingFocus = false;
+			});
 		}
 	}
 
@@ -345,7 +357,7 @@
 
 		// Inline rich insertion: render inserted Markdown as real styled DOM nodes (links, bold, etc.) right at the caret!
 		const temp = document.createElement('span');
-		temp.innerHTML = renderRichHtml(inserted);
+		temp.innerHTML = renderRichHtml(inserted.trimEnd());
 		const frag = document.createDocumentFragment();
 		let lastInserted: Node | null = null;
 		while (temp.firstChild) {
@@ -372,15 +384,18 @@
 		blocks[idx] = { ...b, text: nextMd } as DocBlock;
 		emitChange(true);
 
+		movingFocus = true;
 		tick().then(() => {
 			el.focus();
 			const sel = window.getSelection();
-			if (!sel) return;
-			const range = document.createRange();
-			range.setStart(trailing, trailing.length);
-			range.collapse(true);
-			sel.removeAllRanges();
-			sel.addRange(range);
+			if (sel) {
+				const range = document.createRange();
+				range.setStart(trailing, trailing.length);
+				range.collapse(true);
+				sel.removeAllRanges();
+				sel.addRange(range);
+			}
+			movingFocus = false;
 		});
 	}
 
@@ -667,7 +682,6 @@
 						oninput={(e) => handleInput(i, e)}
 						onkeydown={(e) => handleKeydown(i, e)}
 						onpaste={(e) => handlePaste(i, e)}
-						onclick={(e) => detectSlash(b.id, e.currentTarget)}
 						onblur={handleBlur}
 					></div>
 				</div>
@@ -685,7 +699,6 @@
 						oninput={(e) => handleInput(i, e)}
 						onkeydown={(e) => handleKeydown(i, e)}
 						onpaste={(e) => handlePaste(i, e)}
-						onclick={(e) => detectSlash(b.id, e.currentTarget)}
 						onblur={handleBlur}
 					></div>
 				</div>
@@ -703,7 +716,6 @@
 						oninput={(e) => handleInput(i, e)}
 						onkeydown={(e) => handleKeydown(i, e)}
 						onpaste={(e) => handlePaste(i, e)}
-						onclick={(e) => detectSlash(b.id, e.currentTarget)}
 						onblur={handleBlur}
 					></div>
 				</div>
@@ -721,7 +733,6 @@
 						oninput={(e) => handleInput(i, e)}
 						onkeydown={(e) => handleKeydown(i, e)}
 						onpaste={(e) => handlePaste(i, e)}
-						onclick={(e) => detectSlash(b.id, e.currentTarget)}
 						onblur={handleBlur}
 					></div>
 				</div>

@@ -41,14 +41,17 @@
 		onActionCreated?: () => void;
 	} = $props();
 
-	let activeIdx = $state(0);
+	let activeIdx = $state(-1);
 	let subView = $state<'menu' | 'action' | 'board' | 'carry' | 'ai' | 'link'>('menu');
+	let menuQuery = $state('');
+	let menuInputEl: HTMLInputElement | null = $state(null);
 	let linkKind = $state<HubLinkItem['kind'] | 'all'>('all');
 	let linkQuery = $state('');
 	let remoteItems = $state<HubLinkItem[]>([]);
 	let loadingLinks = $state(false);
 	let semanticRanFor = $state('');
 	let fetchTimer: ReturnType<typeof setTimeout> | null = null;
+	let paletteEl: HTMLDivElement | null = $state(null);
 
 	// Hub AI / MCP action state
 	let aiPrompt = $state('');
@@ -483,7 +486,7 @@
 	});
 
 	const filteredBuiltins = $derived.by(() => {
-		const q = query.trim().toLowerCase();
+		const q = menuQuery.trim().toLowerCase();
 		if (!q) return builtins;
 		return builtins.filter(
 			(c) =>
@@ -508,7 +511,7 @@
 			return opts;
 		}
 		const opts: CombinedOption[] = filteredBuiltins.map((cmd) => ({ type: 'cmd', cmd }));
-		const q = query.trim();
+		const q = menuQuery.trim();
 		if (q.length >= 1) {
 			for (const item of remoteItems.slice(0, 14)) {
 				opts.push({ type: 'link', item });
@@ -532,7 +535,7 @@
 				remoteItems = data.items ?? [];
 				if (semantic) {
 					semanticRanFor = `${kind}:${q}`;
-					activeIdx = 0;
+					activeIdx = -1;
 				}
 			}
 		} catch {
@@ -542,25 +545,33 @@
 		}
 	}
 
-	// Reset state whenever palette opens/closes or query changes.
+	// Reset and focus the popup textbox whenever the slash palette opens/closes.
 	$effect(() => {
 		if (!open) {
 			subView = 'menu';
-			activeIdx = 0;
+			menuQuery = '';
+			activeIdx = -1;
 			remoteItems = [];
 			semanticRanFor = '';
 			return;
 		}
-		if (subView === 'menu') {
-			const q = query.trim();
-			activeIdx = q.length >= 2 && filteredBuiltins.length === 0 ? -1 : 0;
-			if (fetchTimer) clearTimeout(fetchTimer);
-			if (q.length >= 1) {
-				fetchTimer = setTimeout(() => fetchLinks(q, 'all', false), 90);
-			} else {
-				remoteItems = [];
-				semanticRanFor = '';
-			}
+		subView = 'menu';
+		menuQuery = query.trim();
+		activeIdx = -1;
+		tick().then(() => menuInputEl?.focus());
+	});
+
+	// Live-search whenever the user types in the popup's search textbox.
+	$effect(() => {
+		if (!open || subView !== 'menu') return;
+		const q = menuQuery.trim();
+		activeIdx = -1;
+		if (fetchTimer) clearTimeout(fetchTimer);
+		if (q.length >= 1) {
+			fetchTimer = setTimeout(() => fetchLinks(q, 'all', false), 90);
+		} else {
+			remoteItems = [];
+			semanticRanFor = '';
 		}
 	});
 
@@ -715,31 +726,62 @@
 		}
 	}
 
-	/** Called by parent textarea keydown while menu is open in 'menu' mode. Returns true if handled. */
-	export function handleKey(e: KeyboardEvent): boolean {
-		if (!open || subView !== 'menu') return false;
+	/** Handle keyboard navigation inside the popup's dedicated search textbox. */
+	function handleMenuInputKey(e: KeyboardEvent) {
 		if (e.key === 'Escape') {
 			e.preventDefault();
 			onClose();
-			return true;
+			return;
 		}
-		if (combinedOptions.length === 0) return false;
-		if (e.key === 'ArrowDown') {
+		if (e.key === 'Backspace' && menuQuery === '') {
+			e.preventDefault();
+			onClose();
+			return;
+		}
+		if (e.key === ' ' && menuQuery === '') {
+			// Typing " / " inserts a literal slash + space back into the editor and closes cleanly.
+			e.preventDefault();
+			onInsert('/ ');
+			return;
+		}
+		if (e.key === 'ArrowDown' && combinedOptions.length > 0) {
 			e.preventDefault();
 			activeIdx = activeIdx < 0 ? 0 : (activeIdx + 1) % combinedOptions.length;
-			return true;
+			return;
 		}
-		if (e.key === 'ArrowUp') {
+		if (e.key === 'ArrowUp' && combinedOptions.length > 0) {
 			e.preventDefault();
 			activeIdx = activeIdx <= 0 ? combinedOptions.length - 1 : activeIdx - 1;
-			return true;
+			return;
 		}
-		if (e.key === 'Tab') {
+		if (e.key === 'Tab' && combinedOptions.length > 0) {
 			e.preventDefault();
 			const chosen = activeIdx >= 0 ? combinedOptions[activeIdx] : combinedOptions[0];
 			if (chosen) selectOption(chosen);
-			return true;
+			return;
 		}
+		if (e.key === 'Enter') {
+			e.preventDefault();
+			if (activeIdx >= 0 && combinedOptions[activeIdx]) {
+				selectOption(combinedOptions[activeIdx]);
+				return;
+			}
+			const q = menuQuery.trim();
+			if (q.length >= 2 && semanticRanFor !== `all:${q}`) {
+				fetchLinks(q, 'all', true);
+			}
+		}
+	}
+
+	function handleWindowMousedown(e: MouseEvent) {
+		if (!open) return;
+		const target = e.target as Node | null;
+		if (target && paletteEl?.contains(target)) return;
+		onClose();
+	}
+
+	/** Legacy hook kept as a no-op because SlashMenu now owns its own focused popup textbox. */
+	export function handleKey(_e: KeyboardEvent): boolean {
 		return false;
 	}
 
@@ -755,16 +797,19 @@
 			activeIdx = activeIdx <= 0 ? combinedOptions.length - 1 : activeIdx - 1;
 		} else if (e.key === 'Enter') {
 			e.preventDefault();
-			const q = linkQuery.trim();
-			if (activeIdx < 0 && q.length >= 2 && semanticRanFor !== q) {
-				fetchLinks(q, linkKind, true);
+			if (activeIdx >= 0 && combinedOptions[activeIdx]) {
+				selectOption(combinedOptions[activeIdx]);
 				return;
 			}
-			const chosen = activeIdx >= 0 ? combinedOptions[activeIdx] : combinedOptions[0];
-			if (chosen) selectOption(chosen);
+			const q = linkQuery.trim();
+			if (q.length >= 2 && semanticRanFor !== `${linkKind}:${q}`) {
+				fetchLinks(q, linkKind, true);
+			}
 		}
 	}
 </script>
+
+<svelte:window onmousedown={handleWindowMousedown} />
 
 <input
 	bind:this={uploadInputEl}
@@ -775,12 +820,20 @@
 />
 
 {#if open}
-	<div class="slash-palette" role="dialog" aria-label="Slash commands">
+	<div class="slash-palette" bind:this={paletteEl} role="dialog" aria-label="Slash commands">
 		{#if subView === 'menu'}
-			<div class="slash-head">
-				<span class="slash-head-label">
-					{query ? `Commands & Hub links for "/${query}"` : 'Slash commands · type to filter or search the Hub'}
-				</span>
+			<div class="slash-search-bar">
+				<span class="slash-prefix" aria-hidden="true">/</span>
+				<input
+					bind:this={menuInputEl}
+					bind:value={menuQuery}
+					class="slash-search-input"
+					type="text"
+					placeholder="Search commands, tasks, contacts, pages… (Enter for AI search)"
+					aria-label="Search slash commands and Hub links"
+					autocomplete="off"
+					onkeydown={handleMenuInputKey}
+				/>
 				<button type="button" class="link-btn small" onclick={onClose}>Esc</button>
 			</div>
 			<div class="slash-list" role="listbox">
@@ -812,7 +865,7 @@
 									{opt.type === 'cmd'
 										? opt.cmd.hint
 										: opt.type === 'semantic'
-											? 'Click or press Tab to search across KB, meetings, tasks & emails'
+											? 'Press Enter to search across KB, meetings, tasks & emails with AI'
 											: opt.item.subtitle}
 								</span>
 							</div>
@@ -820,7 +873,7 @@
 								{opt.type === 'cmd'
 									? opt.cmd.badge
 									: opt.type === 'semantic'
-										? 'AI'
+										? 'Enter ↵'
 										: opt.item.semantic
 											? `${KIND_LABELS[opt.item.kind]} · AI`
 											: KIND_LABELS[opt.item.kind]}
@@ -1095,6 +1148,35 @@
 		padding: 8px 12px;
 		border-bottom: 1px solid var(--line);
 		background: color-mix(in srgb, var(--surface-2) 60%, var(--bg));
+	}
+	.slash-search-bar {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		padding: 8px 12px;
+		border-bottom: 1px solid var(--line);
+		background: color-mix(in srgb, var(--surface-2) 70%, var(--bg));
+	}
+	.slash-prefix {
+		font-weight: 800;
+		font-size: 1rem;
+		color: var(--accent, #ff6b5f);
+		user-select: none;
+	}
+	.slash-search-input {
+		flex: 1;
+		min-width: 0;
+		border: 0 !important;
+		background: transparent !important;
+		box-shadow: none !important;
+		padding: 4px 0 !important;
+		min-height: 0 !important;
+		font-size: 0.94rem;
+		color: var(--fg);
+	}
+	.slash-search-input:focus {
+		outline: none !important;
+		box-shadow: none !important;
 	}
 	.slash-head-label {
 		font-size: 0.78rem;

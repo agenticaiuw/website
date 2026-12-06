@@ -20,26 +20,22 @@
 
 	function detect(el: HTMLTextAreaElement) {
 		const pos = el.selectionStart;
-		if (pos !== el.selectionEnd) {
-			open = false;
-			return;
-		}
+		if (pos !== el.selectionEnd) return;
 		const before = el.value.slice(0, pos);
 		const lineStart = before.lastIndexOf('\n') + 1;
 		const lineBefore = before.slice(lineStart);
-		const match = lineBefore.match(/(?:^|\s)\/([^\s/\n][^/\n]{0,38})?$/);
-		if (match) {
-			const q = match[1] ?? '';
-			const offset = lineBefore.lastIndexOf('/' + q);
-			activeEl = el;
-			slashStart = lineStart + offset;
-			slashEnd = pos;
-			query = q;
-			currentLine = lineBefore.slice(0, offset).trim();
-			open = true;
-		} else {
-			open = false;
-		}
+		if (!/(?:^|\s)\/$/.test(lineBefore)) return;
+		const offset = pos - 1;
+		// Strip the trigger `/` immediately so the textarea stays clean while typing in the slash popup textbox.
+		el.value = el.value.slice(0, offset) + el.value.slice(pos);
+		el.selectionStart = el.selectionEnd = offset;
+		el.dispatchEvent(new Event('input', { bubbles: true }));
+		activeEl = el;
+		slashStart = offset;
+		slashEnd = offset;
+		query = '';
+		currentLine = lineBefore.slice(0, lineBefore.length - 1).trim();
+		open = true;
 	}
 
 	function insertText(inserted: string) {
@@ -62,7 +58,13 @@
 		open = false;
 		query = '';
 		const el = activeEl;
-		tick().then(() => el?.focus());
+		const pos = slashStart;
+		tick().then(() => {
+			if (el) {
+				el.focus();
+				el.selectionStart = el.selectionEnd = Math.min(pos, el.value.length);
+			}
+		});
 	}
 
 	async function uploadAndInsert(el: HTMLTextAreaElement, files: File[]) {
@@ -94,8 +96,7 @@
 			if (isEligible(e.target)) detect(e.target);
 		};
 		const onClick = (e: MouseEvent) => {
-			if (isEligible(e.target)) detect(e.target);
-			else if (open && !(e.target as HTMLElement | null)?.closest('.slash-palette')) {
+			if (open && !(e.target as HTMLElement | null)?.closest('.slash-palette')) {
 				open = false;
 			}
 		};
