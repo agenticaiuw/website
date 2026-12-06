@@ -75,9 +75,6 @@
 			<div class="hero-copy">
 				<!-- The logo beside the name, as one lockup. -->
 				<h1 class="title"><img class="hive-logo" src="/images/hive-icon.png" alt="" width="256" height="256" data-word /><span class="word" data-word>{project.title}</span></h1>
-				{#if project.description?.length}
-					<p class="desc" data-hero-after>{@html richHtml(project.description.join(' '))}</p>
-				{/if}
 				<p class="goal" data-hero-after>{@html richHtml(project.goal)}</p>
 			</div>
 
@@ -221,6 +218,23 @@
 	</div>
 </dialog>
 
+<!-- Slide 3: this semester's plan. -->
+{#if project.semester?.length}
+	<section class="slide hive-plan" aria-labelledby="plan-heading">
+		<div class="shell">
+			<h2 id="plan-heading" class="slide-title" data-reveal>{project.semesterLabel}</h2>
+			<ol class="points" role="list" data-stagger>
+				{#each project.semester as point, i (i)}
+					<li class="card point" data-reveal>
+						<span class="num" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
+						<p>{point}</p>
+					</li>
+				{/each}
+			</ol>
+		</div>
+	</section>
+{/if}
+
 <style>
 	/* ---- download window ---- */
 	.chooser {
@@ -278,14 +292,6 @@
 		color: var(--fg);
 	}
 	.word { display: inline-block; }
-	.desc {
-		margin-top: clamp(0.9rem, 2.4svh, 1.5rem);
-		max-width: 48rem;
-		font-size: clamp(1rem, 1.4vw, 1.18rem);
-		line-height: 1.5;
-		color: var(--muted);
-		text-wrap: balance;
-	}
 	.goal {
 		margin-top: clamp(1rem, 3.5svh, 2rem);
 		max-width: 58rem;

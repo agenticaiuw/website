@@ -213,9 +213,7 @@
 		],
 		"repoCta": "See the code on GitHub",
 		"repoHref": "https://github.com/agenticaiuw/hive",
-		"description": [
-			"The whole club collaborates on one large-scale project, that we call Project Hive."
-		]
+		"description": []
 	},
 	"teams": {
 		"label": "Teams",

@@ -62,7 +62,7 @@
 			<input type="hidden" name="section" value={section.key} />
 			{#if result?.errors.length}<ul>{#each result.errors as reason}<li>{reason}</li>{/each}</ul>{/if}
 			{#if result?.staleShown}<p>This section changed while you were editing. Review the <a href={here + '#' + section.key}>current version</a> before saving.</p>{/if}
-			<div data-site-root class="stack"><SiteFields {sources} listSection={section.key} fields={editableFields} data={result?.data ?? field.editor.data} teams={field.editor.teams} board={field.editor.board} /></div>
+			<div data-site-root class="stack"><SiteFields {sources} {live} listSection={section.key} fields={editableFields} data={result?.data ?? field.editor.data} teams={field.editor.teams} board={field.editor.board} /></div>
 			{#if section.key === 'teams'}
 				<p class="hint">Each team’s description, semester goals, and code folders are edited on that team’s own page.</p>
 			{/if}

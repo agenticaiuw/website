@@ -1,14 +1,25 @@
 <script lang="ts">
 	import type { Field, HubTeam } from '$lib/site';
-	import { referencedSources, type Sources } from '$lib/knowledge-sources';
+	import type { Sources } from '$lib/knowledge-sources';
+	import type { Live } from '$lib/live';
 	import SiteFields from './SiteFields.svelte';
+	import TokenText from './TokenText.svelte';
 
 	type Data = Record<string, unknown>;
 	type ListField = Extract<Field, { t: 'list' }>;
 	type StringsField = Extract<Field, { t: 'strings' }>;
 
 	/** The website editor's inputs for one set of fields. The siteForm action reads them back by `data-k`. */
-	let { fields, data, teams, board = [], sources = {}, listSection = '' }: { fields: Field[]; sources?: Sources; data: Data; teams: HubTeam[]; listSection?: string; board?: { id: number; name: string }[] } = $props();
+	let { fields, data, teams, board = [], sources = {}, listSection = '', live = {} }: { fields: Field[]; sources?: Sources; data: Data; teams: HubTeam[]; listSection?: string; board?: { id: number; name: string }[]; live?: Live } = $props();
+
+	/** Numbers the site fills in by itself, so they're shown, not typed. */
+	const LIVE_STATS: Record<string, string> = {
+		discord: 'Live from the Discord server',
+		mailing: 'Live from the mailing list',
+		team: 'Live from the Hub roster',
+		majors: 'Live from member profiles'
+	};
+	const statKey = (item: Data) => String(item?.key ?? '').trim().toLowerCase();
 
 	const rowsFor = (s: string, min = 2) => Math.min(14, Math.max(min, Math.ceil(s.length / 70) + s.split('\n').length - 1));
 	/** "Head: …" and "Leads: …" for a hub team, as the site will show them. */
@@ -35,25 +46,35 @@
 		{#if listSection === 'stats' || listSection === 'reasons'}
 			<div class="entry-form">
 				{#if listSection === 'stats'}
+					{@const key = statKey(item)}
+					{@const liveNote = LIVE_STATS[key]}
 					<label class="field"><span class="label">Label</span><input data-k="label" value={String(item.label ?? '')} required /></label>
-					<div class="number-row">
-						<label class="field"><span class="label">Count</span><input type="number" min="0" step="1" data-k="n" value={String(item.n ?? '')} required /></label>
-						<label class="check"><input type="checkbox" data-k="approx" checked={!!item.approx} /> Approximate</label>
-					</div>
-					<details class="disclose" open={i < 0}><summary>Reference and wording</summary>
-						<SiteFields {sources} fields={f.fields.filter(x => x.k === 'key' || x.k === 'prose')} data={item} {teams} {board} />
-					</details>
+					{#if liveNote}
+						<div class="live-stat">
+							<span class="live-num">{Number(live[`stat:${key}`] ?? item.n ?? 0).toLocaleString('en-US')}</span>
+							<span class="live-note"><span class="live-dot" aria-hidden="true"></span>{liveNote} · updates automatically</span>
+						</div>
+						<input type="hidden" data-k="n" value={String(live[`stat:${key}`] ?? item.n ?? 0)} />
+						<input type="checkbox" hidden data-k="approx" />
+					{:else}
+						<div class="number-row">
+							<label class="field"><span class="label">Number</span><input type="number" min="0" step="1" data-k="n" value={String(item.n ?? '')} required /></label>
+							<label class="check"><input type="checkbox" data-k="approx" checked={!!item.approx} /> Show as approximate (~)</label>
+						</div>
+					{/if}
+					<input type="hidden" data-k="key" value={String(item.key ?? '')} />
+					<input type="hidden" data-k="prose" value={String(item.prose ?? item.label ?? '')} />
 				{:else}
-					<SiteFields {sources} fields={f.fields} data={item} {teams} {board} />
+					<SiteFields {sources} {live} fields={f.fields} data={item} {teams} {board} />
 				{/if}
 			</div>
 		{:else}
 		<details {open}>
 			<summary><span class="site-item-title" data-item-title data-title-key={f.title ?? ''} data-fallback="New {f.item}">{itemTitle(f, item, i)}</span></summary>
-			<div class="site-item-body"><SiteFields {sources} fields={f.fields} data={item} {teams} {board} /></div>
+			<div class="site-item-body"><SiteFields {sources} {live} fields={f.fields} data={item} {teams} {board} /></div>
 		</details>
 		{/if}
-		{@render tools(f.item)}
+		{#if !(listSection === 'stats' && LIVE_STATS[statKey(item)])}{@render tools(f.item)}{/if}
 	</li>
 {/snippet}
 
@@ -66,13 +87,12 @@
 
 {#each fields as f}
 	{@const value = data?.[f.k]}
-	{@const refs = typeof value === 'string' ? referencedSources(value, sources) : []}
 	{#if f.k === 'links' && data.a === '{{social_channels}}' && Array.isArray(value) && !value.length}
 		<div hidden data-list data-k="links"><ol data-items></ol></div>
 	{:else if f.t === 'group'}
 		<fieldset class="site-group" data-obj data-k={f.k}>
 			<legend>{f.label}</legend>
-			<SiteFields {sources} fields={f.fields} data={(value as Data) ?? {}} {teams} {board} />
+			<SiteFields {sources} {live} fields={f.fields} data={(value as Data) ?? {}} {teams} {board} />
 		</fieldset>
 	{:else if f.t === 'list'}
 		{@const items = (value as Data[]) ?? []}
@@ -129,21 +149,15 @@
 			{@render hint(f.hint)}
 		</label>
 	{:else if f.t === 'long' || f.t === 'rich'}
-		{@const s = String(value ?? '')}
-		<label class="field">
-			<span class="label">{f.label}{#if f.optional}<span class="muted">{' (optional)'}</span>{/if}</span>
-			<textarea data-k={f.k} rows={rowsFor(s)} value={s}></textarea>
-			{@render hint(f.hint)}
-		</label>
+		<TokenText k={f.k} value={String(value ?? '')} label={f.label} hint={f.hint} optional={f.optional} multiline={true} format={f.format ?? (f.t === 'rich' ? 'bold' : null)} {live} />
+	{:else if f.t === 'text'}
+		<TokenText k={f.k} value={String(value ?? '')} label={f.label} hint={f.hint} optional={f.optional} format={f.format ?? null} {live} />
 	{:else}
 		<label class="field">
 			<span class="label">{f.label}{#if f.optional}<span class="muted">{' (optional)'}</span>{/if}</span>
 			<input type={f.t === 'date' ? 'date' : 'text'} data-k={f.k} value={String(value ?? '')} inputmode={f.t === 'url' ? 'url' : undefined} />
 			{@render hint(f.hint)}
 		</label>
-	{/if}
-	{#if refs.length && typeof value === 'string'}
-		<div class="hint">Sources {#each refs as source}<a href={source.href}>{source.title}</a> {/each}</div>
 	{/if}
 {/each}
 
@@ -152,4 +166,8 @@
 	.entry-form {padding: 1rem; display: grid; gap: .75rem; min-width: 0}
 	.number-row {display:flex; align-items:center; gap:1rem; flex-wrap:wrap}
 	.entry-form summary {cursor:pointer}
+	.live-stat {display:flex; align-items:baseline; gap:.75rem; flex-wrap:wrap}
+	.live-num {font: 700 28px/1.2 var(--display); font-variant-numeric: tabular-nums}
+	.live-note {display:inline-flex; align-items:center; gap:.4rem; font-size:13px; color:var(--muted)}
+	.live-dot {width:7px; height:7px; border-radius:50%; background:var(--good)}
 </style>

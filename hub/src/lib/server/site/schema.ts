@@ -2,7 +2,7 @@
 // for it, check what comes back and describe changes in the edit history.
 
 export type Field =
-	| { t: 'text' | 'long' | 'rich' | 'url' | 'date'; k: string; label: string; hint?: string; max?: number; optional?: boolean }
+	| { t: 'text' | 'long' | 'rich' | 'url' | 'date'; k: string; label: string; hint?: string; max?: number; optional?: boolean; format?: 'bold' | 'highlight' }
 	| { t: 'number'; k: string; label: string; hint?: string }
 	| { t: 'bool'; k: string; label: string; hint?: string }
 	/** A project team in the hub, stored by its id. */
@@ -50,7 +50,7 @@ export const SECTIONS: Section[] = [
 				label: 'Social links',
 				item: 'link',
 				title: 'name',
-				hint: 'Discord, Instagram, LinkedIn and X get their icons. Use {{social:Name}} in other text to reuse a link.',
+				hint: 'Discord, Instagram, LinkedIn and X get their icons.',
 				fields: [text('name', 'Name'), url('href', 'Link')]
 			},
 			text('contactHeading', 'Contact heading'),
@@ -86,17 +86,15 @@ export const SECTIONS: Section[] = [
 		page: 'Home',
 		where: 'The first thing a visitor reads on the home page: the big headline and the statement under it. Search results and link previews use the statement too.',
 		fields: [
-			text('label', 'Headline', 'The big line at the top of the home page. Wrap words in **double asterisks** to make them red.'),
-			rich('text', 'Statement', 'Wrap words in **double asterisks** to bold them. [^1] places a source marker that links to the source below.'),
-			text('sourceLabel', 'Source', 'Only needed with a [^1] marker.', true),
-			url('sourceHref', 'Source link', undefined, true)
+			{ t: 'text', k: 'label', label: 'Headline', hint: 'The big line at the top of the home page. Select words and click Highlight to make them red.', format: 'highlight' },
+			rich('text', 'Statement', 'Select words and click Bold to bold them.')
 		]
 	},
 	{
 		key: 'stats',
 		title: 'Community numbers',
 		page: 'Home',
-		where: 'The numbers under the home headline, and wherever {{stat:key}} appears.',
+		where: 'The numbers on the home page.',
 		fields: [
 			{
 				t: 'list',
@@ -105,11 +103,11 @@ export const SECTIONS: Section[] = [
 				item: 'number',
 				title: 'label',
 				fields: [
-					text('key', 'Key', 'Short id for reusing the number in text, like {{stat:discord}}.'),
+					text('key', 'Key'),
 					{ t: 'number', k: 'n', label: 'Number', hint: 'For keys “discord”, “mailing”, “team”, and “majors”, exact live counts sync automatically from Discord, the Google Group, and the Hub roster.' },
 					{ t: 'bool', k: 'approx', label: 'Approximate', hint: 'Shows as ~600, and “nearly 600” in sentences.' },
 					text('label', 'Label'),
-					text('prose', 'In a sentence', 'Like “members in its Discord”, for {{stats_sentence}}.')
+					text('prose', 'In a sentence')
 				]
 			}
 		]
@@ -166,10 +164,12 @@ export const SECTIONS: Section[] = [
 		key: 'project',
 		title: 'Hive',
 		page: 'Teams',
-		where: 'The Hive card on the home page and the Hive page: the project’s goal and the link to the code.',
+		where: 'The Hive card on the home page and the Hive page: the project’s goal, this semester’s plan (Hive page only) and the link to the code.',
 		fields: [
 			text('title', 'Project name'),
-			rich('goal', 'Goal', 'Wrap words in **double asterisks** to bold them.'),
+			rich('goal', 'Goal', 'Select words and click Bold to bold them.'),
+			text('semesterLabel', 'This semester heading'),
+			{ t: 'strings', k: 'semester', label: 'This semester', item: 'goal' },
 			text('repoCta', 'Code link text'),
 			url('repoHref', 'Code link', 'The GitHub repository. Team code folders link into it.')
 		]
@@ -263,16 +263,7 @@ export const SECTIONS: Section[] = [
 			text('discordTitle', 'Discord card title'),
 			text('discordBody', 'Discord card text'),
 			text('discordCta', 'Discord button'),
-			url('discordHref', 'Discord link'),
-			text('faqHeading', 'Membership FAQ heading', 'Optional. Shown below office hours.', true),
-			{
-				t: 'list',
-				k: 'faq',
-				label: 'Membership FAQ',
-				item: 'question',
-				title: 'q',
-				fields: [text('q', 'Question'), long('a', 'Answer')]
-			}
+			url('discordHref', 'Discord link')
 		]
 	},
 	{
