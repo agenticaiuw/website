@@ -747,10 +747,14 @@
 
 	.gdoc-surface :global(.gdoc-prose) {
 		outline: none;
+		padding-left: 1.7em;
 		font-size: 0.98rem;
 		line-height: 1.6;
 		color: var(--fg);
 		word-break: break-word;
+	}
+	.gdoc-compact .gdoc-surface :global(.gdoc-prose) {
+		padding-left: 0;
 	}
 	.gdoc-present .gdoc-surface :global(.gdoc-prose) {
 		font-size: inherit;
@@ -864,6 +868,12 @@
 		padding: 8px 0;
 		border-bottom: 1px solid color-mix(in srgb, var(--line) 45%, transparent);
 	}
+	.gdoc-surface :global(.gdoc-prose > ul[data-type='taskList'] > li) {
+		margin-left: -1.7em;
+	}
+	.gdoc-compact .gdoc-surface :global(.gdoc-prose > ul[data-type='taskList'] > li) {
+		margin-left: 0;
+	}
 	.gdoc-surface :global(.gdoc-prose ul[data-type='taskList'] > li:last-child) {
 		border-bottom: 0;
 	}
@@ -929,7 +939,7 @@
 
 	/* During-meeting blue note callout (blockquote) */
 	.gdoc-surface :global(.gdoc-prose blockquote) {
-		margin: 0.45em 0 0.45em 0.5em;
+		margin: 0.45em 0;
 		padding: 6px 12px;
 		border-left: 3px solid var(--blue, #60a5fa);
 		background: color-mix(in srgb, var(--blue-surface, rgba(59, 130, 246, 0.12)) 65%, transparent);
