@@ -292,28 +292,46 @@
 	}
 	.hive-top {
 		display: flex;
-		flex-wrap: wrap;
+		flex-wrap: nowrap;
 		align-items: center;
 		justify-content: space-between;
-		gap: 1rem 1.5rem;
+		gap: 0.75rem 1.25rem;
 	}
 	.hive-id {
 		display: flex;
 		align-items: center;
-		gap: 1rem;
+		gap: clamp(0.65rem, 1.8vw, 1rem);
+		min-width: 0;
+		flex: 1;
+	}
+	.hive-id .section-h {
+		min-width: 0;
 	}
 	.hive-mark {
-		width: clamp(3rem, 5vw, 4rem);
-		height: clamp(3rem, 5vw, 4rem);
-		border-radius: 14px;
+		width: clamp(2.45rem, 5vw, 4rem);
+		height: clamp(2.45rem, 5vw, 4rem);
+		border-radius: 12px;
 		object-fit: cover;
 		border: 1px solid var(--line-strong);
 		flex: none;
 	}
 	.hive-ctas {
 		display: flex;
-		flex-wrap: wrap;
+		flex: none;
 		gap: 0.6rem;
+	}
+	.hive-ctas .btn {
+		white-space: nowrap;
+	}
+	@media (max-width: 560px) {
+		.hive-id .section-h {
+			font-size: clamp(1.22rem, 5.2vw, 1.5rem);
+			line-height: 1.08;
+		}
+		.hive-ctas .btn {
+			padding-inline: 0.9rem;
+			font-size: 0.88rem;
+		}
 	}
 	.hive-goal {
 		margin-top: clamp(0.85rem, 2svh, 1.25rem);
