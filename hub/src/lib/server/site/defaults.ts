@@ -192,7 +192,7 @@ export default {
 				"name": "Automation Team",
 				"short": "Automation",
 				"team": 9,
-				"line": "Let agents use your computer, phone and browser the way you do.",
+				"line": "",
 				"goals": [
 					"A desktop app for Mac and Windows that can use the keyboard and mouse the way you would.",
 					"A mobile app for iPhone that can tap, swipe and read the screen.",
@@ -209,7 +209,7 @@ export default {
 				"name": "Cloud Team",
 				"short": "Cloud",
 				"team": 3,
-				"line": "Build the server that ties your devices together, the agents that run in the cloud, and the storage behind them.",
+				"line": "",
 				"goals": [
 					"A server that connects the desktop app, the mobile app and the browser extensions.",
 					"Agents that run on their own computer in the cloud and connect to the other services you use.",
@@ -224,7 +224,7 @@ export default {
 				"name": "Research Team",
 				"short": "Research",
 				"team": 6,
-				"line": "Work out how Hive fits together and how its agents handle what they know, and run AI models on the club’s own hardware.",
+				"line": "",
 				"goals": [
 					"Hive’s overall design, planned with the Cloud team so no one builds the same thing twice.",
 					"How an agent decides what to keep in mind and what to set aside while it works.",
@@ -239,7 +239,7 @@ export default {
 				"name": "Product Design Team",
 				"short": "Design",
 				"team": 7,
-				"line": "Design how people use every part of Hive, and test it on real work.",
+				"line": "",
 				"goals": [
 					"The design of the desktop app, the mobile app and the browser extensions.",
 					"Dashboards that show what your agents are doing, what they’ve done and the files they’ve saved.",
@@ -254,7 +254,7 @@ export default {
 				"name": "Business Team",
 				"short": "Business",
 				"team": 8,
-				"line": "Outreach, marketing, finance and operations: keeping the club running smoothly.",
+				"line": "",
 				"goals": [],
 				"code": []
 			}

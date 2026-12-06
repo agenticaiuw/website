@@ -34,6 +34,16 @@
 			</div>
 		</header>
 
+		{#if t.photos.length}
+			<div class="team-photos" class:single={t.photos.length === 1} data-reveal>
+				{#each t.photos as src (src)}
+					<div class="team-photo">
+						<img {src} alt="" loading="lazy" decoding="async" />
+					</div>
+				{/each}
+			</div>
+		{/if}
+
 		<div class="body" class:solo={!t.goals.length} data-stagger>
 			{#if t.goals.length}
 				<div class="card goals" data-reveal>
@@ -89,16 +99,6 @@
 				</aside>
 			{/if}
 		</div>
-
-		{#if t.photos.length}
-			<div class="team-photos" class:single={t.photos.length === 1} data-reveal>
-				{#each t.photos as src (src)}
-					<div class="team-photo">
-						<img {src} alt="" loading="lazy" decoding="async" />
-					</div>
-				{/each}
-			</div>
-		{/if}
 
 		<nav class="others" aria-label="Other teams" data-reveal>
 			{#each others as o (o.k)}

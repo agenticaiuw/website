@@ -56,6 +56,15 @@
 				<span class="min-w-0">{t.name}</span>
 				<span class="go" aria-hidden="true">→</span>
 			</a>
+			{#if t.photos.length}
+				<div class="team-photos" class:single={t.photos.length === 1}>
+					{#each t.photos as src (src)}
+						<div class="team-photo">
+							<img {src} alt="" loading="lazy" decoding="async" />
+						</div>
+					{/each}
+				</div>
+			{/if}
 			<div class="cols" class:solo={!t.goals.length}>
 				<div class="about">
 					{#if t.line}<p class="line">{t.line}</p>{/if}
@@ -74,15 +83,6 @@
 					</div>
 				{/if}
 			</div>
-			{#if t.photos.length}
-				<div class="team-photos" class:single={t.photos.length === 1}>
-					{#each t.photos as src (src)}
-						<div class="team-photo">
-							<img {src} alt="" loading="lazy" decoding="async" />
-						</div>
-					{/each}
-				</div>
-			{/if}
 		</div>
 	{/each}
 </div>
@@ -168,6 +168,7 @@
 	@media (min-width: 900px) { .cols:not(.solo) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); } }
 	.line { font-size: clamp(1.02rem, min(1.4vw, 2.5svh), 1.2rem); line-height: 1.55; color: var(--fg); }
 	.people { margin-top: clamp(0.6rem, 1.8svh, 0.9rem); font-size: 0.98rem; line-height: 1.5; color: var(--muted); overflow-wrap: anywhere; }
+	.about > .people:first-child { margin-top: 0; }
 	.who { display: block; font-family: var(--font-sans); font-size: 0.8rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--faint); }
 
 	.goals-label { font-family: var(--font-sans); font-size: 0.8rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--faint); }
