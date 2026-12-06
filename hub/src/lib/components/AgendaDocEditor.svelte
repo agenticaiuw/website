@@ -2,6 +2,7 @@
 	import { onDestroy, onMount, tick } from 'svelte';
 	import { Editor } from '@tiptap/core';
 	import { DOMSerializer } from '@tiptap/pm/model';
+	import { TextSelection } from '@tiptap/pm/state';
 	import Image from '@tiptap/extension-image';
 	import Placeholder from '@tiptap/extension-placeholder';
 	import TaskItem from '@tiptap/extension-task-item';
@@ -339,6 +340,31 @@
 					event.preventDefault();
 					const coords = view.posAtCoords({ left: event.clientX, top: event.clientY });
 					uploadFilesInline(dropped, coords?.pos);
+					return true;
+				},
+				handleTripleClick(view, pos, event) {
+					const resolved = view.state.doc.resolve(pos);
+					const parent = resolved.parent;
+					if (!parent.isTextblock) return false;
+					let hasBreak = false;
+					let lineStart = 0;
+					let lineEnd = parent.content.size;
+					const relPos = resolved.parentOffset;
+					parent.forEach((child, offset) => {
+						if (child.type.name !== 'hardBreak') return;
+						hasBreak = true;
+						const brEnd = offset + child.nodeSize;
+						if (brEnd <= relPos) {
+							lineStart = brEnd;
+						} else if (offset >= relPos && lineEnd === parent.content.size) {
+							lineEnd = offset;
+						}
+					});
+					if (!hasBreak) return false;
+					event.preventDefault();
+					const blockStart = resolved.start();
+					const sel = TextSelection.create(view.state.doc, blockStart + lineStart, blockStart + lineEnd);
+					view.dispatch(view.state.tr.setSelection(sel));
 					return true;
 				},
 				handleKeyDown(view, event) {
