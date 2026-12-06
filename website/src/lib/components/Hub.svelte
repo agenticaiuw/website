@@ -118,17 +118,26 @@
 
 		{#if whoWeAre.intro.length || whoWeAre.sections.length}
 			<div class="shell who-content">
-				{#if whoWeAre.title}
-					<h2 id="who-heading" class="section-h" data-reveal>{whoWeAre.title}</h2>
-				{/if}
+				<div class="who-top">
+					<div class="who-top-text">
+						{#if whoWeAre.title}
+							<h2 id="who-heading" class="section-h" data-reveal>{whoWeAre.title}</h2>
+						{/if}
 
-				{#if whoWeAre.intro.length}
-					<div class="who-intro" data-reveal>
-						{#each whoWeAre.intro as para, i (i)}
-							<p>{para}</p>
-						{/each}
+						{#if whoWeAre.intro.length}
+							<div class="who-intro" data-reveal>
+								{#each whoWeAre.intro as para, i (i)}
+									<p>{para}</p>
+								{/each}
+							</div>
+						{/if}
 					</div>
-				{/if}
+
+					<div class="who-era-pics" data-reveal>
+						<img src="/images/jobs-wozniak.jpg" alt="Steve Jobs and Steve Wozniak" loading="lazy" decoding="async" />
+						<img src="/images/gates-allen.jpg" alt="Paul Allen and Bill Gates" loading="lazy" decoding="async" />
+					</div>
+				</div>
 
 				{#if whoWeAre.sections.length}
 					<div class="who-grid" data-stagger>
@@ -468,6 +477,15 @@
 		display: block;
 	}
 
+	.who-top {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) clamp(14rem, 23vw, 18.5rem);
+		gap: clamp(1.5rem, 3.5vw, 3rem);
+		align-items: center;
+	}
+	.who-top-text {
+		min-width: 0;
+	}
 	.who-intro {
 		display: grid;
 		gap: 0.95rem;
@@ -476,6 +494,30 @@
 		font-size: clamp(1.02rem, 1.35vw, 1.18rem);
 		line-height: 1.65;
 		color: var(--fg);
+	}
+	.who-era-pics {
+		display: grid;
+		gap: 0.85rem;
+		min-width: 0;
+	}
+	.who-era-pics img {
+		display: block;
+		width: 100%;
+		aspect-ratio: 3 / 2;
+		object-fit: cover;
+		border-radius: var(--r);
+		border: 1px solid var(--line);
+		background: var(--surface-2);
+		opacity: 0.92;
+	}
+	@media (max-width: 900px) {
+		.who-top {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.who-era-pics {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+			max-width: 30rem;
+		}
 	}
 	.who-grid {
 		display: grid;
