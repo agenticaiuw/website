@@ -197,7 +197,7 @@ export const SECTIONS: Section[] = [
 				fields: [
 					text('k', 'Key', 'Short id for the team’s page (/teams/key/) and its badger artwork: hardware, automation, cloud, research, design or business.'),
 					{ t: 'team', k: 'team', label: 'Hub team', hint: 'Name, head and leads come from the Hub team.' },
-					long('line', 'Description', undefined, true),
+					long('line', 'Description', 'One sentence only. Shown under the team name on the website.', true),
 					{ t: 'strings', k: 'goals', label: 'Goals this semester', item: 'goal' },
 					{ t: 'strings', k: 'code', label: 'Code folders', item: 'folder', hint: 'Folders in the project’s repository, like desktop. Each links to it on GitHub.' }
 				]

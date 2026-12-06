@@ -23,6 +23,7 @@
 				<a class="btn" href="/handbook?layout">Organize</a>
 			{/if}
 		{/if}
+		<a class="btn" href="/handbook/handbook.pdf" target="_blank" rel="noopener" data-sveltekit-reload>Handbook PDF</a>
 		<a class="btn" href="/handbook/constitution" data-sveltekit-reload>Constitution</a>
 	{/snippet}
 </PageHead>

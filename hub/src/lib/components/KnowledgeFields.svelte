@@ -51,7 +51,6 @@
 		<h2>{section.key === 'reasons' ? fillLive(String(field.display.heading || section.title), live) : section.title}</h2>
 		{#if field.editor && !editing}
 			<div class="controls">
-				<a class="btn small" href="{here}?field={section.key}#{section.key}">Edit</a>
 				<a class="hint" href="/site/{section.key}/history">History</a>
 			</div>
 		{/if}

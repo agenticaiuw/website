@@ -73,6 +73,7 @@
 		{@const shownPhotos = visiblePhotos(t.photos)}
 		<div id={t.k} class="card panel scroll-mt-24" class:off={active !== i} role="tabpanel" aria-labelledby="tab-{t.k}" tabindex="0">
 			<h2 class="name">{t.name}</h2>
+			{#if t.line}<p class="line team-line">{t.line}</p>{/if}
 			{#if shownPhotos.length}
 				<div class="team-photos" class:single={shownPhotos.length === 1}>
 					{#each shownPhotos as src, pi (src)}
@@ -83,14 +84,12 @@
 				</div>
 			{/if}
 			{#if t.k === 'exec'}
-				{#if t.line}<p class="line" style="margin-top: clamp(0.8rem, 2svh, 1.2rem);">{t.line}</p>{/if}
 				<div class="board-wrap">
 					<TeamGrid layout="inset" />
 				</div>
 			{:else}
 				<div class="cols" class:solo={!t.goals.length}>
 					<div class="about">
-						{#if t.line}<p class="line">{t.line}</p>{/if}
 						{#if t.heads.length}
 							<p class="people">
 								<span class="who">{t.heads.length > 1 ? 'Heads' : 'Head'}</span>
@@ -232,6 +231,7 @@
 	.cols { display: grid; gap: clamp(1rem, 3svh, 1.75rem) clamp(1.5rem, 3vw, 2.75rem); margin-top: clamp(0.9rem, 2.8svh, 1.6rem); }
 	@media (min-width: 900px) { .cols:not(.solo) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); } }
 	.line { font-size: clamp(1.02rem, min(1.4vw, 2.5svh), 1.2rem); line-height: 1.55; color: var(--fg); }
+	.team-line { margin-top: 0.4rem; margin-bottom: clamp(0.9rem, 2.2svh, 1.3rem); max-width: 52rem; color: var(--muted); }
 	.people { margin-top: clamp(0.6rem, 1.8svh, 0.9rem); font-size: 0.98rem; line-height: 1.5; color: var(--muted); overflow-wrap: anywhere; }
 	.about > .people:first-child { margin-top: 0; }
 	.who { display: block; font-family: var(--font-sans); font-size: 0.8rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--faint); }

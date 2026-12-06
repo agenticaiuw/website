@@ -49,36 +49,14 @@
 			<div class="hive-top">
 				<div class="hive-id">
 					<img src="/images/hive-icon.png" alt="" width="64" height="64" class="hive-mark" />
-					<div>
-						<p class="eyebrow">{project.eyebrow}</p>
-						<h2 id="home-hive-heading" class="section-h">{project.title}</h2>
-					</div>
+					<h2 id="home-hive-heading" class="section-h">Our club's main project: {project.title}</h2>
 				</div>
 				<div class="hive-ctas">
 					<a href="/hive/" class="btn btn-red btn-sm">{project.title} <span aria-hidden="true">→</span></a>
 				</div>
 			</div>
 
-			{#if project.description?.length}
-				<div class="hive-desc">
-					{#each project.description as para, i (i)}
-						<p>{@html richHtml(para)}</p>
-					{/each}
-				</div>
-			{/if}
-
 			<p class="hive-goal">{@html richHtml(project.goal)}</p>
-
-			{#if project.semester?.length}
-				<div class="hive-semester">
-					{#if project.semesterLabel}<p class="eyebrow">{project.semesterLabel}</p>{/if}
-					<ul class="hive-semester-list" role="list">
-						{#each project.semester as point, i (i)}
-							<li>{point}</li>
-						{/each}
-					</ul>
-				</div>
-			{/if}
 
 			{#if hiveTeams.length}
 				<ul class="hive-teams-list" role="list">

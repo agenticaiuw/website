@@ -251,14 +251,14 @@
 			},
 			{
 				"k": "hardware",
-				"name": "Hardware Team",
-				"short": "Hardware",
 				"team": 2,
-				"line": "Build a screenless wearable device as a much more convenient physical form of interacting with agents",
+				"line": "We're building a screenless wearable device with Silent Mouthing Transcription as a new physical form of interacting with agents to power your productivity.",
 				"goals": [],
 				"code": [
 					"hardware"
 				],
+				"short": "Hardware",
+				"name": "Hardware Team",
 				"heads": [
 					"Evan Liu"
 				],
@@ -267,10 +267,8 @@
 			},
 			{
 				"k": "automation",
-				"name": "Automation Team",
-				"short": "Automation",
 				"team": 9,
-				"line": "",
+				"line": "We're building agents that are able to reach all of your main digital environments: in browsers, mobile devices, and desktops.",
 				"goals": [
 					"A desktop app for Mac and Windows that can use the keyboard and mouse the way you would.",
 					"A mobile app for iPhone that can tap, swipe and read the screen.",
@@ -279,6 +277,8 @@
 				"code": [
 					"automation"
 				],
+				"short": "Automation",
+				"name": "Automation Team",
 				"heads": [
 					"Bala Shukla",
 					"Ife Solarin"
@@ -305,10 +305,8 @@
 			},
 			{
 				"k": "cloud",
-				"name": "Cloud Team",
-				"short": "Cloud",
 				"team": 3,
-				"line": "",
+				"line": "We're building servers and Virtual Machine (VM) agents that the general public (non-developers) can easily setup and self-host.",
 				"goals": [
 					"A server that connects the desktop app, the mobile app and the browser extensions.",
 					"Agents that run on their own computer in the cloud and connect to the other services you use.",
@@ -317,6 +315,8 @@
 				"code": [
 					"cloud"
 				],
+				"short": "Cloud",
+				"name": "Cloud Team",
 				"heads": [
 					"Anand Indukuri"
 				],
@@ -339,10 +339,8 @@
 			},
 			{
 				"k": "research",
-				"name": "Research Team",
-				"short": "Research",
 				"team": 6,
-				"line": "",
+				"line": "We're exploring the best architectures for harnesses and agentic loops, as well as re-imagining architectures and inference of local models.",
 				"goals": [
 					"Hive’s overall design, planned with the Cloud team so no one builds the same thing twice.",
 					"How an agent decides what to keep in mind and what to set aside while it works.",
@@ -351,6 +349,8 @@
 				"code": [
 					"research"
 				],
+				"short": "Research",
+				"name": "Research Team",
 				"heads": [
 					"Ryan Khalili"
 				],
@@ -376,10 +376,8 @@
 			},
 			{
 				"k": "design",
-				"name": "Product Design Team",
-				"short": "Product Design",
 				"team": 7,
-				"line": "",
+				"line": "We're responsible for all human-facing interfaces of Hive, including designs, navigation structures and product decisions so Hive can truly help people save time and be more productive.",
 				"goals": [
 					"The design of the desktop app, the mobile app and the browser extensions.",
 					"Dashboards that show what your agents are doing, what they’ve done and the files they’ve saved.",
@@ -388,6 +386,8 @@
 				"code": [
 					"product-design"
 				],
+				"short": "Product Design",
+				"name": "Product Design Team",
 				"heads": [
 					"Joslyn DeGuzman"
 				],
