@@ -46,7 +46,7 @@
 	.section-intro.with-mascot { grid-template-columns: minmax(0, 1fr) clamp(5.5rem, min(15vw, 16svh), 11rem); }
 	.intro-text { max-width: 50rem; }
 	.center .intro-text { margin-inline: auto; text-align: center; }
-	.lede { margin-top: clamp(0.6rem, 2svh, 1.1rem); max-width: 42rem; font-size: clamp(1rem, min(1.5vw, 2.6svh), 1.25rem); line-height: 1.55; color: var(--muted); }
+	.lede { margin-top: clamp(0.6rem, 2svh, 1.1rem); max-width: 42rem; font-size: clamp(1rem, min(1.5vw, 2.6svh), 1.25rem); line-height: 1.55; text-wrap: balance; color: var(--muted); }
 	.center .lede { margin-inline: auto; }
 	.intro-mascot { width: 100%; }
 

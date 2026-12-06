@@ -139,14 +139,14 @@
 	}
 	.f-brand { display: flex; flex-direction: column; gap: 0.65rem; max-width: 21rem; }
 	.f-logo { display: inline-flex; align-items: center; gap: 0.65rem; font-family: var(--font-display); font-size: 1.2rem; font-weight: 700; line-height: 1.2; }
-	.f-motto { font-size: 0.94rem; line-height: 1.5; color: var(--fg); }
+	.f-motto { font-size: 0.94rem; line-height: 1.5; text-wrap: balance; color: var(--fg); }
 	.f-meta { font-size: 0.88rem; line-height: 1.5; color: var(--muted); }
 	.f-head { font-size: 0.92rem; font-weight: 700; color: var(--fg); }
 	.f-list { display: grid; gap: 0.55rem; margin-top: 0.85rem; list-style: none; padding: 0; }
 	.f-link { display: inline-flex; align-items: center; gap: 0.55rem; font-size: 0.92rem; color: var(--muted); transition: color 0.16s ease; }
 	.f-link:hover { color: var(--fg); }
 	.f-link.off { color: var(--faint); }
-	.f-contact p { margin-top: 0.85rem; font-size: 0.92rem; line-height: 1.55; color: var(--muted); }
+	.f-contact p { margin-top: 0.85rem; font-size: 0.92rem; line-height: 1.55; text-wrap: balance; color: var(--muted); }
 	.f-email { display: inline-block; margin-top: 0.6rem; color: var(--accent); font-size: 0.92rem; }
 	.f-bottom {
 		display: flex;

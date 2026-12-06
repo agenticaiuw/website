@@ -250,6 +250,7 @@
 		font-size: clamp(1.1rem, min(1.7vw, 2.9svh), 1.5rem);
 		font-weight: 500;
 		line-height: 1.45;
+		text-wrap: balance;
 		color: var(--fg);
 	}
 	.vision-text strong { font-weight: 800; }
@@ -319,6 +320,7 @@
 		max-width: 52rem;
 		font-size: clamp(1.08rem, min(1.75vw, 2.8svh), 1.45rem);
 		line-height: 1.48;
+		text-wrap: balance;
 		color: var(--muted);
 	}
 	.hive-goal :global(strong) {
@@ -371,6 +373,7 @@
 	.hive-team-copy span {
 		font-size: clamp(1rem, 1.3vw, 1.12rem);
 		line-height: 1.5;
+		text-wrap: balance;
 		color: var(--muted);
 	}
 
@@ -441,6 +444,7 @@
 	.who-era-pics figcaption {
 		font-size: 0.8rem;
 		line-height: 1.35;
+		text-wrap: balance;
 		color: var(--faint, var(--muted));
 	}
 	.who-era-pics img {
@@ -588,6 +592,7 @@
 	.stat-cell dt {
 		font-size: 0.9rem;
 		line-height: 1.35;
+		text-wrap: balance;
 		color: var(--muted);
 	}
 	.approx { margin-right: 0.04em; color: var(--muted); font-weight: 700; }
@@ -630,6 +635,7 @@
 	.proof-text {
 		font-size: 0.94rem;
 		line-height: 1.5;
+		text-wrap: balance;
 		color: var(--fg);
 	}
 	.proof-text.muted {
@@ -640,6 +646,7 @@
 		font-size: clamp(1.05rem, 1.45vw, 1.2rem);
 		font-weight: 700;
 		line-height: 1.4;
+		text-wrap: balance;
 		color: var(--fg);
 		transition: color 0.16s ease;
 	}
@@ -654,6 +661,7 @@
 		list-style: none;
 		font-size: 0.93rem;
 		line-height: 1.45;
+		text-wrap: balance;
 		color: var(--muted);
 	}
 	.supporter-list strong {

@@ -145,7 +145,7 @@
 	.day.range { font-size: 1.05rem; line-height: 1.25; text-align: center; }
 	.meta { display: flex; flex-direction: column; align-items: flex-start; gap: 0.35rem; min-width: 0; }
 	.kind { padding: 0.15rem 0.7rem; font-size: 0.8rem; text-transform: lowercase; }
-	.when { font-size: 0.92rem; line-height: 1.4; color: var(--muted); }
+	.when { font-size: 0.92rem; line-height: 1.4; text-wrap: balance; color: var(--muted); }
 	h3 { margin-top: clamp(0.6rem, 1.6svh, 0.9rem); font-family: var(--font-sans); font-size: clamp(1.15rem, min(1.6vw, 2.9svh), 1.35rem); font-weight: 800; line-height: 1.2; letter-spacing: -0.015em; }
 	.ev-photos { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; margin-top: 0.6rem; }
 	.ev-photos.multi { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -170,14 +170,14 @@
 		outline-offset: 2px;
 	}
 	.ev-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
-	.body { margin-top: 0.45rem; font-size: clamp(0.95rem, min(1.15vw, 2.1svh), 1rem); line-height: 1.5; color: var(--muted); }
+	.body { margin-top: 0.45rem; font-size: clamp(0.95rem, min(1.15vw, 2.1svh), 1rem); line-height: 1.5; text-wrap: balance; color: var(--muted); }
 	.past-list { --rail-card: clamp(17rem, 25vw, 22.5rem); }
 	.past-list :global(.event) { background: transparent; box-shadow: none; }
 	.past-list :global(.date-stamp) { background: var(--surface-2); color: var(--fg); box-shadow: none; transform: none; }
 	.past-list :global(.month) { color: var(--muted); }
 	.past-list :global(.kind) { background: var(--surface-2); border-color: var(--line-strong); color: var(--muted); }
 	.empty { display: flex; align-items: center; gap: 1.25rem; padding: clamp(0.8rem, 2svh, 1.25rem) clamp(1rem, 2.6svh, 1.5rem); }
-	.empty p { font-size: clamp(1rem, min(1.35vw, 2.5svh), 1.15rem); line-height: 1.6; color: var(--muted); }
+	.empty p { font-size: clamp(1rem, min(1.35vw, 2.5svh), 1.15rem); line-height: 1.6; text-wrap: balance; color: var(--muted); }
 	.discord { margin-left: 0.25rem; font-weight: 600; color: var(--accent); }
 	.discord:hover { text-decoration: underline; text-underline-offset: 3px; }
 	@media (max-width: 480px) {

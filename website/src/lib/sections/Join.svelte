@@ -69,7 +69,7 @@
 	.discord-card:hover { transform: translateY(-3px); }
 	.discord-label { font-family: var(--font-display); font-size: 1rem; font-weight: 700; color: #cdd2ff; }
 	.discord-card h2 { margin-top: 0.2rem; font-family: var(--font-sans); font-size: clamp(1.8rem, min(4vw, 7svh), 3.2rem); font-weight: 800; line-height: 1.05; letter-spacing: -0.03em; }
-	.discord-body { margin-top: 0.5rem; max-width: 40rem; font-size: clamp(1rem, min(1.4vw, 2.5svh), 1.2rem); line-height: 1.55; color: #e3e6ff; }
+	.discord-body { margin-top: 0.5rem; max-width: 40rem; font-size: clamp(1rem, min(1.4vw, 2.5svh), 1.2rem); line-height: 1.55; text-wrap: balance; color: #e3e6ff; }
 
 	.join-extras { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(0.85rem, 1.8vw, 1.25rem); margin-top: clamp(0.9rem, 2.2svh, 1.4rem); }
 	@media (max-width: 760px) { .join-extras { grid-template-columns: minmax(0, 1fr); } }
@@ -77,7 +77,7 @@
 	.communal-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 	.communal-when { font-size: 0.9rem; color: var(--muted); }
 	.join-extra-card h3 { font-family: var(--font-sans); font-size: clamp(1.2rem, 1.8vw, 1.45rem); font-weight: 800; line-height: 1.18; letter-spacing: -0.02em; }
-	.extra-note { font-size: 0.94rem; line-height: 1.5; color: var(--muted); }
+	.extra-note { font-size: 0.94rem; line-height: 1.5; text-wrap: balance; color: var(--muted); }
 	.extra-link { margin-top: auto; padding-top: 0.3rem; font-size: 0.94rem; font-weight: 600; color: var(--accent); align-self: flex-start; }
 	.extra-link:hover { text-decoration: underline; text-underline-offset: 3px; }
 	.join-news-form { display: flex; flex-direction: column; justify-content: center; flex: 1; }

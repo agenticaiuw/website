@@ -230,7 +230,7 @@
 
 	.cols { display: grid; gap: clamp(1rem, 3svh, 1.75rem) clamp(1.5rem, 3vw, 2.75rem); margin-top: clamp(0.9rem, 2.8svh, 1.6rem); }
 	@media (min-width: 900px) { .cols:not(.solo) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); } }
-	.line { font-size: clamp(1.02rem, min(1.4vw, 2.5svh), 1.2rem); line-height: 1.55; color: var(--fg); }
+	.line { font-size: clamp(1.02rem, min(1.4vw, 2.5svh), 1.2rem); line-height: 1.55; text-wrap: balance; color: var(--fg); }
 	.team-line { margin-top: 0.4rem; margin-bottom: clamp(0.9rem, 2.2svh, 1.3rem); max-width: 52rem; color: var(--muted); }
 	.people { margin-top: clamp(0.6rem, 1.8svh, 0.9rem); font-size: 0.98rem; line-height: 1.5; color: var(--muted); overflow-wrap: anywhere; }
 	.about > .people:first-child { margin-top: 0; }
@@ -238,7 +238,7 @@
 
 	.goals-label { font-family: var(--font-sans); font-size: 0.8rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--faint); }
 	.goals { display: grid; gap: clamp(0.6rem, 1.8svh, 0.95rem); margin-top: 0.6rem; list-style: none; padding: 0; }
-	.goals li { display: flex; align-items: baseline; gap: 0.8rem; min-width: 0; font-size: clamp(0.98rem, min(1.25vw, 2.3svh), 1.08rem); line-height: 1.5; color: var(--fg); }
+	.goals li { display: flex; align-items: baseline; gap: 0.8rem; min-width: 0; font-size: clamp(0.98rem, min(1.25vw, 2.3svh), 1.08rem); line-height: 1.5; text-wrap: balance; color: var(--fg); }
 	.num { flex: none; font-family: var(--font-sans); font-size: 1.2rem; font-weight: 900; letter-spacing: -0.04em; color: var(--accent); }
 
 	.team-photos {

@@ -253,20 +253,20 @@
 	.close { position: absolute; top: 0.75rem; right: 0.75rem; width: 2.4rem; height: 2.4rem; border-radius: 999px; font-size: 1.6rem; line-height: 1; color: var(--muted); }
 	.close:hover, .close:focus-visible { color: var(--fg); background: var(--surface-2); }
 	.chooser-title { padding-right: 2.5rem; font-family: var(--font-sans); font-size: clamp(1.6rem, 4vw, 2.2rem); font-weight: 900; letter-spacing: -0.03em; line-height: 1.1; }
-	.chooser-lede { margin-top: 0.5rem; max-width: 40rem; font-size: 1.05rem; line-height: 1.55; color: var(--muted); }
+	.chooser-lede { margin-top: 0.5rem; max-width: 40rem; font-size: 1.05rem; line-height: 1.55; text-wrap: balance; color: var(--muted); }
 	.options { display: grid; gap: 0.9rem; margin-top: 1.25rem; }
 	@media (min-width: 640px) { .options { grid-template-columns: 1fr 1fr; } .options.one { grid-template-columns: minmax(0, 1fr); } }
 	.option { display: flex; flex-direction: column; gap: 0.55rem; padding: clamp(1.1rem, 2.5vw, 1.5rem); text-align: left; transition: border-color 0.2s ease, transform 0.25s var(--ease-spring); }
 	a.option:hover, a.option:focus-visible { border-color: var(--accent); transform: translateY(-2px); }
 	.option.solo { margin-top: 1.25rem; }
 	.option-name { font-family: var(--font-sans); font-size: clamp(1.4rem, 3vw, 1.75rem); font-weight: 900; letter-spacing: -0.03em; }
-	.option-note { flex: 1; font-size: 1rem; line-height: 1.5; color: var(--muted); }
+	.option-note { flex: 1; font-size: 1rem; line-height: 1.5; text-wrap: balance; color: var(--muted); }
 	.option-go { margin-top: 0.3rem; font-family: var(--font-sans); font-weight: 700; color: var(--accent); }
-	.hint { margin-top: 1rem; font-size: 0.95rem; line-height: 1.5; color: var(--muted); }
+	.hint { margin-top: 1rem; font-size: 0.95rem; line-height: 1.5; text-wrap: balance; color: var(--muted); }
 	.chooser .show-all { margin: 1rem 0 0; }
 	.group { margin-top: 1.6rem; font-family: var(--font-sans); font-size: 1.25rem; font-weight: 900; letter-spacing: -0.02em; scroll-margin-top: 1rem; }
 	.group:first-of-type { margin-top: 0; padding-right: 2.5rem; }
-	.group span { display: block; margin-top: 0.25rem; font-family: var(--font-body, inherit); font-size: 0.95rem; font-weight: 400; letter-spacing: 0; line-height: 1.5; color: var(--muted); }
+	.group span { display: block; margin-top: 0.25rem; font-family: var(--font-body, inherit); font-size: 0.95rem; font-weight: 400; letter-spacing: 0; line-height: 1.5; text-wrap: balance; color: var(--muted); }
 	.files { display: grid; gap: 0.65rem; margin-top: 0.75rem; list-style: none; padding: 0; }
 	@media (min-width: 560px) { .files { grid-template-columns: 1fr 1fr; } .files .wide { grid-column: 1 / -1; } }
 	.file { display: flex; flex-direction: column; align-items: flex-start; gap: 0.35rem; height: 100%; padding: 0.95rem 1.15rem; border-radius: var(--r); transition: border-color 0.2s ease; }
@@ -367,7 +367,7 @@
 		font-variant-numeric: tabular-nums;
 		color: var(--accent);
 	}
-	.point p { font-size: clamp(1rem, min(1.4vw, 2.5svh), 1.25rem); line-height: 1.5; color: var(--fg); }
+	.point p { font-size: clamp(1rem, min(1.4vw, 2.5svh), 1.25rem); line-height: 1.5; text-wrap: balance; color: var(--fg); }
 
 	@media (prefers-reduced-motion: reduce) {
 		.cue span { animation: none; }
