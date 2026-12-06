@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Work from '$lib/sections/Work.svelte';
+	import ClubPhotos from '$lib/components/ClubPhotos.svelte';
 	import PageNav from '$lib/components/PageNav.svelte';
 	import Meta from '$lib/components/Meta.svelte';
 	import { site } from '$lib/site';
@@ -11,5 +12,6 @@
 
 <div>
 	<Work />
+	<ClubPhotos />
 	<PageNav />
 </div>

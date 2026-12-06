@@ -3,7 +3,6 @@
 	import PressFeature from './PressFeature.svelte';
 	import Reasons from './Reasons.svelte';
 	import Values from './Values.svelte';
-	import ClubPhotos from './ClubPhotos.svelte';
 	import ExecTeam from './ExecTeam.svelte';
 	import Badge from './Badge.svelte';
 	import { site } from '$lib/site';
@@ -57,8 +56,6 @@
 <Reasons />
 
 <Values />
-
-<ClubPhotos />
 
 <ExecTeam />
 
