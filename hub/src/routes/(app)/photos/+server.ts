@@ -51,6 +51,20 @@ export const POST: RequestHandler = async ({ request, url, locals: { env, viewer
 		return json({ ok: true, url: `${url.origin}/s/${token}` });
 	}
 
+	if (op === 'website-photo-team') {
+		if (!canRunBusiness(v)) error(403, 'Forbidden');
+		const key = String(form.get('key') ?? '').trim();
+		const rawTeam = String(form.get('website_team_id') ?? '').trim();
+		const websiteTeamId = rawTeam ? Number(rawTeam) : null;
+		if (!key) return fail('missing');
+		if (websiteTeamId !== null && (!Number.isInteger(websiteTeamId) || websiteTeamId <= 0)) return fail('selection');
+		const file = await fileByKey(env.DB, key);
+		if (!file || file.removed_at || !canSeeFile(v, file)) error(404, 'Not found');
+		await run(env.DB, `UPDATE club_files SET website_team_id = ? WHERE removed_at = '' AND key = ?`, websiteTeamId, key);
+		await rebuildWebsiteQuietly(env);
+		return done('saved', { website_team_id: websiteTeamId });
+	}
+
 	if (op === 'website-photos') {
 		if (!canRunBusiness(v)) error(403, 'Forbidden');
 		const show = String(form.get('show') ?? '1').trim() === '1' ? 1 : 0;

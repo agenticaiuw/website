@@ -48,6 +48,30 @@
 		}
 	}
 
+	async function setWebsitePhotoTeam(key: string, teamId: string) {
+		if (websiteBusyKey) return;
+		websiteBusyKey = key;
+		uploadError = '';
+		try {
+			const fd = new FormData();
+			fd.set('op', 'website-photo-team');
+			fd.set('key', key);
+			fd.set('website_team_id', teamId);
+			const res = await fetch('/photos', {
+				method: 'POST',
+				body: fd,
+				headers: { Accept: 'application/json' }
+			});
+			if (!res.ok) {
+				uploadError = 'Could not update website team.';
+				return;
+			}
+			await invalidateAll();
+		} finally {
+			websiteBusyKey = null;
+		}
+	}
+
 	async function copyPublicPhotoUrl(key: string) {
 		const publicUrl = `${data.origin.replace(/\/+$/, '')}/api/site/photo/${key}`;
 		await navigator.clipboard.writeText(publicUrl).catch(() => {});
@@ -340,6 +364,20 @@
 				<span class="photo-meta">
 					{dateStr}{#if f.team_name}{dateStr ? ' · ' : ''}{#if f.team_id}<a href="/teams/{f.team_id}">{f.team_name}</a>{:else}{f.team_name}{/if}{/if}
 				</span>
+				{#if data.canPublishWebsite && f.show_on_website}
+					<select
+						class="photo-web-team"
+						aria-label="Website team for {f.name}"
+						value={f.website_team_id ? String(f.website_team_id) : ''}
+						disabled={websiteBusyKey === f.key}
+						onchange={(e) => setWebsitePhotoTeam(f.key, (e.currentTarget as HTMLSelectElement).value)}
+					>
+						<option value="">No team page</option>
+						{#each data.websiteTeams as wt (wt.id)}
+							<option value={String(wt.id)}>{wt.name}</option>
+						{/each}
+					</select>
+				{/if}
 				<Menu label="Options for {f.name}">
 					<a class="item" href="/files/{f.key}">Download</a>
 					<button type="button" class="item" onclick={() => copyShareLink(`photo:${f.key}`, { kind: 'photo', key: f.key })}>
@@ -614,5 +652,14 @@
 	.photo-card :global(.menu .icon-btn) {
 		width: 30px;
 		height: 30px;
+	}
+	.photo-web-team {
+		max-width: 118px;
+		padding: 2px 6px;
+		font-size: 0.74rem;
+		border-radius: 6px;
+		border: 1px solid var(--line);
+		background: var(--bg);
+		color: var(--fg);
 	}
 </style>

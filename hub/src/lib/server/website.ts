@@ -61,18 +61,19 @@ export async function distinctMajorsInfo(db: D1Database): Promise<{ count: numbe
 
 /** Hub photos explicitly toggled to show on the public website. */
 export async function websitePhotos(db: D1Database, origin = 'https://hub.agenticaiuw.com') {
-	const rows = await all<{ key: string; name: string; photo_group: string; taken_at: string; updated_at: string }>(
+	const rows = await all<{ key: string; name: string; photo_group: string; taken_at: string; updated_at: string; website_team_id: number | null }>(
 		db,
-		`SELECT key, name, COALESCE(photo_group, '') AS photo_group, COALESCE(taken_at, '') AS taken_at, updated_at
+		`SELECT key, name, COALESCE(photo_group, '') AS photo_group, COALESCE(taken_at, '') AS taken_at, updated_at, website_team_id
 		 FROM club_files
 		 WHERE removed_at = '' AND show_on_website = 1 AND media_type LIKE 'image/%'
 		 ORDER BY COALESCE(NULLIF(taken_at, ''), updated_at) DESC, name COLLATE NOCASE
-		 LIMIT 24`
+		 LIMIT 48`
 	).catch(() => []);
 	return rows.map((r) => ({
 		key: r.key,
 		url: `${origin.replace(/\/+$/, '')}/api/site/photo/${r.key}`,
 		group: r.photo_group,
+		teamId: r.website_team_id,
 		takenAt: (r.taken_at || r.updated_at || '').slice(0, 10)
 	}));
 }
@@ -198,10 +199,14 @@ const nextMeetings = (db: D1Database) => nextTeamMeetings(db, CLUB_TIMEZONE).cat
 
 /** What the website is built from: the newest version of each section, teams with their people from the hub. */
 export async function siteFeed(db: D1Database, origin = 'https://hub.agenticaiuw.com') {
-	const [content, teams, board, liveTeamCount, majorsInfo, rawDiscord, rawMailing, meetings, photos, hubEvents] = await Promise.all([
+	const [content, teams, board, execTeam, liveTeamCount, majorsInfo, rawDiscord, rawMailing, meetings, photos, hubEvents] = await Promise.all([
 		siteContent(db),
 		hubTeams(db),
 		boardPeople(db),
+		first<{ id: number; name: string; description: string }>(
+			db,
+			"SELECT id, name, COALESCE(description, '') AS description FROM teams WHERE kind = 'exec' AND archived = 0 ORDER BY id LIMIT 1"
+		).catch(() => null),
 		projectTeamMemberCount(db),
 		distinctMajorsInfo(db),
 		getMeta(db, LIVE_STAT_KEY.discord).catch(() => null),
@@ -210,17 +215,24 @@ export async function siteFeed(db: D1Database, origin = 'https://hub.agenticaiuw
 		websitePhotos(db, origin),
 		publishedHubEvents(db)
 	]);
-	// Teams come with their head, leads, and next meeting from the hub.
+	const photosByTeam = new Map<number, string[]>();
+	for (const p of photos) {
+		if (p.teamId) {
+			const list = photosByTeam.get(p.teamId) ?? [];
+			list.push(p.url);
+			photosByTeam.set(p.teamId, list);
+		}
+	}
+	// Teams come with their head, leads, next meeting, and team-assigned website photos from the hub.
 	const withPeople = withHubTeams(content.sections.teams, teams);
-	content.sections.teams = {
-		...withPeople,
-		items: (withPeople.items as Record<string, unknown>[]).map((item) => {
-			const meeting = meetings.get(Number(item.team));
-			return meeting ? { ...item, meeting } : item;
-		})
-	};
+	const teamItems = (withPeople.items as Record<string, unknown>[]).map((item) => {
+		const tid = Number(item.team);
+		const meeting = meetings.get(tid);
+		const teamPhotos = photosByTeam.get(tid) ?? [];
+		return { ...item, ...(meeting ? { meeting } : {}), ...(teamPhotos.length ? { photos: teamPhotos } : {}) };
+	});
 	const sections = content.sections;
-	// Live exact counts for Discord, Google Group mailing list, project teams, and majors so they never drift.
+	// Live exact counts for Discord, Google Group mailing list, project teams, and project-team majors so they never drift.
 	const liveStats: Record<string, number> = {
 		team: liveTeamCount,
 		discord: parsePositiveInt(rawDiscord),
@@ -233,8 +245,43 @@ export async function siteFeed(db: D1Database, origin = 'https://hub.agenticaiuw
 			const live = liveStats[k];
 			return live > 0 ? { ...item, n: live, approx: false } : item;
 		});
+		if (majorsInfo.count > 0 && !updatedItems.some((item) => String(item?.key ?? '').trim().toLowerCase() === 'majors')) {
+			updatedItems.push({
+				key: 'majors',
+				n: majorsInfo.count,
+				approx: false,
+				label: 'majors across project team members',
+				prose: 'majors across its project team members'
+			});
+		}
 		sections.stats = { ...sections.stats, items: updatedItems };
 	}
+	const cards = (sections.board.members ?? []) as Record<string, unknown>[];
+	const entries = teamItems as { team: number; k: string; short: string; heads: string[] }[];
+	const boardMembers = cards.flatMap((card) => {
+		const person = board.find((p) => card.member ? p.id === Number(card.member) : p.name === card.name);
+		if (!person) return [];
+		const headed = entries.filter((item) => item.heads.includes(person.name));
+		const { member, ...profile } = card;
+		return [{ ...profile, name: person.name, leads: headed.map((t) => t.short).join(' and '), subteam: headed[0]?.k ?? '' }];
+	});
+	sections.board = { ...sections.board, members: boardMembers };
+	if (execTeam) {
+		const execPhotos = photosByTeam.get(execTeam.id) ?? [];
+		teamItems.push({
+			k: 'exec',
+			team: execTeam.id,
+			name: execTeam.name,
+			short: execTeam.name,
+			line: execTeam.description,
+			heads: boardMembers.length ? boardMembers.map((m) => m.name) : board.map((p) => p.name),
+			leads: [],
+			goals: [],
+			code: [],
+			...(execPhotos.length ? { photos: execPhotos } : {})
+		});
+	}
+	content.sections.teams = { ...withPeople, items: teamItems };
 	// Merge Hub meetings marked publish_website = 1 with manually curated website events (deduped by date + title).
 	if (hubEvents.length) {
 		const existing = Array.isArray(sections.events?.items) ? (sections.events.items as Record<string, unknown>[]) : [];
@@ -252,15 +299,6 @@ export async function siteFeed(db: D1Database, origin = 'https://hub.agenticaiuw
 	}
 	sections.photos = { items: photos };
 	sections.majors = majorsInfo;
-	const cards = (sections.board.members ?? []) as Record<string, unknown>[];
-	const entries = sections.teams.items as { team: number; k: string; short: string; heads: string[] }[];
-	sections.board = { ...sections.board, members: cards.flatMap((card) => {
-		const person = board.find((p) => card.member ? p.id === Number(card.member) : p.name === card.name);
-		if (!person) return [];
-		const headed = entries.filter((item) => item.heads.includes(person.name));
-		const { member, ...profile } = card;
-		return [{ ...profile, name: person.name, leads: headed.map((t) => t.short).join(' and '), subteam: headed[0]?.k ?? '' }];
-	}) };
 	sections.join = { ...sections.join, lede: [sections.join.lede, sections.join.eligibility].filter(Boolean).join(' ') };
 	return content;
 }

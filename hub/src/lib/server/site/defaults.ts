@@ -267,7 +267,16 @@ export default {
 		"pastLabel": "Past",
 		"empty": "Nothing is scheduled right now. New events are announced in the Discord first.",
 		"discordCta": "Join the Discord",
-		"recurring": [],
+		"recurring": [
+			{
+				"name": "Sunday Communal Hours",
+				"kind": "Weekly",
+				"cadence": "Every Sunday",
+				"time": "12:00 to 4:00 PM",
+				"location": "Wisconsin Entrepreneurship Hub, 2nd floor (1403 University Ave)",
+				"body": ""
+			}
+		],
 		"items": [
 			{
 				"date": "2026-09-09",
@@ -333,8 +342,24 @@ export default {
 				"body": "Run a talk or workshop for students building agentic AI."
 			}
 		],
-		"supportersHeading": "",
-		"supporters": [],
+		"supportersHeading": "Supported & advised by",
+		"supporters": [
+			{
+				"name": "UW–Madison College of Computing & Artificial Intelligence (CAI)",
+				"role": "Compute hardware",
+				"body": ""
+			},
+			{
+				"name": "UW–Madison Computer Sciences Advising",
+				"role": "Student organization funding",
+				"body": ""
+			},
+			{
+				"name": "Kaiser Pister",
+				"role": "Faculty advisor",
+				"body": ""
+			}
+		],
 		"contactTitle": "Email us and we’ll get back to you"
 	},
 	"links": {

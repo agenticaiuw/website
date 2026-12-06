@@ -30,7 +30,7 @@
 			<div class="min-w-0">
 				<a href="/hive/" class="eyebrow accent project">{project.title}</a>
 				<h1 class="slide-title">{t.name}</h1>
-				<p class="line">{t.line}</p>
+				{#if t.line}<p class="line">{t.line}</p>{/if}
 			</div>
 		</header>
 
@@ -53,7 +53,7 @@
 						<p class="name" style="margin: 0.35rem 0 0; line-height: 1.45;">{t.meeting}</p>
 					{/if}
 					{#if t.heads.length}
-						<h2>{plural(t.heads.length, 'Head')}</h2>
+						<h2>{t.k === 'exec' ? 'Members' : plural(t.heads.length, 'Head')}</h2>
 						<ul>
 							{#each t.heads as name (name)}
 								{@const href = hours(name)}
@@ -89,6 +89,16 @@
 				</aside>
 			{/if}
 		</div>
+
+		{#if t.photos.length}
+			<div class="team-photos" class:single={t.photos.length === 1} data-reveal>
+				{#each t.photos as src (src)}
+					<div class="team-photo">
+						<img {src} alt="" loading="lazy" decoding="async" />
+					</div>
+				{/each}
+			</div>
+		{/if}
 
 		<nav class="others" aria-label="Other teams" data-reveal>
 			{#each others as o (o.k)}
@@ -141,6 +151,29 @@
 	.name { min-width: 0; font-size: 1.02rem; line-height: 1.45; color: var(--fg); overflow-wrap: anywhere; }
 	.hours, .code a { font-family: var(--font-display); font-weight: 600; color: var(--accent); }
 	.hours:hover, .hours:focus-visible, .code a:hover, .code a:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
+
+	.team-photos {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+		gap: 0.85rem;
+		margin-top: clamp(1rem, 2.5svh, 1.6rem);
+	}
+	.team-photos.single {
+		max-width: 30rem;
+	}
+	.team-photo {
+		aspect-ratio: 4 / 3;
+		border-radius: var(--r-lg);
+		overflow: hidden;
+		background: var(--surface-2);
+		border: 1px solid var(--line);
+	}
+	.team-photo img {
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		display: block;
+	}
 
 	.others { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: clamp(0.9rem, 2.4svh, 2rem); }
 	.other {

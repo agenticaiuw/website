@@ -229,7 +229,7 @@ export const SECTIONS: Section[] = [
 					text('cadence', 'Schedule', 'Like Every Sunday'),
 					text('time', 'Time', 'Optional, like 12 to 4 PM.', true),
 					text('location', 'Location', undefined, true),
-					long('body', 'Description')
+					long('body', 'Description', 'Optional.', true)
 				]
 			},
 			{
@@ -294,7 +294,7 @@ export const SECTIONS: Section[] = [
 				label: 'Supporters & advisors',
 				item: 'supporter',
 				title: 'name',
-				fields: [text('name', 'Name'), text('role', 'Role / support'), long('body', 'Description')]
+				fields: [text('name', 'Name'), text('role', 'Role / support', undefined, true), long('body', 'Description', 'Optional.', true)]
 			},
 			text('contactTitle', 'Contact card text')
 		]

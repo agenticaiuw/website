@@ -58,8 +58,8 @@
 			</a>
 			<div class="cols" class:solo={!t.goals.length}>
 				<div class="about">
-					<p class="line">{t.line}</p>
-					{#if t.heads.length}<p class="people"><span class="who">{t.heads.length > 1 ? 'Heads' : 'Head'}</span> {andList(t.heads)}</p>{/if}
+					{#if t.line}<p class="line">{t.line}</p>{/if}
+					{#if t.heads.length}<p class="people"><span class="who">{t.k === 'exec' ? 'Members' : t.heads.length > 1 ? 'Heads' : 'Head'}</span> {andList(t.heads)}</p>{/if}
 					{#if t.leads.length}<p class="people"><span class="who">{t.leads.length > 1 ? 'Leads' : 'Lead'}</span> {leadList(t.leads)}</p>{/if}
 					{#if t.meeting}<p class="people"><span class="who">Next meeting</span> {t.meeting}</p>{/if}
 				</div>
@@ -74,6 +74,15 @@
 					</div>
 				{/if}
 			</div>
+			{#if t.photos.length}
+				<div class="team-photos" class:single={t.photos.length === 1}>
+					{#each t.photos as src (src)}
+						<div class="team-photo">
+							<img {src} alt="" loading="lazy" decoding="async" />
+						</div>
+					{/each}
+				</div>
+			{/if}
 		</div>
 	{/each}
 </div>
@@ -165,6 +174,29 @@
 	.goals { display: grid; gap: clamp(0.6rem, 1.8svh, 0.95rem); margin-top: 0.6rem; list-style: none; padding: 0; }
 	.goals li { display: flex; align-items: baseline; gap: 0.8rem; min-width: 0; font-size: clamp(0.98rem, min(1.25vw, 2.3svh), 1.08rem); line-height: 1.5; color: var(--fg); }
 	.num { flex: none; font-family: var(--font-sans); font-size: 1.2rem; font-weight: 900; letter-spacing: -0.04em; color: var(--accent); }
+
+	.team-photos {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+		gap: 0.75rem;
+		margin-top: clamp(1rem, 2.5svh, 1.5rem);
+	}
+	.team-photos.single {
+		max-width: 26rem;
+	}
+	.team-photo {
+		aspect-ratio: 4 / 3;
+		border-radius: var(--r);
+		overflow: hidden;
+		background: var(--surface-2);
+		border: 1px solid var(--line);
+	}
+	.team-photo img {
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		display: block;
+	}
 
 	@media (prefers-reduced-motion: reduce) {
 		.go, .tab { transition: none; }

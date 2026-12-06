@@ -21,8 +21,8 @@ export type TeamLead = { name: string; title: string };
 /** A folder in the project's repository, linked on GitHub. */
 export type CodeLink = { label: string; href: string };
 /** `meeting` is the team's next meeting from the hub ("Sun, Dec 6, 12:00–4:00 PM · Room"); absent when none is coming. */
-export type Team = { k: string; name: string; short: string; line: string; heads: string[]; leads: TeamLead[]; goals: string[]; code: CodeLink[]; meeting?: string };
-type RawTeam = Omit<Team, 'heads' | 'leads' | 'goals' | 'code'> & { heads?: string[]; leads?: TeamLead[]; lead?: string; goals?: string[]; code?: string[] };
+export type Team = { k: string; name: string; short: string; line: string; heads: string[]; leads: TeamLead[]; goals: string[]; code: CodeLink[]; photos: string[]; meeting?: string };
+type RawTeam = Omit<Team, 'heads' | 'leads' | 'goals' | 'code' | 'photos'> & { heads?: string[]; leads?: TeamLead[]; lead?: string; goals?: string[]; code?: string[]; photos?: string[] };
 const toTeam =
 	(repo: string) =>
 	(t: RawTeam): Team => ({
@@ -33,6 +33,7 @@ const toTeam =
 		heads: t.heads ?? (t.lead ? [t.lead] : []),
 		leads: t.leads ?? [],
 		goals: t.goals ?? [],
+		photos: (t.photos ?? []).filter((u) => typeof u === 'string' && /^https?:\/\//i.test(u)).map(safeHref),
 		...(t.meeting ? { meeting: t.meeting } : {}),
 		code: (t.code ?? []).map((folder) => {
 			const path = folder.replace(/^\/+|\/+$/g, '');
