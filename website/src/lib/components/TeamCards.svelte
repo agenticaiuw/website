@@ -69,7 +69,7 @@
 			{#if t.k === 'exec'}
 				{#if t.line}<p class="line" style="margin-top: clamp(0.8rem, 2svh, 1.2rem);">{t.line}</p>{/if}
 				<div class="board-wrap">
-					<TeamGrid layout="grid" />
+					<TeamGrid layout="inset" />
 				</div>
 			{:else}
 				<div class="cols" class:solo={!t.goals.length}>
@@ -186,7 +186,7 @@
 
 	.team-photos {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 11.5rem), 1fr));
 		gap: 0.75rem;
 		margin-top: clamp(1rem, 2.5svh, 1.5rem);
 	}

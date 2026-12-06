@@ -47,7 +47,7 @@
 
 		{#if t.k === 'exec'}
 			<div class="board-wrap" data-reveal>
-				<TeamGrid layout="grid" />
+				<TeamGrid layout="inset" />
 			</div>
 		{:else}
 			<div class="body" class:solo={!t.goals.length} data-stagger>

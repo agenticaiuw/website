@@ -3,7 +3,7 @@
 	/* A row of cards that scrolls sideways: it starts in line with the page's
 	   text, runs off the right edge, and the arrows step it a card at a time.
 	   Each <li> passed in is one card; --rail-card sets the card width. */
-	let { label, children }: { label?: string; children: Snippet } = $props();
+	let { label, inset = false, children }: { label?: string; inset?: boolean; children: Snippet } = $props();
 
 	let rail: HTMLUListElement | undefined = $state();
 	let atStart = $state(true);
@@ -27,11 +27,11 @@
 	});
 </script>
 
-<ul class="rail" role="list" aria-label={label} data-stagger="x" bind:this={rail} onscroll={update}>
+<ul class="rail" class:inset role="list" aria-label={label} data-stagger="x" bind:this={rail} onscroll={update}>
 	{@render children()}
 </ul>
 
-<div class="shell arrows" class:hidden={atStart && atEnd}>
+<div class="arrows" class:shell={!inset} class:hidden={atStart && atEnd}>
 	<button type="button" class="arrow" onclick={() => step(-1)} disabled={atStart} aria-label="Previous">
 		<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
 	</button>
@@ -55,6 +55,10 @@
 		scrollbar-width: none;
 	}
 	.rail::-webkit-scrollbar { display: none; }
+	.rail.inset {
+		padding: 0.25rem 0 1.15rem;
+		scroll-padding-inline: 0;
+	}
 	.rail > :global(li) {
 		flex: none;
 		width: var(--rail-card, clamp(15rem, 21vw, 18.5rem));

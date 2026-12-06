@@ -4,7 +4,7 @@
 	import Badge from './Badge.svelte';
 	import Rail from './Rail.svelte';
 
-	let { layout = 'rail' }: { layout?: 'rail' | 'grid' } = $props();
+	let { layout = 'rail' }: { layout?: 'rail' | 'inset' } = $props();
 
 	/* The founding board cards on the home page, drawn like collectible cards:
 	   badge holds each team's tool. Booking links stay on the Join page. */
@@ -49,15 +49,11 @@
 	{/each}
 {/snippet}
 
-{#if layout === 'grid'}
-	<ul class="board-grid" role="list" data-stagger>
-		{@render cards()}
-	</ul>
-{:else}
-	<Rail>
+<div class="board-rail" class:inset={layout === 'inset'}>
+	<Rail inset={layout === 'inset'}>
 		{@render cards()}
 	</Rail>
-{/if}
+</div>
 
 <style>
 	.member {
@@ -108,16 +104,11 @@
 	.blurb { margin-top: 0.85rem; font-size: 0.95rem; line-height: 1.55; color: var(--muted); }
 	.linkedin { margin-top: auto; padding-top: 1rem; font-weight: 600; color: var(--accent); align-self: flex-start; }
 	.linkedin:hover { text-decoration: underline; text-underline-offset: 3px; }
-	.board-grid {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(min(100%, 13.5rem), 1fr));
-		gap: 0.85rem;
-		list-style: none;
-		padding: 0;
-		margin: 0;
+	.board-rail.inset {
+		--rail-card: clamp(13.5rem, 19vw, 15.5rem);
 	}
-	.board-grid .art { padding: 0.85rem 0 0.55rem; }
-	.board-grid .art :global(.badge) { width: 96px !important; }
-	.board-grid .body { padding: 0.85rem 0.65rem 0.55rem; }
-	.board-grid h3 { font-size: 1.15rem; }
+	.board-rail.inset .art { padding: 0.85rem 0 0.55rem; }
+	.board-rail.inset .art :global(.badge) { width: 96px !important; }
+	.board-rail.inset .body { padding: 0.85rem 0.65rem 0.55rem; }
+	.board-rail.inset h3 { font-size: 1.15rem; }
 </style>

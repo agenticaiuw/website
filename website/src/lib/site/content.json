@@ -351,6 +351,7 @@
 				"meeting": "Sun, Dec 6, 1:00–3:00 PM · Wisconsin Entrepreneurship Hub 2nd floor (1403 University Ave)",
 				"photos": [
 					"https://hub.agenticaiuw.com/api/site/photo/944f53fc-fba8-4493-a90c-281653664769",
+					"https://hub.agenticaiuw.com/api/site/photo/8682b393-4226-4aaf-b1dc-ec45919456c5",
 					"https://hub.agenticaiuw.com/api/site/photo/0b737d7d-bb5c-4d92-b874-127fb3ce85c4"
 				]
 			},
@@ -545,6 +546,13 @@
 				"group": "Oct 12 Browser Team",
 				"teamId": 9,
 				"takenAt": "2026-10-12"
+			},
+			{
+				"key": "8682b393-4226-4aaf-b1dc-ec45919456c5",
+				"url": "https://hub.agenticaiuw.com/api/site/photo/8682b393-4226-4aaf-b1dc-ec45919456c5",
+				"group": "Oct 11 Cloud Team",
+				"teamId": 3,
+				"takenAt": "2026-10-11"
 			},
 			{
 				"key": "0b737d7d-bb5c-4d92-b874-127fb3ce85c4",
