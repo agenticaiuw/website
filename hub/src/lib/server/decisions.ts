@@ -8,6 +8,7 @@ import {
 	normalizeDecisionVote,
 	normalizeScope,
 	normalizeStatus,
+	scopeLabel,
 	type DecisionRow,
 	type DecisionScope,
 	type DecisionStatus,
@@ -15,6 +16,7 @@ import {
 	type DecisionVoteRow,
 	type DecisionVoteStats
 } from '../decisions.ts';
+import type { LiveDecisionBlock } from '../agenda-timeboxes.ts';
 import { isExec } from '../perm.ts';
 import type { Viewer } from '../types.ts';
 import { all, first, nowIso, run } from './db.ts';
@@ -650,4 +652,59 @@ export async function promoteRoundToDecision(
 		voteSummary: stats.summary,
 		hasMajority: stats.hasMajority
 	};
+}
+
+/** Hydrates all Decisions linked to a meeting or embedded via data-hub-block="decision" for live inline rendering. */
+export async function meetingDecisionBlocks(
+	db: D1Database,
+	v: Viewer,
+	meetingId: number,
+	agendaHtml = ''
+): Promise<Record<number, LiveDecisionBlock>> {
+	const embeddedIds = new Set<number>();
+	for (const match of agendaHtml.matchAll(/data-hub-block="decision"[^>]*data-id="(\d+)"|data-id="(\d+)"[^>]*data-hub-block="decision"/gi)) {
+		const n = Number(match[1] ?? match[2]);
+		if (Number.isInteger(n) && n > 0) embeddedIds.add(n);
+	}
+	const fromMeeting = await decisionsFromMeeting(db, v, meetingId);
+	const byId = new Map<number, DecisionRow>();
+	for (const d of fromMeeting) byId.set(d.id, d);
+	for (const eid of embeddedIds) {
+		if (!byId.has(eid)) {
+			const extra = await getDecisionById(db, v, eid);
+			if (extra) byId.set(extra.id, extra);
+		}
+	}
+	const out: Record<number, LiveDecisionBlock> = {};
+	const pres = isPresident(v);
+	await Promise.all(
+		[...byId.values()].map(async (d) => {
+			const votes = await listDecisionVotes(db, d.id);
+			const stats = computeVoteStats(votes);
+			const mine = votes.find((row) => row.member_id === v.id) ?? null;
+			out[d.id] = {
+				id: d.id,
+				title: d.title,
+				rule: d.rule,
+				scope: d.scope,
+				scopeLabel: scopeLabel(d),
+				status: d.status,
+				decidedHow: d.decided_how,
+				ownerName: d.owner_name ?? '',
+				stats,
+				myVote: mine ? { vote: mine.vote, reason: mine.reason } : null,
+				votes: votes.map((row) => ({
+					id: row.id,
+					memberId: row.member_id,
+					name: row.member_name,
+					vote: row.vote,
+					reason: row.reason
+				})),
+				canVote: canVoteOnDecision(v, d) && d.status !== 'superseded' && d.status !== 'retired',
+				canManage: canManageDecision(v, d),
+				isPresident: pres
+			};
+		})
+	);
+	return out;
 }

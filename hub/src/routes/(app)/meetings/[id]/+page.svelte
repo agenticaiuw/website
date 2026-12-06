@@ -415,7 +415,7 @@
 		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
-		gap: 10px 16px;
+		gap: 8px 16px;
 		padding: 10px 24px;
 		background: color-mix(in srgb, var(--surface) 94%, var(--bg));
 		border-bottom: 1px solid var(--line);
@@ -423,19 +423,24 @@
 		backdrop-filter: blur(12px);
 	}
 	.present-meta {
-		display: flex;
+		display: inline-flex;
 		flex-wrap: wrap;
 		align-items: baseline;
-		gap: 6px 12px;
-		font-size: 0.96rem;
+		gap: 4px 10px;
+		font-size: 0.94rem;
+		min-width: 0;
 	}
 	.present-tabs {
+		width: auto !important;
+		flex: 0 0 auto;
 		margin: 0 !important;
+		display: inline-flex !important;
 	}
 	.present-controls {
 		display: inline-flex;
 		align-items: center;
 		gap: 6px;
+		flex: 0 0 auto;
 	}
 	.present-stage {
 		width: min(1060px, 100%);

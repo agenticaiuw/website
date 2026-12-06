@@ -97,6 +97,12 @@ export function sanitizeDocHtml(html: string): string {
 			if (type !== 'checkbox') return '';
 			attrs.push('type="checkbox"');
 			if (hasBoolAttr(rawAttrs, 'checked')) attrs.push('checked="checked"');
+		} else if (tag === 'div') {
+			const blockKind = (readAttr(rawAttrs, 'data-hub-block') ?? '').trim();
+			const blockId = (readAttr(rawAttrs, 'data-id') ?? '').trim();
+			if ((blockKind === 'ask' || blockKind === 'decision') && /^\d+$/.test(blockId)) {
+				attrs.push(`data-hub-block="${blockKind}"`, `data-id="${blockId}"`);
+			}
 		}
 
 		return attrs.length ? `<${tag} ${attrs.join(' ')}>` : `<${tag}>`;

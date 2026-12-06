@@ -328,10 +328,10 @@
 			if (onStartVote) {
 				list.push({
 					id: 'live-vote',
-					label: 'Quick Vote (live)',
-					hint: 'Everyone privately taps 👍 Agree / ✋ Tweak / 👎 Concern, then reveal all',
-					badge: 'Live',
-					keywords: ['vote', 'thumb', 'poll', 'decide', 'consensus', 'live'],
+					label: 'Embed proposed Decision',
+					hint: 'Write a Decision beforehand (Not confirmed) — vote with reasoning & confirm inside agenda',
+					badge: 'Embed',
+					keywords: ['decision', 'vote', 'proposal', 'rule', 'confirm', 'embed'],
 					run: () => {
 						onClose();
 						onStartVote(cleanedLine);
@@ -341,10 +341,10 @@
 			if (onStartInput) {
 				list.push({
 					id: 'live-input',
-					label: 'Collect Answers (live)',
-					hint: 'Everyone writes 1 short answer privately, then reveal & upvote together',
-					badge: 'Live',
-					keywords: ['ask', 'answers', 'silent', 'input', 'write', 'brainstorm', 'live'],
+					label: 'Embed Ask (question)',
+					hint: 'Write a question beforehand or live — answers stay hidden inside the agenda until Reveal',
+					badge: 'Embed',
+					keywords: ['ask', 'question', 'answers', 'silent', 'input', 'embed'],
 					run: () => {
 						onClose();
 						onStartInput(cleanedLine);

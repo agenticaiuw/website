@@ -29,6 +29,7 @@
 		activeTimerVisibleInAgenda?: boolean;
 		onInsertNotes?: (html: string) => void;
 		onLiveStateChange?: (state: {
+			snap: MeetingLiveSnapshot;
 			timer: LiveTimerState;
 			remainingSec: number;
 			canManage: boolean;
@@ -123,6 +124,7 @@
 	// Push live state up to MeetingAgenda + AgendaDocEditor (single polling loop, zero duplicate requests).
 	$effect(() => {
 		onLiveStateChange?.({
+			snap,
 			timer,
 			remainingSec: liveRemainingSec,
 			canManage,
@@ -201,6 +203,38 @@
 			}
 		} catch {
 			// Ignore transient polling errors.
+		}
+	}
+
+	export async function postAction(payload: Record<string, unknown>): Promise<boolean> {
+		return postLive(payload);
+	}
+
+	export async function createEmbeddedBlock(
+		payload: Record<string, unknown>
+	): Promise<number | null> {
+		busy = true;
+		errMsg = '';
+		try {
+			const res = await fetch(`/meetings/${meetingId}/live`, {
+				method: 'POST',
+				headers: { 'content-type': 'application/json', accept: 'application/json' },
+				body: JSON.stringify(payload)
+			});
+			const data = (await res.json().catch(() => null)) as
+				| (MeetingLiveSnapshot & { createdId?: number; error?: string })
+				| null;
+			if (!res.ok) {
+				errMsg = data?.error || 'Could not create block.';
+				return null;
+			}
+			if (data) applySnapshot(data);
+			return typeof data?.createdId === 'number' && data.createdId > 0 ? data.createdId : null;
+		} catch {
+			errMsg = 'Network error — try again.';
+			return null;
+		} finally {
+			busy = false;
 		}
 	}
 

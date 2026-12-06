@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { onDestroy, onMount, tick } from 'svelte';
-	import { Editor } from '@tiptap/core';
+	import { mount, onDestroy, onMount, tick, unmount } from 'svelte';
+	import { Editor, Node } from '@tiptap/core';
 	import { DOMSerializer } from '@tiptap/pm/model';
 	import { TextSelection } from '@tiptap/pm/state';
 	import Image from '@tiptap/extension-image';
@@ -16,6 +16,7 @@
 		type LiveTimerState
 	} from '$lib/agenda-timeboxes';
 	import { renderInline } from '$lib/markdown';
+	import InlineAgendaBlock, { type LiveBlockStore } from './InlineAgendaBlock.svelte';
 	import SlashMenu from './SlashMenu.svelte';
 
 	let {
@@ -37,6 +38,10 @@
 		liveTimer = null,
 		liveRemainingSec = 0,
 		canManageLive = false,
+		liveBlockStore,
+		onLivePost,
+		onCreateAskBlock,
+		onCreateDecisionBlock,
 		onChange,
 		onSaveNow,
 		onActionCreated,
@@ -68,6 +73,10 @@
 		liveTimer?: LiveTimerState | null;
 		liveRemainingSec?: number;
 		canManageLive?: boolean;
+		liveBlockStore?: LiveBlockStore;
+		onLivePost?: (payload: Record<string, unknown>) => Promise<boolean>;
+		onCreateAskBlock?: (prompt: string) => Promise<number | null>;
+		onCreateDecisionBlock?: (title: string, rule: string) => Promise<number | null>;
 		onChange?: (nextHtml: string, immediate?: boolean) => void;
 		onSaveNow?: () => void;
 		onActionCreated?: () => void;
@@ -91,6 +100,7 @@
 
 	type ItemSlot = {
 		key: string;
+		index: number;
 		top: number;
 		title: string;
 		minutes: number | null;
@@ -98,6 +108,103 @@
 	let itemSlots = $state<ItemSlot[]>([]);
 	let openSlotKey = $state<string | null>(null);
 	let slotCustomMin = $state(5);
+
+	// Minimal inline composer for embedding an Ask or Proposed Decision right at the cursor!
+	let inlineComposer = $state<'none' | 'ask' | 'decision'>('none');
+	let composerTitle = $state('');
+	let composerRule = $state('');
+	let composerBusy = $state(false);
+	let composerErr = $state('');
+
+	export function openInlineComposer(kind: 'ask' | 'decision', prefill = '') {
+		inlineComposer = kind;
+		composerTitle = prefill.trim().slice(0, 200);
+		composerRule = '';
+		composerErr = '';
+	}
+
+	async function submitInlineComposer(e: SubmitEvent) {
+		e.preventDefault();
+		if (composerBusy || !composerTitle.trim()) return;
+		composerBusy = true;
+		composerErr = '';
+		try {
+			if (inlineComposer === 'ask' && onCreateAskBlock) {
+				const createdId = await onCreateAskBlock(composerTitle.trim());
+				if (createdId) {
+					insertAgendaBlock('ask', createdId);
+					inlineComposer = 'none';
+					composerTitle = '';
+				} else {
+					composerErr = 'Could not create question.';
+				}
+			} else if (inlineComposer === 'decision' && onCreateDecisionBlock) {
+				const createdId = await onCreateDecisionBlock(composerTitle.trim(), composerRule.trim());
+				if (createdId) {
+					insertAgendaBlock('decision', createdId);
+					inlineComposer = 'none';
+					composerTitle = '';
+					composerRule = '';
+				} else {
+					composerErr = 'Could not create proposed decision.';
+				}
+			}
+		} finally {
+			composerBusy = false;
+		}
+	}
+
+	/** Saves or clears a custom [Xm] timer directly on the given top-level agenda item. */
+	function saveItemTimer(slotIndex: number, minutes: number | null) {
+		const ed = editor;
+		if (!ed || readOnly) return;
+		let seen = 0;
+		let targetStart = -1;
+		// eslint-disable-next-line @typescript-eslint/no-explicit-any
+		let targetNode: any = null;
+		ed.state.doc.forEach((topChild, topOffset) => {
+			if (topChild.type.name !== 'taskList') return;
+			topChild.forEach((li, liOffset) => {
+				if (li.type.name !== 'taskItem') return;
+				if (seen === slotIndex) {
+					targetStart = topOffset + 1 + liOffset;
+					targetNode = li;
+				}
+				seen++;
+			});
+		});
+		if (!targetNode || targetStart < 0) return;
+		const tr = ed.state.tr;
+		const timeRe = /\s*(?:\[\d{1,3}\s*(?:m|min|mins|minute|minutes)\]|(?:\(\s*~?\s*\d{1,3}\s*(?:m|min|mins|minute|minutes)\s*\)))/gi;
+		const edits: Array<{ from: number; to: number }> = [];
+		// eslint-disable-next-line @typescript-eslint/no-explicit-any
+		targetNode.descendants((child: any, relPos: number) => {
+			if (!child.isText || !child.text) return;
+			let m: RegExpExecArray | null;
+			timeRe.lastIndex = 0;
+			while ((m = timeRe.exec(child.text))) {
+				const from = targetStart + 1 + relPos + m.index;
+				edits.push({ from, to: from + m[0].length });
+			}
+		});
+		for (let i = edits.length - 1; i >= 0; i--) {
+			tr.delete(edits[i].from, edits[i].to);
+		}
+		if (minutes && minutes >= 1 && minutes <= 180) {
+			const updatedLi = tr.doc.nodeAt(targetStart);
+			const firstP = updatedLi?.firstChild;
+			if (firstP && firstP.isTextblock) {
+				const insertPos = targetStart + 1 + 1 + firstP.content.size;
+				tr.insertText(` [${minutes}m]`, insertPos);
+			}
+		}
+		ed.view.dispatch(tr);
+		const next = normalizeHtml(ed.getHTML());
+		lastSynced = next;
+		onChange?.(next, true);
+		openSlotKey = null;
+		requestAnimationFrame(measureItemSlots);
+	}
 
 	const hasLiveTimer = $derived(
 		!!(liveTimer && (liveTimer.durationSec > 0 || !!liveTimer.endsAt || liveTimer.remainingSec > 0))
@@ -133,7 +240,7 @@
 			const minutes = extractItemTimeboxMinutes(li.textContent ?? '');
 			const rect = li.getBoundingClientRect();
 			const top = Math.max(0, Math.round(rect.top - stageRect.top + 6));
-			next.push({ key: `slot-${idx}`, top, title, minutes });
+			next.push({ key: `slot-${idx}`, index: idx, top, title, minutes });
 		});
 		itemSlots = next;
 		checkActiveSlotVisibility();
@@ -405,6 +512,16 @@
 		onChange?.(next, true);
 	}
 
+	/** Inserts an embedded interactive Ask or Proposed Decision card directly at the cursor position and saves immediately. */
+	export function insertAgendaBlock(kind: 'ask' | 'decision', blockId: number) {
+		const ed = editor;
+		if (!ed || readOnly || blockId < 1) return;
+		ed.chain().focus().insertContent({ type: 'agendaBlock', attrs: { kind, blockId } }).run();
+		const next = normalizeHtml(ed.getHTML());
+		lastSynced = next;
+		onChange?.(next, true);
+	}
+
 	function appendAgendaItem() {
 		const ed = editor;
 		if (!ed || readOnly) return;
@@ -436,6 +553,70 @@
 		const initialHtml = toEditorHtml(value);
 		lastSynced = normalizeHtml(initialHtml);
 
+		const AgendaBlockNode = Node.create({
+			name: 'agendaBlock',
+			group: 'block',
+			atom: true,
+			selectable: true,
+			addAttributes() {
+				return {
+					kind: { default: 'ask' },
+					blockId: { default: 0 }
+				};
+			},
+			parseHTML() {
+				return [
+					{
+						tag: 'div[data-hub-block]',
+						getAttrs: (el) => {
+							if (!(el instanceof HTMLElement)) return false;
+							const k = el.getAttribute('data-hub-block');
+							const bid = Number(el.getAttribute('data-id') || 0);
+							if ((k !== 'ask' && k !== 'decision') || !Number.isInteger(bid) || bid < 1) return false;
+							return { kind: k, blockId: bid };
+						}
+					}
+				];
+			},
+			renderHTML({ node }) {
+				return ['div', { 'data-hub-block': String(node.attrs.kind || 'ask'), 'data-id': String(node.attrs.blockId || 0) }];
+			},
+			addNodeView() {
+				return ({ node, getPos, editor: viewEd }) => {
+					const dom = document.createElement('div');
+					dom.className = 'agenda-block-host';
+					let mounted: Record<string, unknown> | null = null;
+					if (liveBlockStore && onLivePost) {
+						mounted = mount(InlineAgendaBlock, {
+							target: dom,
+							props: {
+								kind: node.attrs.kind === 'decision' ? 'decision' : 'ask',
+								blockId: Number(node.attrs.blockId || 0),
+								store: liveBlockStore,
+								onPost: onLivePost,
+								onRemove: readOnly
+									? undefined
+									: () => {
+											const pos = typeof getPos === 'function' ? getPos() : null;
+											if (typeof pos === 'number') {
+												viewEd.chain().focus().deleteRange({ from: pos, to: pos + node.nodeSize }).run();
+											}
+										}
+							}
+						});
+					}
+					return {
+						dom,
+						stopEvent: () => true,
+						ignoreMutation: () => true,
+						destroy() {
+							if (mounted) unmount(mounted);
+						}
+					};
+				};
+			}
+		});
+
 		const ed = new Editor({
 			element: mountEl,
 			editable: !readOnly,
@@ -460,6 +641,7 @@
 					inline: false,
 					allowBase64: false
 				}),
+				AgendaBlockNode,
 				Placeholder.configure({
 					placeholder: placeholder || (mode === 'during' ? 'Take notes… (type / to link Hub pages, people, or tasks)' : 'Start typing… (type / to insert Hub links, tasks, or headings)')
 				})
@@ -779,6 +961,25 @@
 					onmousedown={(e) => e.preventDefault()}
 					onclick={() => editor && openSlashMenu(editor)}
 				>/ Insert</button>
+				{#if enableItemLive && canManageLive && onCreateAskBlock && onCreateDecisionBlock}
+					<span class="tb-sep" aria-hidden="true"></span>
+					<button
+						type="button"
+						class="tb-btn tb-text"
+						class:active={inlineComposer === 'ask'}
+						title="Embed a question right at your cursor (prepare beforehand or live)"
+						onmousedown={(e) => e.preventDefault()}
+						onclick={() => (inlineComposer = inlineComposer === 'ask' ? 'none' : 'ask')}
+					>+ Ask</button>
+					<button
+						type="button"
+						class="tb-btn tb-text"
+						class:active={inlineComposer === 'decision'}
+						title="Embed a Proposed Decision (Not confirmed) right at your cursor"
+						onmousedown={(e) => e.preventDefault()}
+						onclick={() => (inlineComposer = inlineComposer === 'decision' ? 'none' : 'decision')}
+					>+ Decision</button>
+				{/if}
 			</div>
 			</div>
 		</div>
@@ -796,6 +997,33 @@
 		{#if uploadError}
 			<p class="gdoc-upload-err">{uploadError}</p>
 		{/if}
+	{/if}
+
+	{#if inlineComposer !== 'none' && !readOnly}
+		<form class="inline-composer" onsubmit={submitInlineComposer}>
+			<input
+				type="text"
+				maxlength="200"
+				required
+				placeholder={inlineComposer === 'ask'
+					? 'Question to embed at cursor (answers stay hidden until you click Reveal)…'
+					: 'Proposed decision title (embeds as Not confirmed — vote & confirm inside agenda)…'}
+				bind:value={composerTitle}
+			/>
+			{#if inlineComposer === 'decision'}
+				<input
+					type="text"
+					maxlength="400"
+					placeholder="Optional exact rule wording…"
+					bind:value={composerRule}
+				/>
+			{/if}
+			<button type="submit" class="btn small primary" disabled={composerBusy || !composerTitle.trim()}>
+				{composerBusy ? 'Adding…' : inlineComposer === 'ask' ? 'Embed question' : 'Embed decision'}
+			</button>
+			<button type="button" class="btn small ghost" onclick={() => (inlineComposer = 'none')}>Cancel</button>
+			{#if composerErr}<span class="gdoc-upload-err">{composerErr}</span>{/if}
+		</form>
 	{/if}
 
 	<div class="gdoc-stage" bind:this={stageEl}>
@@ -843,7 +1071,7 @@
 										<button
 											type="button"
 											class="item-start-pill"
-											title="Start {slot.minutes} min timer for this item"
+											title="Start {slot.minutes}m timer"
 											onclick={(e) => { e.stopPropagation(); triggerItemTimer(slot, slot.minutes!); }}
 										>
 											<span class="item-play" aria-hidden="true">▶</span>
@@ -852,10 +1080,10 @@
 										<button
 											type="button"
 											class="item-more-btn"
-											title="Timer options, Quick Vote, or Collect Answers for this item"
+											title="Edit or remove timer"
 											aria-expanded={isOpen}
 											onclick={(e) => toggleSlotMenu(slot, e)}
-										>⋯</button>
+										>✎</button>
 									</div>
 								{:else}
 									<span class="item-time-tag">{slot.minutes}m</span>
@@ -864,11 +1092,11 @@
 								<button
 									type="button"
 									class="item-add-pill"
-									title="Optional timer, Quick Vote, or Collect Answers for this item"
+									title="Set optional timer for this item"
 									aria-expanded={isOpen}
 									onclick={(e) => toggleSlotMenu(slot, e)}
 								>
-									<span aria-hidden="true">⏱</span>
+									<span aria-hidden="true">+</span>
 									<span class="item-add-label">Timer</span>
 								</button>
 							{/if}
@@ -876,53 +1104,36 @@
 							{#if isOpen && canManageLive}
 								<!-- svelte-ignore a11y_click_events_have_key_events -->
 								<!-- svelte-ignore a11y_no_static_element_interactions -->
-								<div class="item-popover" onclick={(e) => e.stopPropagation()}>
-									<div class="item-pop-head">
-										<strong>Optional timer</strong>
-										<span class="item-pop-sub">{slot.title}</span>
-									</div>
-									<div class="item-pop-presets">
-										{#each [2, 3, 5, 10, 15] as mins}
-											<button type="button" class="item-pop-chip" onclick={() => triggerItemTimer(slot, mins)}>{mins}m</button>
-										{/each}
-									</div>
-									<form
-										class="item-pop-custom"
-										onsubmit={(e) => {
-											e.preventDefault();
-											triggerItemTimer(slot, slotCustomMin);
+								<form
+									class="item-popover item-pop-slim"
+									onclick={(e) => e.stopPropagation()}
+									onsubmit={(e) => {
+										e.preventDefault();
+										const m = Math.max(1, Math.min(180, Math.round(Number(slotCustomMin)) || 5));
+										saveItemTimer(slot.index, m);
+									}}
+								>
+									<input type="number" min="1" max="180" bind:value={slotCustomMin} aria-label="Minutes" />
+									<span class="item-pop-unit">min</span>
+									<button type="submit" class="btn small">Save</button>
+									<button
+										type="button"
+										class="btn small primary"
+										onclick={() => {
+											const m = Math.max(1, Math.min(180, Math.round(Number(slotCustomMin)) || 5));
+											saveItemTimer(slot.index, m);
+											triggerItemTimer(slot, m);
 										}}
-									>
-										<input type="number" min="1" max="180" bind:value={slotCustomMin} aria-label="Minutes" />
-										<span class="item-pop-unit">min</span>
-										<button type="submit" class="btn small primary">Start</button>
-									</form>
-									<div class="item-pop-divider"></div>
-									<div class="item-pop-actions">
+									>Start</button>
+									{#if slot.minutes !== null}
 										<button
 											type="button"
-											class="item-pop-action"
-											onclick={() => {
-												openSlotKey = null;
-												onStartVote?.(slot.title);
-											}}
-										>
-											<span>👍 Quick Vote</span>
-											<small>Agree / Tweak / Concern (hidden until reveal)</small>
-										</button>
-										<button
-											type="button"
-											class="item-pop-action"
-											onclick={() => {
-												openSlotKey = null;
-												onStartInput?.(slot.title);
-											}}
-										>
-											<span>💬 Collect Answers</span>
-											<small>Private 1-line answers, then reveal &amp; upvote</small>
-										</button>
-									</div>
-								</div>
+											class="btn small ghost"
+											title="Remove timer from item"
+											onclick={() => saveItemTimer(slot.index, null)}
+										>×</button>
+									{/if}
+								</form>
 							{/if}
 						</div>
 					{/if}
@@ -1054,6 +1265,44 @@
 		color: var(--fg);
 	}
 
+	.inline-composer {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 6px;
+		padding: 8px 10px;
+		border-radius: 9px;
+		border: 1px solid var(--line-strong);
+		background: color-mix(in srgb, var(--surface-2) 85%, var(--bg));
+	}
+	.inline-composer input {
+		flex: 1 1 200px;
+		min-width: 0;
+		height: 30px;
+		padding: 0 9px;
+		border-radius: 6px;
+		border: 1px solid var(--line);
+		background: var(--bg);
+		color: var(--fg);
+		font: 400 0.86rem/1.2 var(--sans);
+	}
+	.item-pop-slim {
+		width: auto !important;
+		flex-direction: row !important;
+		align-items: center;
+		padding: 6px 8px !important;
+		gap: 5px !important;
+	}
+	.item-pop-slim input {
+		width: 56px;
+		height: 28px;
+		padding: 0 6px;
+		border-radius: 6px;
+		border: 1px solid var(--line);
+		background: var(--bg);
+		color: var(--fg);
+		font: 600 0.82rem/1 var(--mono);
+	}
 	.gdoc-stage {
 		position: relative;
 	}

@@ -41,11 +41,30 @@ export type LiveTimerState = {
 	expired: boolean;
 };
 
+export type LiveDecisionBlock = {
+	id: number;
+	title: string;
+	rule: string;
+	scope: string;
+	scopeLabel: string;
+	status: 'proposed' | 'active' | 'superseded' | 'retired';
+	decidedHow: string;
+	ownerName: string;
+	stats: { agree: number; tweak: number; disagree: number; total: number; hasMajority: boolean; summary: string };
+	myVote: { vote: 'agree' | 'tweak' | 'disagree'; reason: string } | null;
+	votes: Array<{ id: number; memberId: number; name: string; vote: 'agree' | 'tweak' | 'disagree'; reason: string }>;
+	canVote: boolean;
+	canManage: boolean;
+	isPresident: boolean;
+};
+
 export type MeetingLiveSnapshot = {
 	serverNow: string;
 	canManage: boolean;
 	timer: LiveTimerState;
 	activeRound: LiveRoundState | null;
+	roundsById?: Record<number, LiveRoundState>;
+	decisionsById?: Record<number, LiveDecisionBlock>;
 	recentRounds: Array<{
 		id: number;
 		kind: 'input' | 'vote';

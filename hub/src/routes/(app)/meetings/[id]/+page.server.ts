@@ -10,7 +10,7 @@ import { canEdit as canEditKb, pagesFor as kbPagesFor } from '$lib/server/knowle
 import { mayCheckIn, meetingTiming } from '$lib/server/meeting-content';
 import { loadMeeting } from '$lib/server/meeting-access';
 import { getMeetingLiveSnapshot } from '$lib/server/meeting-live';
-import { decisionsFromMeeting } from '$lib/server/decisions';
+import { decisionsFromMeeting, meetingDecisionBlocks } from '$lib/server/decisions';
 import {
 	attendanceHistory,
 	cadence,
@@ -110,7 +110,7 @@ export const load: PageServerLoad = async ({ params, url, locals: { env, viewer:
 	const today = todayIn(zone);
 	const editable = canEditMeeting(v, m);
 	const canManageLive = editable || v.id === m.host_id || v.id === m.cohost_id || v.leadOf.size > 0;
-	const [rosterRows, actions, people, toRemind, content, attendance, summary, series, updates, pastSeries, checklist, decisions, readableKb, callPresence, liveState, ratifiedDecisions] = await Promise.all([
+	const [rosterRows, actions, people, toRemind, content, attendance, summary, series, updates, pastSeries, checklist, decisions, readableKb, callPresence, liveState, ratifiedDecisions, decisionsById] = await Promise.all([
 		rosterFor(db, m),
 		all<TaskRow>(db, `${TASK_SELECT} WHERE t.meeting_id = ? ORDER BY t.status = 'open' DESC, t.due_date, a.name`, m.id),
 		editable ? activeMembers(db) : Promise.resolve([] as Member[]),
@@ -144,7 +144,8 @@ export const load: PageServerLoad = async ({ params, url, locals: { env, viewer:
 					.catch(() => ({ count: 0, peers: [] }))
 			: Promise.resolve({ count: 0, peers: [] }),
 		getMeetingLiveSnapshot(db, m.id, v.id, canManageLive),
-		decisionsFromMeeting(db, v, m.id)
+		decisionsFromMeeting(db, v, m.id),
+		meetingDecisionBlocks(db, v, m.id, m.agenda)
 	]);
 	const kbPages = await Promise.all(
 		readableKb.map(async (p) => ({
@@ -195,7 +196,7 @@ export const load: PageServerLoad = async ({ params, url, locals: { env, viewer:
 		decisions,
 		kbPages,
 		callPeers: callPresence.peers,
-		liveState,
+		liveState: { ...liveState, decisionsById },
 		ratifiedDecisions,
 		autoJoin: url.searchParams.get('join') === '1',
 		attendance: {

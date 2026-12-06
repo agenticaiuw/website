@@ -3,10 +3,12 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import { cleanItemTitle, extractAgendaTimeboxes, extractItemTimeboxMinutes, formatCountdown, roundToNoteHtml } from '../src/lib/agenda-timeboxes.ts';
+import { sanitizeDocHtml } from '../src/lib/doc-html.ts';
 import {
 	adjustMeetingTimer,
 	clearMeetingTimer,
 	closeMeetingRound,
+	createEmbeddedAsk,
 	getMeetingLiveSnapshot,
 	pauseMeetingTimer,
 	resumeMeetingTimer,
@@ -169,4 +171,17 @@ test('silent input hides text until reveal and supports upvoting after reveal', 
 	assert.equal(snap.activeRound!.entries[0].name, 'Yuliia');
 	assert.equal(snap.activeRound!.entries[0].upvotes, 2);
 	assert.equal(snap.activeRound!.entries[0].iUpvoted, true);
+});
+
+test('embedded Ask and Decision blocks survive HTML sanitization and hydrate in roundsById without opening bottom dock', async () => {
+	const clean = sanitizeDocHtml('<p>Topic</p><div data-hub-block="ask" data-id="12" onclick="alert(1)"></div><div data-hub-block="decision" data-id="5"></div><div data-hub-block="bad" data-id="9"></div>');
+	assert.match(clean, /<div data-hub-block="ask" data-id="12"><\/div>/);
+	assert.match(clean, /<div data-hub-block="decision" data-id="5"><\/div>/);
+	assert.doesNotMatch(clean, /onclick|data-hub-block="bad"/);
+
+	const db = setupDb();
+	const askId = await createEmbeddedAsk(db, 86, 1, 'What should we improve on the Hub?');
+	const snap = await getMeetingLiveSnapshot(db, 86, 1, true);
+	assert.equal(snap.activeRound, null);
+	assert.equal(snap.roundsById?.[askId]?.prompt, 'What should we improve on the Hub?');
 });

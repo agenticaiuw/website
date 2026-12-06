@@ -133,7 +133,7 @@ export async function getMeetingLiveSnapshot(
 ): Promise<MeetingLiveSnapshot> {
 	const [state, rounds] = await Promise.all([
 		first<StateRow>(db, 'SELECT * FROM meeting_live_state WHERE meeting_id = ?', meetingId).catch(() => null),
-		all<RoundRow>(db, 'SELECT * FROM meeting_rounds WHERE meeting_id = ? ORDER BY id DESC LIMIT 12', meetingId).catch(() => [])
+		all<RoundRow>(db, 'SELECT * FROM meeting_rounds WHERE meeting_id = ? ORDER BY id DESC LIMIT 40', meetingId).catch(() => [])
 	]);
 	const roundIds = rounds.map((r) => r.id);
 	const entryRows = roundIds.length
@@ -154,8 +154,12 @@ export async function getMeetingLiveSnapshot(
 		byRound.set(e.round_id, list);
 	}
 
+	const roundsById: Record<number, LiveRoundState> = {};
+	for (const r of rounds) {
+		roundsById[r.id] = formatRound(r, byRound.get(r.id) ?? [], viewerId);
+	}
 	const activeRow = state?.active_round_id ? rounds.find((r) => r.id === state.active_round_id) ?? null : null;
-	const activeRound = activeRow ? formatRound(activeRow, byRound.get(activeRow.id) ?? [], viewerId) : null;
+	const activeRound = activeRow ? roundsById[activeRow.id] ?? null : null;
 
 	const recentRounds = rounds
 		.filter((r) => r.id !== activeRow?.id)
@@ -178,6 +182,7 @@ export async function getMeetingLiveSnapshot(
 		canManage,
 		timer: computeTimer(state, nowMs),
 		activeRound,
+		roundsById,
 		recentRounds
 	};
 }
@@ -261,6 +266,26 @@ export async function clearMeetingTimer(db: D1Database, meetingId: number) {
 		 WHERE meeting_id = ?`,
 		meetingId
 	);
+}
+
+/** Creates an embedded Ask block inside the agenda (can be written beforehand or live; stays inline without hijacking the bottom dock). */
+export async function createEmbeddedAsk(
+	db: D1Database,
+	meetingId: number,
+	memberId: number,
+	prompt: string
+): Promise<number> {
+	const cleanPrompt = prompt.trim().slice(0, 240);
+	if (!cleanPrompt) throw new Error('Enter a question.');
+	const created = await first<{ id: number }>(
+		db,
+		"INSERT INTO meeting_rounds (meeting_id, kind, prompt, created_by) VALUES (?, 'input', ?, ?) RETURNING id",
+		meetingId,
+		cleanPrompt,
+		memberId
+	);
+	if (!created) throw new Error('Could not create question.');
+	return created.id;
 }
 
 export async function startMeetingRound(

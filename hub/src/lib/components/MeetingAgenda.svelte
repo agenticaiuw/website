@@ -6,6 +6,7 @@
 	import type { Content, Revision } from '$lib/meetings';
 	import type { MeetingRow } from '$lib/types';
 	import AgendaDocEditor from './AgendaDocEditor.svelte';
+	import type { LiveBlockStore } from './InlineAgendaBlock.svelte';
 	import MeetingLiveBar from './MeetingLiveBar.svelte';
 
 	let {
@@ -139,13 +140,35 @@
 	let liveBar = $state<MeetingLiveBar | null>(null);
 	const agendaTimeboxes = $derived(extractAgendaTimeboxes(displayedAgenda));
 
-	// Synced live timer & permissions pushed from the single MeetingLiveBar instance.
+	// Synced live timer & embedded block store pushed from the single MeetingLiveBar instance.
 	let liveTimerState = $state<LiveTimerState | null>(null);
 	let liveRemainingSec = $state(0);
 	let canManageLive = $state(false);
-	let hasLiveRound = $state(false);
-	let recentRoundsCount = $state(0);
 	let activeTimerVisibleInAgenda = $state(false);
+	let liveBlockStore = $state<LiveBlockStore>({
+		snap: {
+			serverNow: '',
+			canManage: false,
+			timer: { label: '', durationSec: 0, endsAt: '', remainingSec: 0, running: false, expired: false },
+			activeRound: null,
+			roundsById: {},
+			decisionsById: {},
+			recentRounds: []
+		},
+		inPresent: false,
+		rosterCount: 0
+	});
+
+	$effect(() => {
+		liveBlockStore.inPresent = presenting;
+		liveBlockStore.rosterCount = roster.length;
+	});
+
+	$effect(() => {
+		if (liveState && !liveBlockStore.snap.serverNow) {
+			liveBlockStore.snap = liveState;
+		}
+	});
 
 	function insertLiveNotes(html: string) {
 		if (agendaEditor) {
@@ -155,8 +178,8 @@
 		}
 	}
 
-	function launchLiveRound(kind: 'input' | 'vote', prompt = '') {
-		liveBar?.openRoundLauncher(kind, prompt);
+	function launchInlineBlock(kind: 'ask' | 'decision', prefill = '') {
+		agendaEditor?.openInlineComposer(kind, prefill);
 	}
 
 	function launchLiveTimer(label = '') {
@@ -409,7 +432,7 @@
 					</div>
 				{/if}
 				{#if missingUpdates.length > 0 && canEditUpdates}
-					<details class="present-missing-updates" open={shownUpdates.length === 0}>
+					<details class="present-missing-updates" open>
 						<summary class="present-missing-summary">
 							Not submitted yet ({missingUpdates.length})
 						</summary>
@@ -498,22 +521,6 @@
 			{/if}
 		</div>
 		<div class="agenda-controls">
-			{#if canManageLive}
-				<button
-					type="button"
-					class="btn small ghost"
-					onclick={() => launchLiveRound('vote')}
-					title="Run a Quick Vote or Collect Answers live on everyone’s screen"
-				>{hasLiveRound ? 'New vote / ask' : 'Vote / Ask'}</button>
-				{#if recentRoundsCount > 0}
-					<button
-						type="button"
-						class="btn small ghost"
-						onclick={() => liveBar?.toggleHistory()}
-						title="View or reopen earlier votes & answers"
-					>Rounds ({recentRoundsCount})</button>
-				{/if}
-			{/if}
 			<div class="seg mode-toggle" role="group" aria-label="What you’re writing">
 				<button type="button" class:active={mode === 'before'} aria-pressed={mode === 'before'} onclick={() => (mode = 'before')}>Agenda</button>
 				<button type="button" class:active={mode === 'during'} class:during-btn={mode === 'during'} aria-pressed={mode === 'during'} onclick={() => (mode = 'during')}>Notes</button>
@@ -523,6 +530,8 @@
 			{/if}
 		</div>
 	</div>
+
+	{@render writtenUpdatesBlock(presenting)}
 
 	<AgendaDocEditor
 		bind:this={agendaEditor}
@@ -541,11 +550,15 @@
 		liveTimer={liveTimerState}
 		{liveRemainingSec}
 		{canManageLive}
+		{liveBlockStore}
+		onLivePost={(payload) => liveBar ? liveBar.postAction(payload) : Promise.resolve(false)}
+		onCreateAskBlock={(prompt) => liveBar ? liveBar.createEmbeddedBlock({ action: 'ask_create', prompt }) : Promise.resolve(null)}
+		onCreateDecisionBlock={(title, rule) => liveBar ? liveBar.createEmbeddedBlock({ action: 'decision_create', title, rule }) : Promise.resolve(null)}
 		onChange={handleDocChange}
 		onSaveNow={flushSave}
 		onActionCreated={() => invalidateAll().catch(() => {})}
-		onStartVote={(prompt) => launchLiveRound('vote', prompt)}
-		onStartInput={(prompt) => launchLiveRound('input', prompt)}
+		onStartVote={(prompt) => launchInlineBlock('decision', prompt)}
+		onStartInput={(prompt) => launchInlineBlock('ask', prompt)}
 		onStartTimer={(label) => launchLiveTimer(label)}
 		onStartItemTimer={(mins, label) => liveBar?.startTimer(mins, label)}
 		onPauseTimer={() => liveBar?.pauseTimer()}
@@ -566,16 +579,14 @@
 			{activeTimerVisibleInAgenda}
 			onInsertNotes={insertLiveNotes}
 			onLiveStateChange={(st) => {
+				liveBlockStore.snap = st.snap;
 				liveTimerState = st.timer;
 				liveRemainingSec = st.remainingSec;
 				canManageLive = st.canManage;
-				hasLiveRound = st.hasRound;
-				recentRoundsCount = st.recentCount;
 			}}
 		/>
 	{/if}
 
-	{@render writtenUpdatesBlock(presenting)}
 	{@render children?.()}
 </section>
 
@@ -646,9 +657,10 @@
 		gap: 10px;
 	}
 	.agenda-updates-below {
-		margin-top: 8px;
-		padding-top: 14px;
-		border-top: 1px solid var(--line);
+		margin-top: 2px;
+		margin-bottom: 10px;
+		padding-bottom: 14px;
+		border-bottom: 1px solid var(--line);
 	}
 	.agenda-updates-summary {
 		display: flex;
@@ -730,8 +742,10 @@
 		padding: 12px 14px;
 	}
 	.present-updates {
-		margin-top: 28px;
-		padding-top: 24px;
+		margin-top: 0;
+		margin-bottom: 22px;
+		padding-bottom: 20px;
+		border-bottom: 1px solid var(--line);
 	}
 	.add-note-btn {
 		font-size: 0.78rem;
