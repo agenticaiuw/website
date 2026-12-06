@@ -26,7 +26,7 @@
 		<li data-reveal class="card member">
 			<div class="art" class:has-photo={!!m.photo} style:--tile={TILE[m.subteam] ?? 'var(--surface-2)'}>
 				{#if m.photo}
-					<img src={m.photo} alt={m.name} width="320" height="320" loading="lazy" decoding="async" class="portrait" />
+					<img src={m.photo.startsWith('/') ? `${m.photo}?v=2` : m.photo} alt={m.name} width="320" height="320" loading="lazy" decoding="async" class="portrait" />
 				{:else}
 					<Badge size={128} prop={m.subteam} mood={['business', 'ux', 'design'].includes(m.subteam) ? 'happy' : 'rest'} />
 				{/if}
