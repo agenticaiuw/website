@@ -43,6 +43,15 @@
 			</div>
 		</div>
 		<h3>{e.name}</h3>
+		{#if e.photos.length}
+			<div class="ev-photos" class:multi={e.photos.length > 1}>
+				{#each e.photos as src (src)}
+					<div class="ev-photo">
+						<img {src} alt="" loading="lazy" decoding="async" />
+					</div>
+				{/each}
+			</div>
+		{/if}
 		{#if e.body}<p class="body">{e.body}</p>{/if}
 	</li>
 {/snippet}
@@ -126,7 +135,11 @@
 	.kind { padding: 0.15rem 0.7rem; font-size: 0.8rem; text-transform: lowercase; }
 	.when { font-size: 0.92rem; line-height: 1.4; color: var(--muted); }
 	h3 { margin-top: clamp(0.6rem, 1.6svh, 0.9rem); font-family: var(--font-sans); font-size: clamp(1.15rem, min(1.6vw, 2.9svh), 1.35rem); font-weight: 800; line-height: 1.2; letter-spacing: -0.015em; }
-	.body { margin-top: 0.3rem; font-size: clamp(0.95rem, min(1.15vw, 2.1svh), 1rem); line-height: 1.5; color: var(--muted); }
+	.ev-photos { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; margin-top: 0.6rem; }
+	.ev-photos.multi { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	.ev-photo { aspect-ratio: 4 / 3; border-radius: var(--r-sm); overflow: hidden; background: var(--surface-2); border: 1px solid var(--line); }
+	.ev-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+	.body { margin-top: 0.45rem; font-size: clamp(0.95rem, min(1.15vw, 2.1svh), 1rem); line-height: 1.5; color: var(--muted); }
 	.past-list { --rail-card: clamp(17rem, 25vw, 22.5rem); }
 	.past-list :global(.event) { background: transparent; box-shadow: none; }
 	.past-list :global(.date-stamp) { background: var(--surface-2); color: var(--fg); box-shadow: none; transform: none; }

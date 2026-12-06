@@ -65,6 +65,8 @@ export type Member = {
 	major?: string;
 	/** GitHub username, without the @. */
 	github?: string;
+	/** LinkedIn profile URL. */
+	linkedin?: string;
 	active: number;
 	available_hours?: number | null;
 	/** The site owner: highest authority. Set by hand in the database. */

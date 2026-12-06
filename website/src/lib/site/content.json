@@ -316,6 +316,7 @@
 				"meeting": "Sun, Dec 6, 2:00–4:00 PM · Wisconsin Entrepreneurship Hub 2nd floor (1403 University Ave)",
 				"photos": [
 					"https://hub.agenticaiuw.com/api/site/photo/17fa4479-8f9d-4320-84b7-d816b7f157b6",
+					"https://hub.agenticaiuw.com/api/site/photo/28144197-b8af-4b92-b9f7-c9bf2a435e5b",
 					"https://hub.agenticaiuw.com/api/site/photo/1d60f8dd-cf5c-497e-842c-1ff163f53b05"
 				]
 			},
@@ -437,7 +438,16 @@
 					"https://hub.agenticaiuw.com/api/site/photo/342fc192-5b31-44b0-85d6-401a1e0ac809"
 				]
 			}
-		]
+		],
+		"linkedinByName": {
+			"Evan Liu": "https://www.linkedin.com/in/evan1liu/",
+			"Joslyn DeGuzman": "https://www.linkedin.com/in/joslyn-deguzman/",
+			"Ryan Khalili": "https://www.linkedin.com/in/ryan-khalili/",
+			"Anand Indukuri": "https://www.linkedin.com/in/anandindukuri/",
+			"Ife Solarin": "https://www.linkedin.com/in/ifesol/",
+			"Bala Shukla": "https://www.linkedin.com/in/bala-shukla/",
+			"Zahra Moosani": "https://www.linkedin.com/in/zahramoosani/"
+		}
 	},
 	"events": {
 		"heading": "Events",
@@ -464,7 +474,11 @@
 				"kind": "Fair",
 				"name": "Fall 2026 Student Organization Fair",
 				"location": "Kohl Center",
-				"body": "We had a table both nights to meet students and answer questions about the club."
+				"body": "We had a table both nights to meet students and answer questions about the club.",
+				"photos": [
+					"https://hub.agenticaiuw.com/api/site/photo/8ad55f3b-3b78-4c10-a08d-aa9c9dd28b3f",
+					"https://hub.agenticaiuw.com/api/site/photo/7d5b44c4-d0a8-41e7-bc6f-d7e7f65befd3"
+				]
 			},
 			{
 				"date": "2026-09-15",
@@ -482,7 +496,11 @@
 				"kind": "Kickoff",
 				"name": "Fall kickoff meeting",
 				"location": "",
-				"body": "Members met the team, saw what we’re building and found their starting point."
+				"body": "Members met the team, saw what we’re building and found their starting point.",
+				"photos": [
+					"https://hub.agenticaiuw.com/api/site/photo/8ad55f3b-3b78-4c10-a08d-aa9c9dd28b3f",
+					"https://hub.agenticaiuw.com/api/site/photo/7d5b44c4-d0a8-41e7-bc6f-d7e7f65befd3"
+				]
 			}
 		]
 	},
@@ -548,6 +566,13 @@
 				"takenAt": "2026-10-12"
 			},
 			{
+				"key": "28144197-b8af-4b92-b9f7-c9bf2a435e5b",
+				"url": "https://hub.agenticaiuw.com/api/site/photo/28144197-b8af-4b92-b9f7-c9bf2a435e5b",
+				"group": "Oct 12 Browser Team",
+				"teamId": 9,
+				"takenAt": "2026-10-12"
+			},
+			{
 				"key": "8682b393-4226-4aaf-b1dc-ec45919456c5",
 				"url": "https://hub.agenticaiuw.com/api/site/photo/8682b393-4226-4aaf-b1dc-ec45919456c5",
 				"group": "Oct 11 Cloud Team",
@@ -573,6 +598,20 @@
 				"url": "https://hub.agenticaiuw.com/api/site/photo/5d53951c-c599-47db-afee-ffc20de7eaf9",
 				"group": "Fall 2026 Club Kickoff",
 				"teamId": 1,
+				"takenAt": "2026-09-17"
+			},
+			{
+				"key": "8ad55f3b-3b78-4c10-a08d-aa9c9dd28b3f",
+				"url": "https://hub.agenticaiuw.com/api/site/photo/8ad55f3b-3b78-4c10-a08d-aa9c9dd28b3f",
+				"group": "Fall 2026 Club Kickoff",
+				"teamId": null,
+				"takenAt": "2026-09-17"
+			},
+			{
+				"key": "7d5b44c4-d0a8-41e7-bc6f-d7e7f65befd3",
+				"url": "https://hub.agenticaiuw.com/api/site/photo/7d5b44c4-d0a8-41e7-bc6f-d7e7f65befd3",
+				"group": "Fall 2026 Club Kickoff",
+				"teamId": null,
 				"takenAt": "2026-09-17"
 			},
 			{

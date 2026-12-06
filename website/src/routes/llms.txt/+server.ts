@@ -44,7 +44,7 @@ ${social.filter((s) => s.href).map((s) => `- ${s.name}: ${s.href}`).join('\n')}
 ${valuesBlock}${supportersBlock}
 ## Teams
 
-${work.subteams.items.map((t) => [`### ${t.name}`, '', t.line, `Page: ${siteUrl}/teams/${t.k}/`, ...(t.goals.length ? ['', `${work.subteams.goalsLabel}:`, ...t.goals.map((g) => `- ${g}`)] : [])].join('\n')).join('\n\n')}
+${work.subteams.items.map((t) => [`### ${t.name}`, ...(t.line ? ['', t.line] : []), `Page: ${siteUrl}/teams/#${t.k}`, ...(t.goals.length ? ['', `${work.subteams.goalsLabel}:`, ...t.goals.map((g) => `- ${g}`)] : [])].join('\n')).join('\n\n')}
 
 ## Founding board
 

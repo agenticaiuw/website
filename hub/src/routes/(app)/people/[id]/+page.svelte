@@ -18,14 +18,15 @@
 	const v = $derived(data.viewer);
 	const p = $derived(data.person);
 	const back = $derived(`/people/${p.id}`);
-	// The pieces of the line under the name, in order; GitHub and teams are clickable links.
-	type Part = { text: string; github?: boolean; teams?: boolean };
+	// The pieces of the line under the name, in order; GitHub, LinkedIn, and teams are clickable links.
+	type Part = { text: string; github?: boolean; linkedin?: boolean; teams?: boolean };
 	const parts = $derived(
 		[
 			(isExec(v) || data.self) && p.email ? { text: p.email } : null,
 			p.major ? { text: p.major } : null,
 			p.discord ? { text: `Discord: ${p.discord}` } : null,
 			p.github ? { text: p.github, github: true } : null,
+			p.linkedin ? { text: p.linkedin, linkedin: true } : null,
 			data.memberships.length ? { text: '', teams: true } : null
 		].filter((x): x is Part => !!x)
 	);
@@ -37,7 +38,7 @@
 	{/snippet}
 </PageHead>
 {#snippet sub()}
-	{#each parts as part, i}{#if i}{' · '}{/if}{#if part.github}<span class="nowrap">GitHub: <a href="https://github.com/{encodeURIComponent(part.text)}" rel="noopener">{part.text}</a></span>{:else if part.teams}{#each data.memberships as t, j}{#if j}{', '}{/if}<a href="/teams/{t.id}">{t.name}</a>{#if t.is_lead || t.team_title}{' '}({[t.is_lead && 'lead', t.team_title].filter(Boolean).join(', ')}){/if}{/each}{:else}{part.text}{/if}{/each}
+	{#each parts as part, i}{#if i}{' · '}{/if}{#if part.github}<span class="nowrap">GitHub: <a href="https://github.com/{encodeURIComponent(part.text)}" rel="noopener">{part.text}</a></span>{:else if part.linkedin}<span class="nowrap"><a href={part.text} target="_blank" rel="noopener noreferrer">LinkedIn ↗</a></span>{:else if part.teams}{#each data.memberships as t, j}{#if j}{', '}{/if}<a href="/teams/{t.id}">{t.name}</a>{#if t.is_lead || t.team_title}{' '}({[t.is_lead && 'lead', t.team_title].filter(Boolean).join(', ')}){/if}{/each}{:else}{part.text}{/if}{/each}
 {/snippet}
 {#if isExec(v) || data.self}
 	<div class="stats">
@@ -119,6 +120,7 @@
 					<Field label="Major"><input name="major" maxlength={120} value={p.major ?? ''} /></Field>
 					<Field label="Discord"><input name="discord" maxlength={100} value={p.discord} /></Field>
 					<Field label="GitHub"><input name="github" maxlength={100} value={p.github} /></Field>
+					<Field label="LinkedIn"><input name="linkedin" type="url" maxlength={300} placeholder="https://www.linkedin.com/in/..." value={p.linkedin} /></Field>
 					{#if data.rolesOk}
 						<Choice
 							name="role"

@@ -199,7 +199,7 @@ const nextMeetings = (db: D1Database) => nextTeamMeetings(db, CLUB_TIMEZONE).cat
 
 /** What the website is built from: the newest version of each section, teams with their people from the hub. */
 export async function siteFeed(db: D1Database, origin = 'https://hub.agenticaiuw.com') {
-	const [content, teams, board, execTeam, liveTeamCount, majorsInfo, rawDiscord, rawMailing, meetings, photos, hubEvents] = await Promise.all([
+	const [content, teams, board, execTeam, memberLinks, liveTeamCount, majorsInfo, rawDiscord, rawMailing, meetings, photos, hubEvents] = await Promise.all([
 		siteContent(db),
 		hubTeams(db),
 		boardPeople(db),
@@ -207,6 +207,10 @@ export async function siteFeed(db: D1Database, origin = 'https://hub.agenticaiuw
 			db,
 			"SELECT id, name, COALESCE(description, '') AS description FROM teams WHERE kind = 'exec' AND archived = 0 ORDER BY id LIMIT 1"
 		).catch(() => null),
+		all<{ name: string; linkedin: string }>(
+			db,
+			"SELECT name, TRIM(linkedin) AS linkedin FROM members WHERE active = 1 AND TRIM(COALESCE(linkedin, '')) != ''"
+		).catch(() => []),
 		projectTeamMemberCount(db),
 		distinctMajorsInfo(db),
 		getMeta(db, LIVE_STAT_KEY.discord).catch(() => null),
@@ -281,7 +285,15 @@ export async function siteFeed(db: D1Database, origin = 'https://hub.agenticaiuw
 			...(execPhotos.length ? { photos: execPhotos } : {})
 		});
 	}
-	content.sections.teams = { ...withPeople, items: teamItems };
+	const linkedinByName: Record<string, string> = {};
+	for (const row of memberLinks) {
+		if (/^https?:\/\/([a-z0-9-]+\.)?linkedin\.com\//i.test(row.linkedin)) linkedinByName[row.name] = row.linkedin;
+	}
+	for (const bm of boardMembers) {
+		const url = typeof (bm as Record<string, unknown>).linkedin === 'string' ? String((bm as Record<string, unknown>).linkedin).trim() : '';
+		if (url && /^https?:\/\/([a-z0-9-]+\.)?linkedin\.com\//i.test(url) && !linkedinByName[bm.name]) linkedinByName[bm.name] = url;
+	}
+	content.sections.teams = { ...withPeople, items: teamItems, linkedinByName };
 	// Merge Hub meetings marked publish_website = 1 with manually curated website events (deduped by date + title).
 	if (hubEvents.length) {
 		const existing = Array.isArray(sections.events?.items) ? (sections.events.items as Record<string, unknown>[]) : [];
@@ -296,6 +308,27 @@ export async function siteFeed(db: D1Database, origin = 'https://hub.agenticaiuw
 		}
 		merged.sort((a, b) => String(a.date ?? '').localeCompare(String(b.date ?? '')));
 		sections.events = { ...sections.events, items: merged };
+	}
+	// Attach website-enabled non-team photos whose photo_group matches an event (e.g. "Fall 2026 Club Kickoff" -> "Fall kickoff meeting").
+	const eventPhotos = photos.filter((p) => !p.teamId && p.group);
+	if (eventPhotos.length && Array.isArray(sections.events?.items)) {
+		const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+		const stop = new Set(['2026', '2027', 'club', 'meeting', 'event', 'student', 'organization', 'the', 'and', 'for']);
+		const tokens = (s: string) => norm(s).split(' ').filter((w) => w.length >= 3 && !stop.has(w));
+		sections.events = {
+			...sections.events,
+			items: (sections.events.items as Record<string, unknown>[]).map((ev) => {
+				const evToks = new Set(tokens(String(ev.name ?? '')));
+				if (!evToks.size) return ev;
+				const matched = eventPhotos
+					.filter((p) => {
+						const pToks = tokens(p.group);
+						return pToks.some((t) => evToks.has(t));
+					})
+					.map((p) => p.url);
+				return matched.length ? { ...ev, photos: matched } : ev;
+			})
+		};
 	}
 	sections.photos = { items: photos };
 	sections.majors = majorsInfo;

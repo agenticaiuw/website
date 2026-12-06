@@ -9,6 +9,7 @@ import { memberPasskeys } from '$lib/server/passkeys';
 import { BOARD_SQL, boardPerson, type BoardRow } from '$lib/server/people';
 import { canManageRoles, isExec, isOwner } from '$lib/server/perm';
 import { sectionData } from '$lib/server/site/store';
+import { rebuildWebsiteQuietly } from '$lib/server/website';
 import type { AttendanceStatus, MeetingRow, Role, TaskRow, Team } from '$lib/types';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -78,7 +79,13 @@ export const load: PageServerLoad = async ({ params, locals: { env, viewer: v } 
 	const boardCards = Array.isArray(boardSection?.data?.members) ? (boardSection.data.members as Record<string, unknown>[]) : [];
 	const onBoard = boardCards.some((m) => Number(m.member) === row.id || (!m.member && String(m.name ?? '') === row.name));
 	// Email and stats are for execs and the person themself.
-	const person = { ...boardPerson(row), email: exec || self ? row.email : '', discord: row.discord, github: row.github ?? '' };
+	const person = {
+		...boardPerson(row),
+		email: exec || self ? row.email : '',
+		discord: row.discord,
+		github: row.github ?? '',
+		linkedin: row.linkedin ?? ''
+	};
 	return {
 		title: row.name,
 		active: 'people' as const,
@@ -122,23 +129,37 @@ export const actions: Actions = {
 		if (role !== person.role && !(await canManageRoles(env.DB, v))) redirect(303, `${back}?error=owner`);
 		const clash = await memberByEmail(env.DB, email);
 		if (clash && clash.id !== person.id) redirect(303, `${back}?error=exists`);
-		const github = str(form.github, 100)
-			.replace(/^@|^https?:\/\/(www\.)?github\.com\//i, '')
-			.replace(/\/.*$/, '');
+		const github =
+			form.github === undefined
+				? (person.github ?? '')
+				: str(form.github, 100)
+						.replace(/^@|^https?:\/\/(www\.)?github\.com\//i, '')
+						.replace(/\/.*$/, '');
 		if (github && !/^[A-Za-z0-9-]{1,39}$/.test(github)) redirect(303, `${back}?error=github`);
+		const rawLinkedin = form.linkedin === undefined ? (person.linkedin ?? '') : str(form.linkedin, 300);
+		const linkedin = rawLinkedin
+			? /^https?:\/\//i.test(rawLinkedin)
+				? rawLinkedin
+				: `https://${rawLinkedin.replace(/^\/+/, '')}`
+			: '';
+		if (linkedin && !/^https?:\/\/([a-z0-9-]+\.)?linkedin\.com\//i.test(linkedin)) redirect(303, `${back}?error=url`);
+		const major = form.major === undefined ? (person.major ?? '') : str(form.major, 120);
+		const discord = form.discord === undefined ? (person.discord ?? '') : str(form.discord, 100);
 		await run(
 			env.DB,
-			'UPDATE members SET name = ?, email = ?, role = ?, title = ?, major = ?, discord = ?, github = ?, active = ? WHERE id = ?',
+			'UPDATE members SET name = ?, email = ?, role = ?, title = ?, major = ?, discord = ?, github = ?, linkedin = ?, active = ? WHERE id = ?',
 			name,
 			email,
 			role,
 			title,
-			str(form.major, 120),
-			str(form.discord, 100),
+			major,
+			discord,
 			github,
+			linkedin,
 			active,
 			person.id
 		);
+		if (linkedin !== (person.linkedin ?? '')) await rebuildWebsiteQuietly(env);
 		if (!active) await run(env.DB, 'DELETE FROM sessions WHERE member_id = ?', person.id);
 		redirect(303, `${back}?ok=saved`);
 	}

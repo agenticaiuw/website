@@ -9,7 +9,7 @@ import fallback from './content.json';
 export type Sections = typeof fallback;
 
 export type Run = { t: string; strong?: boolean; cite?: boolean };
-export type ClubEvent = { date: string; dateEnd?: string; time?: string; kind: string; name: string; location?: string; body: string };
+export type ClubEvent = { date: string; dateEnd?: string; time?: string; kind: string; name: string; location?: string; body: string; photos: string[] };
 export type RecurringSession = { name: string; kind: string; cadence: string; time?: string; location?: string; body: string };
 export type ClubValue = { title: string; body: string };
 export type Supporter = { name: string; role: string; body: string };
@@ -175,7 +175,17 @@ export function buildContent(input: Partial<Sections>) {
 		majors,
 		team,
 		project: { ...s.project, repoHref: safeHref(s.project.repoHref) },
-		work: { subteams: { ...s.teams, items: (s.teams.items as RawTeam[]).map(toTeam(safeHref(s.project.repoHref))) } },
+		work: {
+			subteams: {
+				...s.teams,
+				items: (s.teams.items as RawTeam[]).map(toTeam(safeHref(s.project.repoHref))),
+				linkedinByName: Object.fromEntries(
+					Object.entries((s.teams.linkedinByName ?? {}) as Record<string, unknown>)
+						.filter(([, v]) => typeof v === 'string' && /^https?:\/\//i.test(v))
+						.map(([k, v]) => [k, safeHref(String(v))])
+				)
+			}
+		},
 		events: {
 			...s.events,
 			recurring: (Array.isArray(s.events.recurring) ? s.events.recurring : []).map(
@@ -188,7 +198,18 @@ export function buildContent(input: Partial<Sections>) {
 					body: r.body
 				})
 			),
-			items: s.events.items.map((e: ClubEvent): ClubEvent => ({ date: e.date, dateEnd: opt(e.dateEnd), time: opt(e.time), kind: e.kind, name: e.name, location: opt(e.location), body: e.body }))
+			items: s.events.items.map(
+				(e: Omit<ClubEvent, 'photos'> & { photos?: string[] }): ClubEvent => ({
+					date: e.date,
+					dateEnd: opt(e.dateEnd),
+					time: opt(e.time),
+					kind: e.kind,
+					name: e.name,
+					location: opt(e.location),
+					body: e.body,
+					photos: (e.photos ?? []).filter((u) => typeof u === 'string' && /^https?:\/\//i.test(u)).map(safeHref)
+				})
+			)
 		},
 		join: {
 			...s.join,

@@ -35,7 +35,7 @@
 				<h3>{m.name}</h3>
 				<p class="role">{m.title}</p>
 				<p class="leads-label">Heads</p>
-				<a href="/teams/{m.subteam}/" class="team-link">
+				<a href="/teams/#{m.subteam}" class="team-link">
 					{m.leads} team <span aria-hidden="true">→</span>
 				</a>
 				{#if m.blurb}

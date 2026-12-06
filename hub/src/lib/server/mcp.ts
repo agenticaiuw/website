@@ -1143,9 +1143,14 @@ const TOOLS: ToolEntry[] = [
 		run: async (env, v, args) => {
 			const q = s(args.q, 100).toLowerCase();
 			const exec = isExec(v);
-			const rows = await all<Pick<Member, 'id' | 'name' | 'email' | 'role' | 'title' | 'major' | 'discord' | 'github'>>(
+			const rows = await all<Pick<Member, 'id' | 'name' | 'email' | 'role' | 'title' | 'major' | 'discord' | 'github' | 'linkedin'>>(
 				env.DB,
-				'SELECT id, name, email, role, title, major, discord, github FROM members WHERE active = 1 ORDER BY name COLLATE NOCASE'
+				'SELECT id, name, email, role, title, major, discord, github, linkedin FROM members WHERE active = 1 ORDER BY name COLLATE NOCASE'
+			).catch(() =>
+				all<Pick<Member, 'id' | 'name' | 'email' | 'role' | 'title' | 'major' | 'discord' | 'github'>>(
+					env.DB,
+					'SELECT id, name, email, role, title, major, discord, github FROM members WHERE active = 1 ORDER BY name COLLATE NOCASE'
+				)
 			);
 			const filtered = q
 				? rows.filter((m) => `${m.name} ${exec ? m.email : ''} ${m.title} ${m.major ?? ''}`.toLowerCase().includes(q))
@@ -1161,6 +1166,7 @@ const TOOLS: ToolEntry[] = [
 					major: m.major ?? '',
 					discord: m.discord,
 					github: m.github ?? '',
+					linkedin: m.linkedin ?? '',
 					url: `${env.APP_URL}/people/${m.id}`
 				}))
 			};
@@ -1212,6 +1218,7 @@ const TOOLS: ToolEntry[] = [
 				major: { type: 'string' },
 				discord: { type: 'string' },
 				github: { type: 'string' },
+				linkedin: { type: 'string', description: 'LinkedIn profile URL (https://www.linkedin.com/in/...)' },
 				role: { type: 'string', enum: ['member', 'exec'] },
 				active: { type: 'boolean' }
 			},
@@ -1223,10 +1230,11 @@ const TOOLS: ToolEntry[] = [
 			return dispatch(`/people/${mid}`, {
 				name: s(args.name, 100),
 				email: s(args.email, 200),
-				title: s(args.title, 60),
-				major: s(args.major, 120),
-				discord: s(args.discord, 100),
-				github: s(args.github, 100),
+				...(args.title !== undefined ? { title: s(args.title, 60) } : {}),
+				...(args.major !== undefined ? { major: s(args.major, 120) } : {}),
+				...(args.discord !== undefined ? { discord: s(args.discord, 100) } : {}),
+				...(args.github !== undefined ? { github: s(args.github, 100) } : {}),
+				...(args.linkedin !== undefined ? { linkedin: s(args.linkedin, 300) } : {}),
 				...(args.role ? { role: s(args.role, 20) } : {}),
 				active: args.active === false ? '' : '1'
 			});

@@ -17,7 +17,6 @@ export function ogCards({ vision, project, work, events, partners, join }: Site)
 		home: { path: '/', heading: vision.labelRuns, text: vision.runs },
 		hive: card('/hive', project.title, project.goal),
 		teams: card('/teams', work.subteams.heading, work.subteams.lede),
-		...Object.fromEntries(work.subteams.items.map((t) => [`team-${t.k}`, card(`/teams/${t.k}`, t.name, t.line)])),
 		events: card('/events', events.heading, events.lede),
 		partners: card('/partners', partners.heading, partners.lede),
 		join: card('/join', join.heading, join.lede)

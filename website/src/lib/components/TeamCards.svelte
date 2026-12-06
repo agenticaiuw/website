@@ -3,18 +3,20 @@
 	import Badge from './Badge.svelte';
 	import TeamGrid from './TeamGrid.svelte';
 	import { site } from '$lib/site';
-	import type { TeamLead } from '$lib/site/build';
 	const { work } = site();
 	const teams = work.subteams.items;
-	const andList = (items: string[]) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`);
-	const leadList = (leads: TeamLead[]) => andList(leads.map((l) => (l.title ? `${l.name} (${l.title})` : l.name)));
+	const linkedinOf = (name: string) => work.subteams.linkedinByName?.[name] ?? '';
 
 	/* Every team is listed; the one picked shows in full beside the list.
 	   Without JavaScript every team shows, one after another. */
 	let active = $state(0);
 	let tabs: HTMLButtonElement[] = $state([]);
-	const pick = (i: number, focus = false) => {
+	const pick = (i: number, focus = false, syncHash = true) => {
 		active = (i + teams.length) % teams.length;
+		if (syncHash && typeof window !== 'undefined') {
+			const next = `#${teams[active].k}`;
+			if (location.hash !== next) history.replaceState(null, '', next);
+		}
 		if (focus) tabs[active]?.focus();
 	};
 	const onKey = (e: KeyboardEvent, i: number) => {
@@ -23,10 +25,17 @@
 		e.preventDefault();
 		pick(keys[e.key], true);
 	};
-	/* /teams/#team-<k> (older links to a team) opens on that team. */
+	const syncFromHash = () => {
+		const raw = location.hash.replace(/^#(?:team-)?/, '').toLowerCase();
+		if (!raw) return;
+		const i = teams.findIndex((t) => t.k.toLowerCase() === raw);
+		if (i >= 0) pick(i, false, false);
+	};
+	/* /teams/#<k> (and older /teams/#team-<k>) opens on that team. */
 	onMount(() => {
-		const i = teams.findIndex((t) => `#team-${t.k}` === location.hash);
-		if (i >= 0) pick(i);
+		syncFromHash();
+		window.addEventListener('hashchange', syncFromHash);
+		return () => window.removeEventListener('hashchange', syncFromHash);
 	});
 </script>
 
@@ -39,7 +48,7 @@
 				id="tab-{t.k}"
 				class="tab"
 				aria-selected={active === i}
-				aria-controls="team-{t.k}"
+				aria-controls={t.k}
 				tabindex={active === i ? 0 : -1}
 				bind:this={tabs[i]}
 				onclick={() => pick(i)}
@@ -52,11 +61,8 @@
 	</div>
 
 	{#each teams as t, i (t.k)}
-		<div id="team-{t.k}" class="card panel scroll-mt-24" class:off={active !== i} role="tabpanel" aria-labelledby="tab-{t.k}" tabindex="0">
-			<a href="/teams/{t.k}/" class="name">
-				<span class="min-w-0">{t.name}</span>
-				<span class="go" aria-hidden="true">→</span>
-			</a>
+		<div id={t.k} class="card panel scroll-mt-24" class:off={active !== i} role="tabpanel" aria-labelledby="tab-{t.k}" tabindex="0">
+			<h2 class="name">{t.name}</h2>
 			{#if t.photos.length}
 				<div class="team-photos" class:single={t.photos.length === 1}>
 					{#each t.photos as src (src)}
@@ -75,9 +81,29 @@
 				<div class="cols" class:solo={!t.goals.length}>
 					<div class="about">
 						{#if t.line}<p class="line">{t.line}</p>{/if}
-						{#if t.heads.length}<p class="people"><span class="who">{t.heads.length > 1 ? 'Heads' : 'Head'}</span> {andList(t.heads)}</p>{/if}
-						{#if t.leads.length}<p class="people"><span class="who">{t.leads.length > 1 ? 'Leads' : 'Lead'}</span> {leadList(t.leads)}</p>{/if}
+						{#if t.heads.length}
+							<p class="people">
+								<span class="who">{t.heads.length > 1 ? 'Heads' : 'Head'}</span>
+								{#each t.heads as name, idx (name)}{#if idx}{idx === t.heads.length - 1 ? ' and ' : ', '}{/if}{#if linkedinOf(name)}<a href={linkedinOf(name)} target="_blank" rel="noopener noreferrer" class="person-link">{name}</a>{:else}{name}{/if}{/each}
+							</p>
+						{/if}
+						{#if t.leads.length}
+							<p class="people">
+								<span class="who">{t.leads.length > 1 ? 'Leads' : 'Lead'}</span>
+								{#each t.leads as l, idx (l.name)}{#if idx}{idx === t.leads.length - 1 ? ' and ' : ', '}{/if}{#if linkedinOf(l.name)}<a href={linkedinOf(l.name)} target="_blank" rel="noopener noreferrer" class="person-link">{l.name}</a>{:else}{l.name}{/if}{#if l.title}{' '}({l.title}){/if}{/each}
+							</p>
+						{/if}
 						{#if t.meeting}<p class="people"><span class="who">Next meeting</span> {t.meeting}</p>{/if}
+						{#if t.code.length}
+							<p class="people">
+								<span class="who">{work.subteams.codeLabel}</span>
+								<span class="code-links">
+									{#each t.code as c (c.href)}
+										<a href={c.href} target="_blank" rel="noopener noreferrer">{c.label} ↗</a>
+									{/each}
+								</span>
+							</p>
+						{/if}
 					</div>
 					{#if t.goals.length}
 						<div class="goals-box">
@@ -158,9 +184,6 @@
 	:global(.js) .panel + .panel { margin-top: 0; }
 
 	.name {
-		display: flex;
-		align-items: baseline;
-		gap: 0.75rem;
 		font-family: var(--font-sans);
 		font-size: clamp(1.6rem, min(3vw, 5.4svh), 2.75rem);
 		font-weight: 800;
@@ -168,9 +191,31 @@
 		letter-spacing: -0.03em;
 		color: var(--fg);
 	}
-	.name:hover, .name:focus-visible { color: var(--accent); }
-	.go { color: var(--accent); transition: transform 0.2s ease; }
-	.name:hover .go, .name:focus-visible .go { transform: translateX(4px); }
+	.code-links {
+		display: inline-flex;
+		flex-wrap: wrap;
+		gap: 0.25rem 0.85rem;
+	}
+	.code-links a {
+		font-family: var(--font-display);
+		font-weight: 600;
+		color: var(--accent);
+	}
+	.code-links a:hover, .code-links a:focus-visible {
+		text-decoration: underline;
+		text-underline-offset: 3px;
+	}
+	.person-link {
+		color: var(--fg);
+		text-decoration: underline;
+		text-decoration-color: var(--line-strong);
+		text-underline-offset: 3px;
+		transition: color 0.15s ease, text-decoration-color 0.15s ease;
+	}
+	.person-link:hover, .person-link:focus-visible {
+		color: var(--accent);
+		text-decoration-color: var(--accent);
+	}
 
 	.cols { display: grid; gap: clamp(1rem, 3svh, 1.75rem) clamp(1.5rem, 3vw, 2.75rem); margin-top: clamp(0.9rem, 2.8svh, 1.6rem); }
 	@media (min-width: 900px) { .cols:not(.solo) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); } }
@@ -211,7 +256,7 @@
 	}
 
 	@media (prefers-reduced-motion: reduce) {
-		.go, .tab { transition: none; }
+		.tab { transition: none; }
 		:global(.js) .panel:not(.off) { animation: none; }
 	}
 </style>

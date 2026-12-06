@@ -11,3 +11,17 @@
 /faq        /           301
 /faq/       /           301
 /og.png     /og/home.png 301
+/teams/exec       /teams/#exec       301
+/teams/exec/      /teams/#exec       301
+/teams/hardware   /teams/#hardware   301
+/teams/hardware/  /teams/#hardware   301
+/teams/automation /teams/#automation 301
+/teams/automation/ /teams/#automation 301
+/teams/cloud      /teams/#cloud      301
+/teams/cloud/     /teams/#cloud      301
+/teams/research   /teams/#research   301
+/teams/research/  /teams/#research   301
+/teams/design     /teams/#design     301
+/teams/design/    /teams/#design     301
+/teams/business   /teams/#business   301
+/teams/business/  /teams/#business   301
