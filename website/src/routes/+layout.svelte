@@ -7,16 +7,14 @@
 	import '../app.css';
 	import Nav from '$lib/components/Nav.svelte';
 	import CursorMark from '$lib/components/CursorMark.svelte';
-	import Badge from '$lib/components/Badge.svelte';
 	import SocialIcon from '$lib/components/SocialIcon.svelte';
 	import EmailLink from '$lib/components/EmailLink.svelte';
 	import NewsletterForm from '$lib/components/NewsletterForm.svelte';
-	import { provideSite, richHtml } from '$lib/site';
+	import { provideSite } from '$lib/site';
 
 	let { children, data } = $props();
 	provideSite(() => data.site);
-	const { club, social, contact, newsletter, events, partners, memberHub } = $derived(data.site);
-	const communal = $derived(events.recurring?.[0] ?? null);
+	const { club, social, contact, newsletter, memberHub } = $derived(data.site);
 
 	let still = $state(false);
 	onMount(() => {
@@ -70,108 +68,102 @@
 
 <footer class="site-footer">
 	<div class="shell">
-		<div class="footer-card">
+		<div class="footer-grid">
 			<div class="f-brand">
-				<a href="/" class="f-logo"><CursorMark size={40} /><span>{club.name}</span></a>
+				<a href="/" class="f-logo"><CursorMark size={34} /><span>{club.name}</span></a>
 				<p class="f-motto">{club.motto}</p>
 				<p class="f-meta">{club.university}</p>
-				{#if communal}
-					<p class="f-meta">
-						<strong>{communal.name}</strong><br />
-						{[communal.cadence, communal.time].filter(Boolean).join(' · ')}
-						{#if communal.location}<br />{communal.location}{/if}
-					</p>
-				{/if}
 			</div>
 
-			<div class="f-cols">
-				<div>
-					<h2 class="f-head">Club</h2>
-					<ul class="f-list">
-						<li><a href="/hive/" class="f-link">Hive</a></li>
-						<li><a href="/teams/" class="f-link">Teams</a></li>
-						<li><a href="/events/" class="f-link">Events</a></li>
-						<li><a href="/partners/" class="f-link">Partners</a></li>
-						<li><a href="/join/" class="f-link">Join</a></li>
-						{#if memberHub.href}
-							<li><a href={memberHub.href} target="_blank" rel="noopener noreferrer" class="f-link">{memberHub.label} ↗</a></li>
-						{/if}
-					</ul>
-				</div>
-				<div>
-					<h2 class="f-head">Follow</h2>
-					<ul class="f-list">
-						{#each social as s (s.name)}
-							<li>
-								{#if s.href}
-									<a href={s.href} target="_blank" rel="noopener noreferrer" class="f-link">
-										<SocialIcon name={s.name} />
-										{s.name}
-									</a>
-								{:else}
-									<!-- Add the link in the hub and this becomes a live link. -->
-									<span class="f-link off" title="URL not set yet">
-										<SocialIcon name={s.name} />
-										{s.name}
-									</span>
-								{/if}
-							</li>
-						{/each}
-					</ul>
-				</div>
-				<div class="f-contact">
-					<h2 class="f-head">{contact.heading}</h2>
-					<p>{contact.lede}</p>
-					<span class="f-email"><EmailLink email={contact.email} class="font-semibold" /></span>
-				</div>
+			<div>
+				<h2 class="f-head">Club</h2>
+				<ul class="f-list">
+					<li><a href="/hive/" class="f-link">Hive</a></li>
+					<li><a href="/teams/" class="f-link">Teams</a></li>
+					<li><a href="/events/" class="f-link">Events</a></li>
+					<li><a href="/partners/" class="f-link">Partners</a></li>
+					<li><a href="/join/" class="f-link">Join</a></li>
+				</ul>
 			</div>
 
-			<NewsletterForm text={newsletter} />
+			<div>
+				<h2 class="f-head">Follow</h2>
+				<ul class="f-list">
+					{#each social as s (s.name)}
+						<li>
+							{#if s.href}
+								<a href={s.href} target="_blank" rel="noopener noreferrer" class="f-link">
+									<SocialIcon name={s.name} />
+									{s.name}
+								</a>
+							{:else}
+								<span class="f-link off" title="URL not set yet">
+									<SocialIcon name={s.name} />
+									{s.name}
+								</span>
+							{/if}
+						</li>
+					{/each}
+				</ul>
+			</div>
 
-			<div class="f-badge" aria-hidden="true"><Badge size={150} mood="happy" /></div>
+			<div class="f-contact">
+				<h2 class="f-head">{contact.heading}</h2>
+				<p>{contact.lede}</p>
+				<span class="f-email"><EmailLink email={contact.email} class="font-semibold" /></span>
+			</div>
 		</div>
+
+		<NewsletterForm text={newsletter} />
 
 		<div class="f-bottom">
 			<span>© {new Date().getFullYear()} {club.name}. Founded {club.founded}.</span>
-			{#if partners.supporters.length}
-				<span>{partners.supportersHeading}: {partners.supporters.map((s) => s.name).join(' · ')}</span>
+			{#if memberHub.href}
+				<a href={memberHub.href} target="_blank" rel="noopener noreferrer" class="f-link">{memberHub.label} ↗</a>
 			{/if}
 		</div>
 	</div>
 </footer>
 
 <style>
-	.site-footer { padding: 2rem 0 2.5rem; }
-	.footer-card {
-		position: relative;
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto;
-		gap: 2.5rem 3rem;
-		padding: clamp(1.75rem, 4vw, 2.75rem);
-		padding-right: clamp(1.75rem, 14vw, 12rem);
-		border: 1px solid var(--line);
-		border-radius: var(--r-lg);
-		background: var(--surface);
-		box-shadow: var(--shadow);
+	.site-footer {
+		border-top: 1px solid var(--line);
+		padding: clamp(2.5rem, 6svh, 4rem) 0 clamp(2rem, 4svh, 2.75rem);
+		margin-top: clamp(1rem, 3svh, 2rem);
 	}
-	.f-brand { display: flex; flex-direction: column; gap: 0.7rem; max-width: 22rem; }
-	.f-logo { display: inline-flex; align-items: center; gap: 0.7rem; font-family: var(--font-display); font-size: 1.3rem; font-weight: 700; line-height: 1.2; }
-	.f-motto { font-size: 0.96rem; line-height: 1.5; color: var(--fg); }
-	.f-meta { font-size: 0.88rem; line-height: 1.55; color: var(--muted); }
-	.f-meta strong { color: var(--fg); font-weight: 600; }
-	.f-cols { display: flex; flex-wrap: wrap; gap: 2rem 3rem; }
-	.f-head { font-size: 1.05rem; font-weight: 700; }
-	.f-list { display: grid; gap: 0.6rem; margin-top: 0.9rem; list-style: none; padding: 0; }
-	.f-link { display: inline-flex; align-items: center; gap: 0.55rem; font-size: 0.95rem; color: var(--muted); transition: color 0.2s ease; }
+	.footer-grid {
+		display: grid;
+		grid-template-columns: minmax(14rem, 1.5fr) repeat(2, minmax(7.5rem, 0.85fr)) minmax(13rem, 1.2fr);
+		gap: 2rem clamp(1.5rem, 3vw, 3rem);
+		margin-bottom: clamp(2rem, 4svh, 2.75rem);
+	}
+	.f-brand { display: flex; flex-direction: column; gap: 0.65rem; max-width: 21rem; }
+	.f-logo { display: inline-flex; align-items: center; gap: 0.65rem; font-family: var(--font-display); font-size: 1.2rem; font-weight: 700; line-height: 1.2; }
+	.f-motto { font-size: 0.94rem; line-height: 1.5; color: var(--fg); }
+	.f-meta { font-size: 0.88rem; line-height: 1.5; color: var(--muted); }
+	.f-head { font-size: 0.92rem; font-weight: 700; color: var(--fg); }
+	.f-list { display: grid; gap: 0.55rem; margin-top: 0.85rem; list-style: none; padding: 0; }
+	.f-link { display: inline-flex; align-items: center; gap: 0.55rem; font-size: 0.92rem; color: var(--muted); transition: color 0.16s ease; }
 	.f-link:hover { color: var(--fg); }
 	.f-link.off { color: var(--faint); }
-	.f-contact { max-width: 17rem; }
-	.f-contact p { margin-top: 0.9rem; font-size: 0.95rem; line-height: 1.55; color: var(--muted); }
-	.f-email { display: inline-block; margin-top: 0.6rem; color: var(--accent); }
-	.f-badge { position: absolute; right: clamp(0.5rem, 2vw, 1.75rem); bottom: -0.5rem; transform: rotate(6deg); }
-	.f-bottom { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem 1.5rem; margin-top: 1.25rem; padding-inline: 0.5rem; font-size: 0.9rem; color: var(--muted); }
-	@media (max-width: 860px) {
-		.footer-card { grid-template-columns: minmax(0, 1fr); padding-right: clamp(1.75rem, 4vw, 2.75rem); padding-bottom: 8.5rem; }
-		.f-badge :global(svg) { width: 118px !important; }
+	.f-contact p { margin-top: 0.85rem; font-size: 0.92rem; line-height: 1.55; color: var(--muted); }
+	.f-email { display: inline-block; margin-top: 0.6rem; color: var(--accent); font-size: 0.92rem; }
+	.f-bottom {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem 1.5rem;
+		margin-top: 1.75rem;
+		padding-top: 1.25rem;
+		border-top: 1px solid var(--line);
+		font-size: 0.88rem;
+		color: var(--faint);
+	}
+	@media (max-width: 900px) {
+		.footer-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	}
+	@media (max-width: 560px) {
+		.footer-grid { grid-template-columns: minmax(0, 1fr); }
 	}
 </style>

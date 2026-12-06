@@ -183,7 +183,7 @@
 	}
 
 	/* ---- the picked team ---- */
-	.panel { min-width: 0; padding: clamp(1.25rem, min(2.8vw, 4svh), 2.25rem); background: linear-gradient(140deg, var(--accent-surface), var(--surface) 60%); border-color: var(--accent-border); }
+	.panel { min-width: 0; padding: clamp(1.25rem, min(2.8vw, 4svh), 2.25rem); background: linear-gradient(180deg, color-mix(in oklab, var(--surface-2) 55%, var(--surface)), var(--surface) 45%); border-color: var(--line); }
 	.panel:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 	:global(.js) .panel.off { display: none; }
 	:global(.js) .panel:not(.off) { animation: swap 0.45s var(--ease-out-expo); }

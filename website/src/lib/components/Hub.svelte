@@ -178,10 +178,9 @@
 		<div class="proof-cols" data-reveal>
 			{#if communal}
 				<div class="proof-col">
-					<span class="eyebrow">{[communal.kind, communal.cadence, communal.time].filter(Boolean).join(' · ')}</span>
+					<span class="eyebrow">{[communal.cadence, communal.time].filter(Boolean).join(' · ')}</span>
 					<h2 class="proof-heading">{communal.name}</h2>
-					{#if communal.location}<p class="proof-text">{communal.location}</p>{/if}
-					{#if join.eligibility}<p class="proof-text muted">{join.eligibility}</p>{/if}
+					{#if communal.location}<p class="proof-text muted">{communal.location}</p>{/if}
 					<a href="/teams/" class="proof-link">Teams <span aria-hidden="true">→</span></a>
 				</div>
 			{/if}
@@ -191,20 +190,21 @@
 				<a href={press.href} target="_blank" rel="noopener noreferrer" class="press-headline">
 					{press.headline} <span aria-hidden="true">↗</span>
 				</a>
-				{#if partners.supporters.length}
-					<div class="proof-supporters">
-						<span class="eyebrow">{partners.supportersHeading}</span>
-						<ul class="supporter-list" role="list">
-							{#each partners.supporters as sup (sup.name)}
-								<li>
-									<strong>{sup.name}</strong>{#if sup.role}<span> · {sup.role}</span>{/if}
-								</li>
-							{/each}
-						</ul>
-						<a href="/partners/" class="proof-link">Partners <span aria-hidden="true">→</span></a>
-					</div>
-				{/if}
 			</div>
+
+			{#if partners.supporters.length}
+				<div class="proof-col">
+					<span class="eyebrow">{partners.supportersHeading}</span>
+					<ul class="supporter-list" role="list">
+						{#each partners.supporters as sup (sup.name)}
+							<li>
+								<strong>{sup.name}</strong>{#if sup.role}<span> · {sup.role}</span>{/if}
+							</li>
+						{/each}
+					</ul>
+					<a href="/partners/" class="proof-link">Partners <span aria-hidden="true">→</span></a>
+				</div>
+			{/if}
 		</div>
 	</div>
 </section>
@@ -285,9 +285,9 @@
 
 	/* ---- 2. Hive proof-of-work card ---- */
 	.hive-card {
-		padding: clamp(1.4rem, 3.2vw, 2.5rem);
-		background: linear-gradient(140deg, var(--accent-surface), var(--surface) 62%);
-		border-color: var(--accent-border);
+		padding: clamp(1.5rem, 3.2vw, 2.5rem);
+		background: linear-gradient(180deg, color-mix(in oklab, var(--surface-2) 55%, var(--surface)), var(--surface) 45%);
+		border-color: var(--line);
 	}
 	.hive-top {
 		display: flex;
@@ -643,42 +643,37 @@
 
 	.proof-cols {
 		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: clamp(1.75rem, 4vw, 3.5rem);
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: clamp(1.5rem, 3.5vw, 2.75rem);
 		align-items: start;
 	}
 	.proof-col {
 		display: flex;
 		flex-direction: column;
-		gap: 0.55rem;
+		gap: 0.5rem;
 		min-width: 0;
 	}
-	.proof-col + .proof-col {
-		padding-left: clamp(1.5rem, 3.5vw, 3rem);
-		border-left: 1px solid var(--line);
-	}
-	@media (max-width: 780px) {
+	@media (max-width: 860px) {
 		.proof-cols {
 			grid-template-columns: minmax(0, 1fr);
+			gap: 1.75rem;
 		}
 		.proof-col + .proof-col {
-			padding-left: 0;
-			padding-top: 1.75rem;
-			border-left: 0;
+			padding-top: 1.5rem;
 			border-top: 1px solid var(--line);
 		}
 	}
 	.proof-heading {
 		font-family: var(--font-sans);
-		font-size: clamp(1.35rem, 2.1vw, 1.8rem);
+		font-size: clamp(1.15rem, 1.6vw, 1.35rem);
 		font-weight: 800;
 		letter-spacing: -0.02em;
-		line-height: 1.15;
+		line-height: 1.25;
 		color: var(--fg);
 	}
 	.proof-text {
-		font-size: 0.96rem;
-		line-height: 1.55;
+		font-size: 0.94rem;
+		line-height: 1.5;
 		color: var(--fg);
 	}
 	.proof-text.muted {
@@ -686,30 +681,22 @@
 	}
 	.press-headline {
 		font-family: var(--font-sans);
-		font-size: clamp(1.1rem, 1.55vw, 1.3rem);
-		font-weight: 750;
-		line-height: 1.35;
+		font-size: clamp(1.05rem, 1.45vw, 1.2rem);
+		font-weight: 700;
+		line-height: 1.4;
 		color: var(--fg);
 		transition: color 0.16s ease;
 	}
 	.press-headline:hover {
 		color: var(--accent);
 	}
-	.proof-supporters {
-		display: flex;
-		flex-direction: column;
-		gap: 0.45rem;
-		margin-top: 0.85rem;
-		padding-top: 1rem;
-		border-top: 1px solid var(--line);
-	}
 	.supporter-list {
 		display: grid;
-		gap: 0.35rem;
+		gap: 0.4rem;
 		padding: 0;
 		margin: 0;
 		list-style: none;
-		font-size: 0.94rem;
+		font-size: 0.93rem;
 		line-height: 1.45;
 		color: var(--muted);
 	}

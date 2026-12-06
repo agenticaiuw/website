@@ -357,7 +357,7 @@
 		min-width: 0;
 		padding: clamp(1.1rem, min(2vw, 3.2svh), 1.75rem);
 	}
-	.point:first-child { background: linear-gradient(140deg, var(--accent-surface), var(--surface) 70%); border-color: var(--accent-border); }
+	.point:first-child { background: linear-gradient(180deg, color-mix(in oklab, var(--surface-2) 55%, var(--surface)), var(--surface) 45%); border-color: var(--line); }
 	.num {
 		font-family: var(--font-sans);
 		font-size: clamp(1.9rem, min(3.4vw, 6svh), 3.1rem);

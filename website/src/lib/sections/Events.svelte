@@ -124,7 +124,7 @@
 	.upcoming { margin-top: clamp(0.6rem, 1.8svh, 1.1rem); }
 	.event-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); gap: 1rem; list-style: none; padding: 0; }
 	.event { display: flex; flex-direction: column; min-width: 0; padding: clamp(0.9rem, 2.2svh, 1.4rem) clamp(1rem, 1.6vw, 1.4rem); }
-	.event.recurring { background: linear-gradient(140deg, var(--accent-surface), var(--surface) 70%); border-color: var(--accent-border); }
+	.event.recurring { background: linear-gradient(180deg, color-mix(in oklab, var(--surface-2) 55%, var(--surface)), var(--surface) 45%); border-color: var(--line); }
 	.top { display: flex; align-items: center; gap: 0.9rem; }
 	.date-stamp {
 		display: flex;

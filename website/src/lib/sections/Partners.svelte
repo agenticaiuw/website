@@ -44,7 +44,7 @@
 	@media (min-width: 370px) { .ways { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 	@media (min-width: 1100px) { .ways { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 	.way { display: flex; flex-direction: column; gap: clamp(0.45rem, 1.4svh, 0.75rem); min-width: 0; padding: clamp(1.1rem, min(2vw, 3.2svh), 1.75rem); }
-	.way:first-child { background: linear-gradient(140deg, var(--accent-surface), var(--surface) 70%); border-color: var(--accent-border); }
+	.way:first-child { background: linear-gradient(180deg, color-mix(in oklab, var(--surface-2) 55%, var(--surface)), var(--surface) 45%); border-color: var(--line); }
 	.way h2 { font-family: var(--font-sans); font-size: clamp(1.15rem, min(1.75vw, 3.2svh), 1.6rem); font-weight: 800; line-height: 1.15; letter-spacing: -0.02em; }
 	.way p { font-size: clamp(0.98rem, min(1.15vw, 2.2svh), 1.1rem); line-height: 1.55; color: var(--muted); }
 	.supporters-block { margin-top: clamp(1.4rem, 3.8svh, 2.5rem); }
