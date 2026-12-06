@@ -313,7 +313,7 @@ export async function siteFeed(db: D1Database, origin = 'https://hub.agenticaiuw
 	const eventPhotos = photos.filter((p) => !p.teamId && p.group);
 	if (eventPhotos.length && Array.isArray(sections.events?.items)) {
 		const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-		const stop = new Set(['2026', '2027', 'club', 'meeting', 'event', 'student', 'organization', 'the', 'and', 'for']);
+		const stop = new Set(['2026', '2027', 'fall', 'spring', 'winter', 'summer', 'club', 'meeting', 'event', 'student', 'organization', 'the', 'and', 'for']);
 		const tokens = (s: string) => norm(s).split(' ').filter((w) => w.length >= 3 && !stop.has(w));
 		sections.events = {
 			...sections.events,
