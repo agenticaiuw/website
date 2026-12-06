@@ -1,16 +1,27 @@
 <script lang="ts">
 	import AgentGraph from './AgentGraph.svelte';
-	import PressFeature from './PressFeature.svelte';
-	import Reasons from './Reasons.svelte';
 	import Badge from './Badge.svelte';
-	import { site } from '$lib/site';
-	const { club, vision, stats, reasons } = site();
+	import PhotoLightbox from './PhotoLightbox.svelte';
+	import Rail from './Rail.svelte';
+	import { richHtml, site } from '$lib/site';
+
+	const { club, vision, project, work, photos, whoWeAre, events, join, stats, press, partners } = site();
 	/* The headline's runs cut into words, so each word can come up on its own. */
 	const words = (t: string) => t.split(/(\s+)/);
+
+	const projectTeams = work.subteams.items.filter((t: { k: string }) => t.k !== 'exec');
+	const communal = events.recurring?.[0] ?? null;
+
+	let brokenPhotos = $state<Record<string, boolean>>({});
+	const visiblePhotos = $derived(
+		photos.items
+			.map((p: { url: string }) => p.url)
+			.filter((src: string) => !brokenPhotos[src])
+	);
+	let lightboxIndex = $state<number | null>(null);
 </script>
 
-<!-- The home page is a run of full-screen slides, one idea to a screen. -->
-
+<!-- 1. Hero: claim + vision + direct actions -->
 <section class="slide hero">
 	<div class="graph" aria-hidden="true"><AgentGraph /></div>
 	<div class="fade" aria-hidden="true"></div>
@@ -21,6 +32,10 @@
 		<p class="vision-text" data-hero-after>
 			{#each vision.runs as r, i (i)}{#if r.strong}<strong>{r.t}</strong>{:else}{r.t}{/if}{#if r.cite}<sup class="vision-cite"><a href={vision.source.href} target="_blank" rel="noopener noreferrer" aria-label="Source: {vision.source.label} (opens in a new tab)">[1]</a></sup>{/if}{/each}
 		</p>
+		<div class="hero-actions" data-hero-after>
+			<a href="/join/" class="btn btn-red">Join</a>
+			<a href="/hive/" class="btn btn-ghost">{project.title} <span aria-hidden="true">→</span></a>
+		</div>
 	</header>
 
 	<div class="cue" aria-hidden="true" data-cue>
@@ -30,32 +45,149 @@
 	</div>
 </section>
 
-<!-- How big the community is, and the paper that wrote about it, with the mascot on the clipping. -->
-<section class="slide community">
-	<div class="shell community-inner">
-		<dl class="stats" data-stagger>
-			{#each stats.items as s (s.label)}
-				<!-- dt first for screen readers; the number sits first visually -->
-				<div class="stat" data-reveal>
-					<dt>{s.label}</dt>
-					<dd>{#if s.approx}<span class="approx" aria-hidden="true">~</span><span class="sr-only">nearly </span>{/if}<span data-count={s.n}>{s.n}</span></dd>
+<!-- 2. Proof of work first: Hive + project teams -->
+<section class="home-band hive-band" aria-labelledby="home-hive-heading">
+	<div class="shell">
+		<div class="card hive-card" data-reveal>
+			<div class="hive-top">
+				<div class="hive-id">
+					<img src="/images/hive-icon.png" alt="" width="64" height="64" class="hive-mark" />
+					<div>
+						<p class="eyebrow">{project.eyebrow}</p>
+						<h2 id="home-hive-heading" class="section-h">{project.title}</h2>
+					</div>
 				</div>
-			{/each}
-		</dl>
-		<div class="press" data-zoom>
-			<div class="mascot" aria-hidden="true" data-pop>
-				<Badge size="100%" wave mood="happy" class="mascot-badge" />
+				<div class="hive-ctas">
+					<a href="/hive/" class="btn btn-red btn-sm">{project.title} <span aria-hidden="true">→</span></a>
+					<a href={project.repoHref} target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm">{project.repoCta} <span aria-hidden="true">↗</span></a>
+				</div>
 			</div>
-			<PressFeature />
+
+			<p class="hive-goal">{@html richHtml(project.goal)}</p>
+
+			{#if projectTeams.length}
+				<ul class="team-pills" role="list">
+					{#each projectTeams as t (t.k)}
+						<li>
+							<a href="/teams/#{t.k}" class="team-pill">
+								<span class="pill-badge" aria-hidden="true"><Badge size="100%" prop={t.k} sticker={false} /></span>
+								<span>{t.short}</span>
+							</a>
+						</li>
+					{/each}
+				</ul>
+			{/if}
 		</div>
 	</div>
 </section>
 
-{#if reasons.items.length}
-	<Reasons />
+<!-- 3. Real people in the room (photos) + Who we are (verbatim from Hub) -->
+{#if visiblePhotos.length || whoWeAre.intro.length || whoWeAre.sections.length}
+	<section class="home-band who-band" aria-labelledby="who-heading">
+		{#if visiblePhotos.length}
+			<div class="photos-bleed" data-reveal>
+				<Rail>
+					{#each visiblePhotos as src, pi (src)}
+						<li class="photo-item">
+							<button type="button" class="photo-tile" aria-label="View photo fullscreen" onclick={() => (lightboxIndex = pi)}>
+								<img {src} alt="" loading="lazy" decoding="async" onerror={() => (brokenPhotos[src] = true)} />
+							</button>
+						</li>
+					{/each}
+				</Rail>
+			</div>
+		{/if}
+
+		{#if whoWeAre.intro.length || whoWeAre.sections.length}
+			<div class="shell who-content">
+				{#if whoWeAre.title}
+					<h2 id="who-heading" class="section-h" data-reveal>{whoWeAre.title}</h2>
+				{/if}
+
+				{#if whoWeAre.intro.length}
+					<div class="who-intro" data-reveal>
+						{#each whoWeAre.intro as para, i (i)}
+							<p>{para}</p>
+						{/each}
+					</div>
+				{/if}
+
+				{#if whoWeAre.sections.length}
+					<div class="who-grid" data-stagger>
+						{#each whoWeAre.sections as sec, i (sec.heading)}
+							<article class="card who-card" class:span-full={whoWeAre.sections.length % 2 === 1 && i === whoWeAre.sections.length - 1} data-reveal>
+								<h3>{sec.heading}</h3>
+								{#each sec.paragraphs as p, pi (pi)}
+									<p>{p}</p>
+								{/each}
+							</article>
+						{/each}
+					</div>
+				{/if}
+			</div>
+		{/if}
+	</section>
 {/if}
 
+<!-- 4. In-person meeting + compact credibility strip -->
+<section class="home-band proof-band" aria-label="Community">
+	<div class="shell proof-stack">
+		{#if communal}
+			<div class="card communal-card" data-reveal>
+				<div class="communal-info">
+					<div class="communal-meta">
+						{#if communal.kind}<span class="tag-pill red">{communal.kind}</span>{/if}
+						<span class="communal-when">{[communal.cadence, communal.time, communal.location].filter(Boolean).join(' · ')}</span>
+					</div>
+					<h2>{communal.name}</h2>
+					{#if join.eligibility}<p class="communal-elig">{join.eligibility}</p>{/if}
+				</div>
+				<div class="communal-ctas">
+					<a href="/teams/" class="btn btn-ghost btn-sm">Teams <span aria-hidden="true">→</span></a>
+					<a href="/join/" class="btn btn-red btn-sm">Join <span aria-hidden="true">→</span></a>
+				</div>
+			</div>
+		{/if}
+
+		{#if stats.items.length}
+			<dl class="card stats-bar" data-reveal>
+				{#each stats.items as s (s.label)}
+					<div class="stat-cell">
+						<dt>{s.label}</dt>
+						<dd>{#if s.approx}<span class="approx" aria-hidden="true">~</span><span class="sr-only">nearly </span>{/if}<span data-count={s.n}>{s.n}</span></dd>
+					</div>
+				{/each}
+			</dl>
+		{/if}
+
+		<div class="cred-row" data-reveal>
+			<a href={press.href} target="_blank" rel="noopener noreferrer" class="card cred-card press-mini">
+				<span class="eyebrow">{press.eyebrow} · {press.name}</span>
+				<p class="cred-title">{press.headline}</p>
+				<span class="cred-link">{press.cta} <span aria-hidden="true">↗</span></span>
+			</a>
+
+			{#if partners.supporters.length}
+				<div class="card cred-card supporters-mini">
+					<span class="eyebrow">{partners.supportersHeading}</span>
+					<ul class="supporter-list" role="list">
+						{#each partners.supporters as sup (sup.name)}
+							<li>
+								<strong>{sup.name}</strong>{#if sup.role}<span> · {sup.role}</span>{/if}
+							</li>
+						{/each}
+					</ul>
+					<a href="/partners/" class="cred-link">Partners <span aria-hidden="true">→</span></a>
+				</div>
+			{/if}
+		</div>
+	</div>
+</section>
+
+<PhotoLightbox photos={visiblePhotos} bind:index={lightboxIndex} />
+
 <style>
+	/* ---- 1. Hero ---- */
 	.hero {
 		isolation: isolate;
 		overflow: clip;
@@ -71,10 +203,7 @@
 			radial-gradient(60% 55% at 50% 45%, rgb(var(--glow) / 0.1), transparent 70%),
 			radial-gradient(120% 85% at 50% 45%, transparent 0%, color-mix(in oklab, var(--bg) 70%, transparent) 55%, var(--bg) 100%);
 	}
-
 	.hero-inner { display: flex; flex-direction: column; align-items: center; transform-origin: 50% 40%; }
-	/* Square-cut capitals: this line is the club's claim. It is sized to the
-	   screen's width and its height, so it never runs off either edge. */
 	.headline {
 		font-family: var(--font-sans);
 		font-size: clamp(2.1rem, min(11.5vw, 13svh), 8.5rem);
@@ -89,7 +218,7 @@
 	.word { display: inline-block; }
 	.word.hl { color: var(--accent); }
 	.vision-text {
-		margin-top: clamp(1.25rem, 4svh, 2.5rem);
+		margin-top: clamp(1.25rem, 3.6svh, 2.25rem);
 		max-width: 44rem;
 		font-family: var(--font-sans);
 		font-size: clamp(1.1rem, min(1.7vw, 2.9svh), 1.5rem);
@@ -101,93 +230,345 @@
 	.vision-cite { font-size: 0.5em; line-height: 0; margin-left: 0.1em; }
 	.vision-cite a { color: var(--muted); }
 	.vision-cite a:hover, .vision-cite a:focus-visible { color: var(--accent); }
-
+	.hero-actions {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		gap: 0.75rem;
+		margin-top: clamp(1.4rem, 3.5svh, 2.2rem);
+	}
 	.cue {
 		position: absolute;
 		inset-inline: 0;
-		bottom: clamp(0.75rem, 4svh, 2rem);
+		bottom: clamp(0.75rem, 3.5svh, 1.75rem);
 		width: fit-content;
 		margin-inline: auto;
 		color: var(--muted);
 	}
 	.cue span { display: block; animation: nudge 2.4s ease-in-out infinite; }
-
-	/* ---- community: numbers beside the press clipping ---- */
-	.community-inner {
-		--m: clamp(4.5rem, min(17svh, 30vw), 9.5rem); /* mascot size */
-		display: grid;
-		grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
-		align-items: center;
-		gap: clamp(2rem, 4.5vw, 4.5rem);
-	}
-	/* number and label in two columns shared by every row, so the labels line up */
-	.stats { display: grid; grid-template-columns: auto minmax(0, 1fr); }
-	.stat {
-		display: grid;
-		grid-column: 1 / -1;
-		grid-template-columns: subgrid;
-		align-items: baseline;
-		column-gap: clamp(0.9rem, 2vw, 1.5rem);
-		padding-block: clamp(0.45rem, 2.1svh, 1.2rem);
-		border-top: 1px solid var(--line-strong);
-	}
-	.stat:last-child { border-bottom: 1px solid var(--line-strong); }
-	.stat dd {
-		grid-column: 1;
-		grid-row: 1;
-		justify-self: end;
-		font-family: var(--font-sans);
-		font-size: clamp(2.4rem, min(6.4vw, 11svh), 6.25rem);
-		font-weight: 900;
-		line-height: 1;
-		letter-spacing: -0.045em;
-		font-variant-numeric: tabular-nums;
-		color: var(--fg);
-		white-space: nowrap;
-	}
-	.stat dt {
-		grid-column: 2;
-		grid-row: 1;
-		font-size: clamp(1rem, min(1.6vw, 2.8svh), 1.4rem);
-		font-weight: 600;
-		line-height: 1.3;
-		color: var(--muted);
-	}
-	.approx { margin-right: 0.04em; color: var(--muted); font-weight: 700; }
-
-	.press { position: relative; display: grid; justify-items: center; }
-	/* the mascot perches on the clipping's top corner */
-	.mascot {
-		position: absolute;
-		z-index: 1;
-		top: calc(var(--m) * -0.58);
-		right: clamp(-1rem, -1vw, -0.25rem);
-		width: var(--m);
-	}
-	.mascot :global(.mascot-badge) { position: relative; animation: bob 5s ease-in-out infinite; }
-
-	@keyframes bob {
-		0%, 100% { transform: translateY(0); }
-		50% { transform: translateY(-8px); }
-	}
 	@keyframes nudge {
 		0%, 100% { transform: translateY(0); opacity: 0.6; }
 		50% { transform: translateY(6px); opacity: 1; }
 	}
 
-	@media (max-width: 899px) {
-		/* stacked: leave room above the clipping for the mascot */
-		.community-inner { grid-template-columns: minmax(0, 1fr); gap: calc(var(--m) * 0.58 + 1rem); }
-		.stats { width: 100%; max-width: 34rem; justify-self: center; }
-		.stat { padding-block: clamp(0.4rem, 1.7svh, 1rem); }
-		.stat dd { font-size: clamp(2.6rem, min(13vw, 7svh), 4.5rem); }
+	/* ---- Shared home bands ---- */
+	.home-band {
+		padding-block: clamp(2.5rem, 6svh, 4.75rem);
 	}
-	@media (max-width: 480px) {
-		/* narrow phones: the mascot sits higher so it clears the clipping's top line */
-		.community-inner { gap: calc(var(--m) * 0.74 + 0.75rem); }
-		.mascot { top: calc(var(--m) * -0.74); }
+	.section-h {
+		font-family: var(--font-sans);
+		font-size: clamp(1.75rem, min(3.4vw, 5.5svh), 3rem);
+		font-weight: 900;
+		line-height: 1.05;
+		letter-spacing: -0.03em;
+		color: var(--fg);
 	}
+
+	/* ---- 2. Hive proof-of-work card ---- */
+	.hive-card {
+		padding: clamp(1.4rem, 3.2vw, 2.5rem);
+		background: linear-gradient(140deg, var(--accent-surface), var(--surface) 62%);
+		border-color: var(--accent-border);
+	}
+	.hive-top {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 1rem 1.5rem;
+	}
+	.hive-id {
+		display: flex;
+		align-items: center;
+		gap: 1rem;
+	}
+	.hive-mark {
+		width: clamp(3rem, 5vw, 4rem);
+		height: clamp(3rem, 5vw, 4rem);
+		border-radius: 14px;
+		object-fit: cover;
+		border: 1px solid var(--line-strong);
+		flex: none;
+	}
+	.hive-ctas {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.6rem;
+	}
+	.hive-goal {
+		margin-top: clamp(1.2rem, 3svh, 1.85rem);
+		max-width: 52rem;
+		font-size: clamp(1.1rem, min(1.85vw, 3svh), 1.55rem);
+		line-height: 1.48;
+		color: var(--muted);
+	}
+	.hive-goal :global(strong) {
+		color: var(--fg);
+		font-weight: 800;
+	}
+	.team-pills {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.55rem;
+		margin-top: clamp(1.25rem, 3svh, 2rem);
+		padding: 0;
+		list-style: none;
+	}
+	.team-pill {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.5rem;
+		padding: 0.3rem 0.9rem 0.3rem 0.35rem;
+		border-radius: 999px;
+		border: 1px solid var(--line-strong);
+		background: var(--surface);
+		font-family: var(--font-sans);
+		font-size: 0.95rem;
+		font-weight: 700;
+		color: var(--fg);
+		transition: border-color 0.18s ease, background-color 0.18s ease, transform 0.18s ease;
+	}
+	.team-pill:hover {
+		border-color: var(--accent);
+		background: var(--surface-2);
+		transform: translateY(-1px);
+	}
+	.pill-badge {
+		display: grid;
+		place-items: center;
+		width: 2rem;
+		height: 2rem;
+		padding: 0.12rem;
+		border-radius: 999px;
+		background: var(--surface-2);
+		border: 1px solid var(--line);
+		flex: none;
+	}
+
+	/* ---- 3. Photos rail + Who we are ---- */
+	.photos-bleed {
+		--rail-card: clamp(15.5rem, 26vw, 22rem);
+		margin-bottom: clamp(2.5rem, 6svh, 4.25rem);
+	}
+	.photo-item {
+		list-style: none;
+	}
+	.photo-tile {
+		display: block;
+		width: 100%;
+		padding: 0;
+		aspect-ratio: 4 / 3;
+		border-radius: var(--r-lg);
+		overflow: hidden;
+		border: 1px solid var(--line);
+		background: var(--surface-2);
+		cursor: zoom-in;
+		transition: transform 0.2s ease, border-color 0.2s ease;
+	}
+	.photo-tile:hover {
+		transform: translateY(-2px);
+		border-color: var(--line-strong);
+	}
+	.photo-tile:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
+	}
+	.photo-tile img {
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		display: block;
+	}
+
+	.who-intro {
+		display: grid;
+		gap: 0.95rem;
+		max-width: 50rem;
+		margin-top: clamp(1rem, 2.4svh, 1.5rem);
+		font-size: clamp(1.02rem, 1.35vw, 1.18rem);
+		line-height: 1.65;
+		color: var(--fg);
+	}
+	.who-grid {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: clamp(0.85rem, 1.8vw, 1.25rem);
+		margin-top: clamp(1.5rem, 3.5svh, 2.4rem);
+	}
+	.who-card {
+		display: flex;
+		flex-direction: column;
+		gap: 0.7rem;
+		padding: clamp(1.2rem, 2.2vw, 1.75rem);
+		min-width: 0;
+	}
+	.who-card.span-full {
+		grid-column: 1 / -1;
+	}
+	.who-card h3 {
+		font-family: var(--font-sans);
+		font-size: clamp(1.1rem, 1.55vw, 1.35rem);
+		font-weight: 800;
+		line-height: 1.2;
+		letter-spacing: -0.02em;
+		color: var(--fg);
+	}
+	.who-card p {
+		font-size: clamp(0.95rem, 1.1vw, 1.02rem);
+		line-height: 1.6;
+		color: var(--muted);
+	}
+	@media (max-width: 780px) {
+		.who-grid {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.who-card.span-full {
+			grid-column: auto;
+		}
+	}
+
+	/* ---- 4. In-person + Compact credibility strip ---- */
+	.proof-band {
+		padding-bottom: clamp(3rem, 7svh, 5.5rem);
+	}
+	.proof-stack {
+		display: grid;
+		gap: clamp(0.9rem, 2svh, 1.35rem);
+	}
+	.communal-card {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 1.25rem;
+		padding: clamp(1.25rem, 2.4vw, 1.9rem);
+		background: linear-gradient(140deg, var(--accent-surface), var(--surface) 70%);
+		border-color: var(--accent-border);
+	}
+	.communal-info {
+		min-width: 0;
+		flex: 1 1 20rem;
+	}
+	.communal-meta {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.6rem;
+	}
+	.communal-when {
+		font-size: 0.94rem;
+		color: var(--muted);
+	}
+	.communal-card h2 {
+		margin-top: 0.55rem;
+		font-family: var(--font-sans);
+		font-size: clamp(1.35rem, 2.2vw, 1.85rem);
+		font-weight: 800;
+		letter-spacing: -0.02em;
+		line-height: 1.15;
+	}
+	.communal-elig {
+		margin-top: 0.4rem;
+		font-size: 0.98rem;
+		line-height: 1.5;
+		color: var(--muted);
+	}
+	.communal-ctas {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.6rem;
+		flex: none;
+	}
+
+	.stats-bar {
+		display: grid;
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+		gap: 0.75rem 1.25rem;
+		padding: clamp(1rem, 2vw, 1.4rem) clamp(1.25rem, 2.4vw, 1.8rem);
+	}
+	.stat-cell {
+		display: flex;
+		flex-direction: column-reverse;
+		gap: 0.15rem;
+		min-width: 0;
+	}
+	.stat-cell dd {
+		font-family: var(--font-sans);
+		font-size: clamp(1.65rem, 2.8vw, 2.35rem);
+		font-weight: 900;
+		line-height: 1.05;
+		letter-spacing: -0.04em;
+		font-variant-numeric: tabular-nums;
+		color: var(--fg);
+	}
+	.stat-cell dt {
+		font-size: 0.88rem;
+		line-height: 1.35;
+		color: var(--muted);
+	}
+	.approx { margin-right: 0.04em; color: var(--muted); font-weight: 700; }
+	@media (max-width: 720px) {
+		.stats-bar {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+	}
+
+	.cred-row {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: clamp(0.85rem, 1.8vw, 1.25rem);
+	}
+	@media (max-width: 720px) {
+		.cred-row {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+	.cred-card {
+		display: flex;
+		flex-direction: column;
+		gap: 0.55rem;
+		padding: clamp(1.1rem, 2vw, 1.5rem);
+		min-width: 0;
+		transition: border-color 0.18s ease;
+	}
+	.press-mini:hover {
+		border-color: var(--line-strong);
+	}
+	.cred-title {
+		font-family: var(--font-sans);
+		font-size: clamp(1.02rem, 1.35vw, 1.18rem);
+		font-weight: 750;
+		line-height: 1.35;
+		color: var(--fg);
+	}
+	.supporter-list {
+		display: grid;
+		gap: 0.35rem;
+		padding: 0;
+		margin: 0;
+		list-style: none;
+		font-size: 0.94rem;
+		line-height: 1.45;
+		color: var(--muted);
+	}
+	.supporter-list strong {
+		color: var(--fg);
+		font-weight: 700;
+	}
+	.cred-link {
+		margin-top: auto;
+		padding-top: 0.35rem;
+		font-size: 0.92rem;
+		font-weight: 600;
+		color: var(--accent);
+		align-self: flex-start;
+	}
+	.cred-link:hover, .press-mini:hover .cred-link {
+		text-decoration: underline;
+		text-underline-offset: 3px;
+	}
+
 	@media (prefers-reduced-motion: reduce) {
-		.cue span, .mascot :global(.mascot-badge) { animation: none; }
+		.cue span { animation: none; }
 	}
 </style>

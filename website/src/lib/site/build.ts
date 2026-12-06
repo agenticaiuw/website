@@ -16,6 +16,8 @@ export type Supporter = { name: string; role: string; body: string };
 export type FaqItem = { q: string; a: string };
 export type ClubPhoto = { key: string; url: string; group: string; takenAt?: string };
 export type MajorsInfo = { count: number; sample: string[] };
+export type WhoWeAreSection = { heading: string; paragraphs: string[] };
+export type WhoWeAre = { title: string; intro: string[]; sections: WhoWeAreSection[] };
 /** A team's people come from the hub's own team: its head (the exec on it) and its leads. */
 export type TeamLead = { name: string; title: string };
 /** A folder in the project's repository, linked on GitHub. */
@@ -151,6 +153,19 @@ export function buildContent(input: Partial<Sections>) {
 		count: Number(s.majors?.count) || 0,
 		sample: Array.isArray(s.majors?.sample) ? (s.majors.sample as string[]).filter(Boolean) : []
 	};
+	const rawWho = (s.whoWeAre ?? {}) as Partial<WhoWeAre>;
+	const whoWeAre: WhoWeAre = {
+		title: String(rawWho.title ?? ''),
+		intro: Array.isArray(rawWho.intro) ? rawWho.intro.map(String).filter(Boolean) : [],
+		sections: Array.isArray(rawWho.sections)
+			? rawWho.sections
+					.map((sec) => ({
+						heading: String(sec?.heading ?? ''),
+						paragraphs: Array.isArray(sec?.paragraphs) ? sec.paragraphs.map(String).filter(Boolean) : []
+					}))
+					.filter((sec) => sec.heading && sec.paragraphs.length)
+			: []
+	};
 
 	return {
 		club,
@@ -177,6 +192,7 @@ export function buildContent(input: Partial<Sections>) {
 		},
 		photos: { items: photos },
 		majors,
+		whoWeAre,
 		team,
 		project: { ...s.project, repoHref: safeHref(s.project.repoHref) },
 		work: {

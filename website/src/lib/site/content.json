@@ -620,5 +620,61 @@
 			"Biology",
 			"Engineering Physics"
 		]
+	},
+	"whoWeAre": {
+		"title": "Who we are",
+		"intro": [
+			"Agentic AI UW is a project-based club where we learn, build and experiment with how modern AI and agents could fundamentally change the way we interact with computers and do work.",
+			"We're now under a period of rapid transition in the computing industry. We begin to have more and more sophisticated digital intelligences (agents) that we can summon with pure natural languages. These agents can help us build projects, automate tasks, experiment with ideas, invent and discover, and ultimately help each individual achieves whatever hopes and dreams they have.",
+			"There are now so many possibilities of what we can build with AI, and this is exactly the time where college students like us can come in and make a dent in the universe similar to Steve Jobs, Steve Wozniak, Bill Gates, and Paul Allen during the transition from Mainframes to Personal Computers. This club is the best place to be in UW-Madison if you want to stay in the loop where we're transitioning into the Age of Agents."
+		],
+		"sections": [
+			{
+				"heading": "We're Curious and We Prioritize Learning",
+				"paragraphs": [
+					"It's okay to try something and not having concrete results to deliver as long as you shared what went wrong with the entire club, so people don't repeat your mistakes.",
+					"\"Curiosity comes from not being able to bear the burden of not knowing things.\" — Evan Liu",
+					"“Knowledge which is acquired under compulsion has no hold on the mind. Therefore do not use compulsion, but let early education be a sort of amusement; you will then be better able to discover the child's natural bent.” ― Plato"
+				]
+			},
+			{
+				"heading": "We Build Things That Are Useful",
+				"paragraphs": [
+					"College students are fully capable of building things that make an impact in this world, instead of building projects just to join competitions or demos.",
+					"For clubs that work on large-scale projects, they mostly do so to join competitions or exhibitions, but create no practical values outside of the club itself. You could argue they do provide educational values for students, so that they can go into the industry and actually create something useful later. However, we are not those clubs.",
+					"We believe that the purpose of any engineering work is to create values and build useful things for people, not to work on projects for the sake of working on projects. We believe college students not only have the capability to build things that are useful, but also we're able to create something innovative as well since we're not restrained by the old ways of thinking."
+				]
+			},
+			{
+				"heading": "We Think Big: We Believe We Can Shape the Frontier",
+				"paragraphs": [
+					"How things are done now, even in the leading AI companies, are probably not the best way to do things. We don't just copy them because it's how people are doing it now.",
+					"We could even try to exceed them in certain areas since people our age are generally more creative and not restrained by conventional thinking.",
+					"\"Why think small when you can think big?\" — Evan Liu",
+					"“When you grow up you tend to get told that the world is the way it is and your life is just to live your life inside the world... Life can be much broader once you discover one simple fact: everything around you that you call life was made up by people that were no smarter than you and you can change it, you can influence it, you can build your own things that other people can use... Once you learn that, you’ll never be the same again.” ― Steve Jobs"
+				]
+			},
+			{
+				"heading": "We help students to truly prepare for the industry",
+				"paragraphs": [
+					"Most CS clubs in UW-Madison only host socials, workshops, or speaker events, and clubs that do work on projects mostly have people split up into small teams of 3-5 to work on smaller-sized projects. We are not those clubs.",
+					"We believe that to truly help students prepare to enter the industry, we need to have a whole club collaborates on one large-scale project. They'll be able to learn to work with teams of people each specialized in their own areas, and to be able to deal with issues that arise only when you scale up the software systems."
+				]
+			},
+			{
+				"heading": "We work on long-term development",
+				"paragraphs": [
+					"CS students love to join hackathons where they start with an idea, and build some software really quickly from scratch and show it as a demo for judges to win prizes. We agree that there are some values in hackathons where it teaches people to quickly iterate make fast decisions. However, we believe that hackathons are teaching the wrong lesson and real-world software development couldn't be more different from hackathons.",
+					"You cannot build anything of substantial values with just one or two days of concentrated work that you dispose quickly after. Building things that create substantial values for people requires weeks, months and years of dedicated efforts where you have to keep iterate and improve the system."
+				]
+			},
+			{
+				"heading": "Clarification: We don't make revenues",
+				"paragraphs": [
+					"We're not a startup, and we don't make any revenue from our club projects. It complicates things too much: no one wants to work for a club whose main product makes money, because then the incentives become completely different. Our main project should help the people who join learn to think big, see what people are building, meet people and see what's possible. We should be giving them the resources to do that, instead of them giving free work to something that makes money.",
+					"We can still raise money through fundraising, sponsors, grants, departments and donations from alumni. If this club really flourishes, our alumni network will hopefully get powerful enough that we can raise quite a lot from them."
+				]
+			}
+		]
 	}
 }

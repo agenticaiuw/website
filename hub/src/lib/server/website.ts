@@ -197,9 +197,46 @@ const CLUB_TIMEZONE = 'America/Chicago';
 // Minimal unit-test schemas may not include meetings/meeting_teams.
 const nextMeetings = (db: D1Database) => nextTeamMeetings(db, CLUB_TIMEZONE).catch(() => new Map<number, string>());
 
+/** Reads the club's "Who we are" page verbatim from the Hub Knowledge Base for the public homepage. */
+async function whoWeAreFromKb(db: D1Database): Promise<{ title: string; intro: string[]; sections: { heading: string; paragraphs: string[] }[] }> {
+	const row = await first<{ title: string; body: string | null }>(
+		db,
+		`SELECT p.title,
+		        (SELECT v.body FROM kb_versions v WHERE v.page_id = p.id ORDER BY v.id DESC LIMIT 1) AS body
+		 FROM kb_pages p
+		 WHERE p.slug = 'what-we-are' AND p.removed_at = ''
+		 LIMIT 1`
+	).catch(() => null);
+	if (!row?.body?.trim()) return { title: '', intro: [], sections: [] };
+	const intro: string[] = [];
+	const sections: { heading: string; paragraphs: string[] }[] = [];
+	let current: { heading: string; paragraphs: string[] } | null = null;
+	for (const raw of row.body.replace(/\r\n?/g, '\n').split(/\n{2,}/)) {
+		const block = raw.trim();
+		if (!block) continue;
+		const lines = block
+			.split('\n')
+			.map((l) => l.trim())
+			.filter(Boolean);
+		if (!lines.length) continue;
+		if (/^##\s+/.test(lines[0])) {
+			const heading = lines[0].replace(/^##\s+/, '').trim();
+			current = { heading, paragraphs: [] };
+			sections.push(current);
+			const rest = lines.slice(1).join(' ').trim();
+			if (rest) current.paragraphs.push(rest);
+		} else {
+			const text = lines.join(' ').trim();
+			if (current) current.paragraphs.push(text);
+			else intro.push(text);
+		}
+	}
+	return { title: row.title.trim(), intro, sections };
+}
+
 /** What the website is built from: the newest version of each section, teams with their people from the hub. */
 export async function siteFeed(db: D1Database, origin = 'https://hub.agenticaiuw.com') {
-	const [content, teams, board, advisors, execTeam, memberLinks, liveTeamCount, majorsInfo, rawDiscord, rawMailing, meetings, photos, hubEvents] = await Promise.all([
+	const [content, teams, board, advisors, execTeam, memberLinks, liveTeamCount, majorsInfo, rawDiscord, rawMailing, meetings, photos, hubEvents, whoWeAre] = await Promise.all([
 		siteContent(db),
 		hubTeams(db),
 		boardPeople(db),
@@ -221,7 +258,8 @@ export async function siteFeed(db: D1Database, origin = 'https://hub.agenticaiuw
 		getMeta(db, LIVE_STAT_KEY.mailing).catch(() => null),
 		nextMeetings(db),
 		websitePhotos(db, origin),
-		publishedHubEvents(db)
+		publishedHubEvents(db),
+		whoWeAreFromKb(db)
 	]);
 	const photosByTeam = new Map<number, string[]>();
 	for (const p of photos) {
@@ -354,6 +392,7 @@ export async function siteFeed(db: D1Database, origin = 'https://hub.agenticaiuw
 	}
 	sections.photos = { items: photos };
 	sections.majors = majorsInfo;
+	sections.whoWeAre = whoWeAre;
 	sections.join = { ...sections.join, lede: [sections.join.lede, sections.join.eligibility].filter(Boolean).join(' ') };
 	return content;
 }
