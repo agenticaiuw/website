@@ -81,14 +81,9 @@
 			<!-- Like most download pages: one centred column, the download right under the intro. -->
 			<div class="get-panel" data-hero-after>
 				<div class="get-hive">
-					<div class="get-actions">
-						<button type="button" class="btn btn-red get-btn" onclick={() => open(picks ? 'pick' : 'all')} aria-haspopup="dialog">
-							{computer ? `Download for ${computer.name}` : phone ? `Get Hive for ${phone}` : 'Download Hive'} <span aria-hidden="true">↓</span>
-						</button>
-						<a href={project.repoHref} target="_blank" rel="noopener noreferrer" class="btn btn-ghost get-btn">
-							{project.repoCta} <span aria-hidden="true">↗</span><span class="sr-only"> (opens in a new tab)</span>
-						</a>
-					</div>
+					<button type="button" class="btn btn-red get-btn" onclick={() => open(picks ? 'pick' : 'all')} aria-haspopup="dialog">
+						{computer ? `Download for ${computer.name}` : phone ? `Get Hive for ${phone}` : 'Download Hive'} <span aria-hidden="true">↓</span>
+					</button>
 					<!-- Small, like other sites' download rows. The stores are placeholders until Hive is listed there. -->
 					<div class="get-more">
 						<span class="store soon" title="Coming soon to the App Store" aria-label="App Store, coming soon">
@@ -231,6 +226,9 @@
 					</li>
 				{/each}
 			</ol>
+			<a class="repo" href={project.repoHref} target="_blank" rel="noopener noreferrer" data-reveal>
+				{project.repoCta} <span aria-hidden="true">↗</span><span class="sr-only"> (opens in a new tab)</span>
+			</a>
 		</div>
 	</section>
 {/if}
@@ -317,7 +315,6 @@
 	.title { transform-origin: 50% 50%; }
 	.get-panel { margin-top: clamp(1.5rem, 4.5svh, 2.75rem); }
 	.get-hive { display: flex; flex-direction: column; align-items: center; gap: 1rem; }
-	.get-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.75rem; }
 	.get-hive .get-more { justify-content: center; }
 	.get-btn { min-height: 3.5rem; padding-inline: 1.9rem; font-size: 1.15rem; }
 	.get-more { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; }
@@ -368,6 +365,8 @@
 		color: var(--accent);
 	}
 	.point p { font-size: clamp(1rem, min(1.4vw, 2.5svh), 1.25rem); line-height: 1.5; text-wrap: balance; color: var(--fg); }
+	.repo { display: inline-block; margin-top: clamp(0.9rem, 2.4svh, 1.4rem); font-family: var(--font-sans); font-size: 1.05rem; font-weight: 700; color: var(--accent); }
+	.repo:hover, .repo:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
 
 	@media (prefers-reduced-motion: reduce) {
 		.cue span { animation: none; }
