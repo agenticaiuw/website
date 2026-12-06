@@ -1,11 +1,13 @@
 <script lang="ts">
 	import { flushSync, onMount, tick, type Snippet } from 'svelte';
 	import { invalidateAll } from '$app/navigation';
+	import { extractAgendaTimeboxes, type MeetingLiveSnapshot } from '$lib/agenda-timeboxes';
 	import { formatDate, formatTimeRange } from '$lib/dates';
 	import { isRichHtml, toEditorHtml } from '$lib/doc-html';
 	import type { Content, Revision } from '$lib/meetings';
 	import type { MeetingRow } from '$lib/types';
 	import AgendaDocEditor from './AgendaDocEditor.svelte';
+	import MeetingLiveBar from './MeetingLiveBar.svelte';
 
 	let {
 		m,
@@ -22,6 +24,7 @@
 		roster = [],
 		actionPeople = [],
 		defaultDue = '',
+		liveState,
 		children
 	}: {
 		m: MeetingRow;
@@ -40,6 +43,7 @@
 		roster?: { id: number; name: string }[];
 		actionPeople?: { id: number; name: string }[];
 		defaultDue?: string;
+		liveState?: MeetingLiveSnapshot;
 		children?: Snippet;
 	} = $props();
 
@@ -133,6 +137,28 @@
 	let presentAddedUpdateIds = $state<number[]>([]);
 	let inlineUpdateEditors: Record<number, AgendaDocEditor | null> = {};
 	let presentUpdateEditors: Record<number, AgendaDocEditor | null> = {};
+	let inlineAgendaEditor = $state<AgendaDocEditor | null>(null);
+	let presentAgendaEditor = $state<AgendaDocEditor | null>(null);
+	let inlineLiveBar = $state<MeetingLiveBar | null>(null);
+	let presentLiveBar = $state<MeetingLiveBar | null>(null);
+	const agendaTimeboxes = $derived(extractAgendaTimeboxes(displayedAgenda));
+
+	function insertLiveNotes(html: string) {
+		const target = presenting ? presentAgendaEditor : inlineAgendaEditor;
+		if (target) {
+			target.appendHtml(html);
+		} else {
+			handleDocChange(`${displayedAgenda}${html}`, true);
+		}
+	}
+
+	function launchLiveRound(kind: 'input' | 'vote', prompt: string) {
+		(presenting ? presentLiveBar : inlineLiveBar)?.openRoundLauncher(kind, prompt);
+	}
+
+	function launchLiveTimer(label: string) {
+		(presenting ? presentLiveBar : inlineLiveBar)?.openTimerLauncher(label);
+	}
 
 	async function addNoteToUpdate(memberId: number, inPresent: boolean) {
 		if (inPresent && !presentAddedUpdateIds.includes(memberId)) {
@@ -540,7 +566,19 @@
 		</div>
 	</div>
 	{#if !presenting}
+		{#if liveState}
+			<MeetingLiveBar
+				bind:this={inlineLiveBar}
+				meetingId={m.id}
+				initialState={liveState}
+				timeboxes={agendaTimeboxes}
+				rosterCount={roster.length}
+				inPresent={false}
+				onInsertNotes={insertLiveNotes}
+			/>
+		{/if}
 		<AgendaDocEditor
+			bind:this={inlineAgendaEditor}
 			value={displayedAgenda}
 			{mode}
 			meetingId={m.id}
@@ -553,6 +591,9 @@
 			onChange={handleDocChange}
 			onSaveNow={flushSave}
 			onActionCreated={() => invalidateAll().catch(() => {})}
+			onStartVote={(prompt) => launchLiveRound('vote', prompt)}
+			onStartInput={(prompt) => launchLiveRound('input', prompt)}
+			onStartTimer={(label) => launchLiveTimer(label)}
 		/>
 	{/if}
 	{@render writtenUpdatesBlock(false)}
@@ -588,7 +629,21 @@
 			</div>
 		</header>
 		<div class="present-body" style="--present-size: {presentSize}rem;">
+			{#if liveState}
+				<div class="present-live-wrap">
+					<MeetingLiveBar
+						bind:this={presentLiveBar}
+						meetingId={m.id}
+						initialState={liveState}
+						timeboxes={agendaTimeboxes}
+						rosterCount={roster.length}
+						inPresent={true}
+						onInsertNotes={insertLiveNotes}
+					/>
+				</div>
+			{/if}
 			<AgendaDocEditor
+				bind:this={presentAgendaEditor}
 				value={displayedAgenda}
 				{mode}
 				meetingId={m.id}
@@ -602,6 +657,9 @@
 				onChange={handleDocChange}
 				onSaveNow={flushSave}
 				onActionCreated={() => { presentDirty = true; }}
+				onStartVote={(prompt) => launchLiveRound('vote', prompt)}
+				onStartInput={(prompt) => launchLiveRound('input', prompt)}
+				onStartTimer={(label) => launchLiveTimer(label)}
 			/>
 			{@render writtenUpdatesBlock(true)}
 		</div>
@@ -719,6 +777,11 @@
 		padding: 36px 32px 96px;
 		font-size: var(--present-size, 1.35rem);
 		line-height: 1.65;
+	}
+	.present-live-wrap {
+		margin-bottom: 24px;
+		font-size: 1rem;
+		line-height: 1.45;
 	}
 	.agenda-updates {
 		display: flex;

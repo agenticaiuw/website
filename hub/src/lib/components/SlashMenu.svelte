@@ -24,7 +24,10 @@
 		mode = 'before',
 		onInsert,
 		onClose,
-		onActionCreated
+		onActionCreated,
+		onStartVote,
+		onStartInput,
+		onStartTimer
 	}: {
 		open: boolean;
 		query: string;
@@ -39,6 +42,9 @@
 		onInsert: (text: string) => void;
 		onClose: () => void;
 		onActionCreated?: () => void;
+		onStartVote?: (prompt: string) => void;
+		onStartInput?: (prompt: string) => void;
+		onStartTimer?: (label: string) => void;
 	} = $props();
 
 	let activeIdx = $state(-1);
@@ -317,6 +323,46 @@
 			run: openAiForm
 		});
 		if (meetingId > 0) {
+			const cleanedLine = currentLine.replace(/^\s*(?:>|[-*•]\s*(?:\[[ xX]\]\s*)?)+/, '').trim();
+			if (onStartVote) {
+				list.push({
+					id: 'live-vote',
+					label: 'Start thumb vote (live)',
+					hint: 'Blind 👍 Agree / ✋ Tweak / 👎 Concern vote right in the Hub',
+					badge: 'Live',
+					keywords: ['vote', 'thumb', 'poll', 'decide', 'consensus', 'live'],
+					run: () => {
+						onClose();
+						onStartVote(cleanedLine);
+					}
+				});
+			}
+			if (onStartInput) {
+				list.push({
+					id: 'live-input',
+					label: 'Start silent input (live)',
+					hint: 'Everyone writes privately in the Hub, then reveal & upvote together',
+					badge: 'Live',
+					keywords: ['silent', 'input', 'write', 'brainstorm', 'blind', 'live'],
+					run: () => {
+						onClose();
+						onStartInput(cleanedLine);
+					}
+				});
+			}
+			if (onStartTimer) {
+				list.push({
+					id: 'live-timer',
+					label: 'Start countdown timer',
+					hint: 'Optional shared timer synced across everyone on this meeting',
+					badge: 'Live',
+					keywords: ['timer', 'countdown', 'clock', 'timebox', 'live'],
+					run: () => {
+						onClose();
+						onStartTimer(cleanedLine);
+					}
+				});
+			}
 			list.push({
 				id: 'carry',
 				label: "Add to other meetings' agendas",
@@ -378,6 +424,22 @@
 				badge: 'Format',
 				keywords: ['decision', 'decided', 'agree'],
 				run: () => onInsert('> **Decision:** ')
+			},
+			{
+				id: 'proposal',
+				label: 'Proposal',
+				hint: 'Insert a concrete starting plan (**Proposal:** )',
+				badge: 'Format',
+				keywords: ['proposal', 'plan', 'default', 'strawman'],
+				run: () => onInsert('**Proposal:** ')
+			},
+			{
+				id: 'timebox',
+				label: 'Optional timebox [5m]',
+				hint: 'Tag an agenda item with an optional duration so the Timer menu picks it up',
+				badge: 'Format',
+				keywords: ['timebox', 'timer', 'minutes', 'duration', 'optional'],
+				run: () => onInsert('[5m] ')
 			},
 			{
 				id: 'heading',

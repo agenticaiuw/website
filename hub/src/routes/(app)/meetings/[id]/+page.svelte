@@ -177,6 +177,7 @@
 						{roster}
 						{actionPeople}
 						defaultDue={data.defaultDue}
+						liveState={data.liveState}
 					/>
 				</div>
 				{#if hasBeforeAside}

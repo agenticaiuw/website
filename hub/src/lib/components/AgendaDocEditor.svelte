@@ -28,7 +28,10 @@
 		placeholder = '',
 		onChange,
 		onSaveNow,
-		onActionCreated
+		onActionCreated,
+		onStartVote,
+		onStartInput,
+		onStartTimer
 	}: {
 		value: string;
 		mode: 'before' | 'during';
@@ -46,6 +49,9 @@
 		onChange?: (nextHtml: string, immediate?: boolean) => void;
 		onSaveNow?: () => void;
 		onActionCreated?: () => void;
+		onStartVote?: (prompt: string) => void;
+		onStartInput?: (prompt: string) => void;
+		onStartTimer?: (label: string) => void;
 	} = $props();
 
 	let mountEl: HTMLDivElement | null = $state(null);
@@ -272,6 +278,17 @@
 		}
 		const endPos = ed.state.doc.content.size;
 		ed.chain().focus().insertContentAt(endPos, '<blockquote><p></p></blockquote>').focus('end').run();
+	}
+
+	/** Appends rich HTML (e.g. a revealed live round summary) at the end of the document and saves immediately. */
+	export function appendHtml(html: string) {
+		const ed = editor;
+		if (!ed || readOnly || !html.trim()) return;
+		const endPos = ed.state.doc.content.size;
+		ed.chain().insertContentAt(endPos, html).run();
+		const next = normalizeHtml(ed.getHTML());
+		lastSynced = next;
+		onChange?.(next, true);
 	}
 
 	function appendAgendaItem() {
@@ -653,6 +670,9 @@
 	onInsert={insertFromSlash}
 	onClose={closeSlash}
 	{onActionCreated}
+	{onStartVote}
+	{onStartInput}
+	{onStartTimer}
 />
 
 <style>
