@@ -68,7 +68,7 @@ export async function websitePhotos(db: D1Database, origin = 'https://hub.agenti
 	return rows.map((r) => ({
 		key: r.key,
 		url: `${origin.replace(/\/+$/, '')}/api/site/photo/${r.key}`,
-		group: r.photo_group || 'Club life',
+		group: r.photo_group,
 		takenAt: (r.taken_at || r.updated_at || '').slice(0, 10)
 	}));
 }
@@ -87,10 +87,10 @@ export async function publishedHubEvents(db: D1Database) {
 		date: r.date,
 		dateEnd: '',
 		time: r.time ? formatTimeRange(r.time, r.end_time) : '',
-		kind: r.kind === 'event' ? 'Event' : 'Session',
+		kind: r.kind === 'event' ? 'Event' : 'Meeting',
 		name: r.title,
 		location: r.location,
-		body: r.public_summary.trim() || 'Open to UW–Madison students. Details and updates are posted in Discord.'
+		body: r.public_summary.trim()
 	}));
 }
 
@@ -229,15 +229,6 @@ export async function siteFeed(db: D1Database, origin = 'https://hub.agenticaiuw
 			const live = liveStats[k];
 			return live > 0 ? { ...item, n: live, approx: false } : item;
 		});
-		if (majorsInfo.count > 0 && !updatedItems.some((item) => String(item?.key ?? '').trim().toLowerCase() === 'majors')) {
-			updatedItems.push({
-				key: 'majors',
-				n: majorsInfo.count,
-				approx: false,
-				label: 'majors represented',
-				prose: 'academic majors represented'
-			});
-		}
 		sections.stats = { ...sections.stats, items: updatedItems };
 	}
 	// Merge Hub meetings marked publish_website = 1 with manually curated website events (deduped by date + title).

@@ -43,7 +43,7 @@
 			</div>
 		</div>
 		<h3>{e.name}</h3>
-		<p class="body">{e.body}</p>
+		{#if e.body}<p class="body">{e.body}</p>{/if}
 	</li>
 {/snippet}
 
@@ -57,26 +57,20 @@
 					<li data-reveal class="card event recurring">
 						<div class="top">
 							<div class="date-stamp weekly">
-								<span class="month">WEEKLY</span>
-								<span class="day range">{r.cadence.replace(/^every\s+/i, '')}</span>
+								{#if r.kind}<span class="month">{r.kind.toUpperCase()}</span>{/if}
+								<span class="day range">{r.cadence}</span>
 							</div>
 							<div class="meta">
-								<span class="tag-pill red kind">{r.kind}</span>
+								{#if r.kind}<span class="tag-pill red kind">{r.kind}</span>{/if}
 								<span class="when">{[r.cadence, r.time, r.location].filter(Boolean).join(' · ')}</span>
 							</div>
 						</div>
 						<h3>{r.name}</h3>
-						<p class="body">{r.body}</p>
+						{#if r.body}<p class="body">{r.body}</p>{/if}
 					</li>
 				{/each}
 				{#each upcoming as e (e.date + e.name)}{@render card(e)}{/each}
 			</ul>
-			{#if !upcoming.length && discord}
-				<p class="more-note" data-reveal>
-					Special events, speakers, and workshops are announced in Discord first.
-					<a href={discord} target="_blank" rel="noopener noreferrer" class="discord">{events.discordCta} ↗</a>
-				</p>
-			{/if}
 		{:else}
 			<div class="card empty" data-reveal>
 				<Badge size={60} prop="cloud" />
@@ -110,7 +104,6 @@
 	.event-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); gap: 1rem; list-style: none; padding: 0; }
 	.event { display: flex; flex-direction: column; min-width: 0; padding: clamp(0.9rem, 2.2svh, 1.4rem) clamp(1rem, 1.6vw, 1.4rem); }
 	.event.recurring { background: linear-gradient(140deg, var(--accent-surface), var(--surface) 70%); border-color: var(--accent-border); }
-	.more-note { margin-top: 0.9rem; font-size: 0.96rem; line-height: 1.5; color: var(--muted); }
 	.top { display: flex; align-items: center; gap: 0.9rem; }
 	.date-stamp {
 		display: flex;

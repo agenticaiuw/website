@@ -13,25 +13,21 @@
 </script>
 
 {#if photos.items.length}
-	<section id="photos" class="slide club-photos scroll-mt-20" aria-labelledby="photos-heading">
-		<div class="shell">
-			<header class="head" data-reveal>
-				<p class="eyebrow accent">On campus at UW–Madison</p>
-				<h2 id="photos-heading" class="slide-title">Inside the club</h2>
-			</header>
-		</div>
+	<section id="photos" class="slide club-photos scroll-mt-20" aria-label="Photos">
 		<div class="gallery">
 			<Rail>
 				{#each photos.items as p (p.key)}
 					{@const when = fmtDate(p.takenAt)}
 					<li data-reveal class="card photo-item">
 						<div class="frame">
-							<img src={p.url} alt={p.group} loading="lazy" decoding="async" />
+							<img src={p.url} alt={p.group || ''} loading="lazy" decoding="async" />
 						</div>
-						<div class="cap">
-							<span class="group">{p.group}</span>
-							{#if when}<span class="date">{when}</span>{/if}
-						</div>
+						{#if p.group || when}
+							<div class="cap">
+								{#if p.group}<span class="group">{p.group}</span>{/if}
+								{#if when}<span class="date">{when}</span>{/if}
+							</div>
+						{/if}
 					</li>
 				{/each}
 			</Rail>
@@ -40,11 +36,6 @@
 {/if}
 
 <style>
-	.head {
-		display: flex;
-		flex-direction: column;
-		gap: 0.4rem;
-	}
 	.gallery {
 		--rail-card: clamp(17.5rem, 28vw, 24rem);
 	}

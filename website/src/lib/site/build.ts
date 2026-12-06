@@ -141,7 +141,7 @@ export function buildContent(input: Partial<Sections>) {
 	const rawPhotos = Array.isArray(s.photos?.items) ? (s.photos.items as ClubPhoto[]) : [];
 	const photos: ClubPhoto[] = rawPhotos
 		.filter((p) => p && typeof p.url === 'string' && /^https?:\/\//i.test(p.url))
-		.map((p) => ({ key: String(p.key ?? p.url), url: safeHref(p.url), group: String(p.group ?? 'Club life'), takenAt: opt(p.takenAt) }));
+		.map((p) => ({ key: String(p.key ?? p.url), url: safeHref(p.url), group: String(p.group ?? ''), takenAt: opt(p.takenAt) }));
 	const majors: MajorsInfo = {
 		count: Number(s.majors?.count) || 0,
 		sample: Array.isArray(s.majors?.sample) ? (s.majors.sample as string[]).filter(Boolean) : []

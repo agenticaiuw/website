@@ -7,14 +7,12 @@
 {#if hasContent}
 	<section id="values" class="slide values scroll-mt-20" aria-labelledby="values-heading">
 		<div class="shell">
-			{#if reasons.eraLabel || reasons.eraBody}
+			{#if reasons.eraLabel || reasons.valuesHeading || reasons.eraBody}
 				<header class="era" data-reveal>
-					<p class="eyebrow accent">{reasons.eraLabel || reasons.valuesHeading}</p>
-					<h2 id="values-heading" class="slide-title">{reasons.valuesHeading || 'How we work'}</h2>
+					{#if reasons.eraLabel}<p class="eyebrow accent">{reasons.eraLabel}</p>{/if}
+					{#if reasons.valuesHeading}<h2 id="values-heading" class="slide-title">{reasons.valuesHeading}</h2>{/if}
 					{#if reasons.eraBody}<p class="era-body">{reasons.eraBody}</p>{/if}
 				</header>
-			{:else}
-				<h2 id="values-heading" class="slide-title" data-reveal>{reasons.valuesHeading || 'How we work'}</h2>
 			{/if}
 
 			{#if reasons.values.length}
@@ -28,12 +26,11 @@
 				</ul>
 			{/if}
 
-			{#if reasons.nonprofitHeading && reasons.nonprofitBody}
+			{#if reasons.nonprofitHeading || reasons.nonprofitBody}
 				<div class="card nonprofit" data-reveal>
-					<span class="tag-pill red">Non-profit student org</span>
 					<div class="nonprofit-copy">
-						<h3>{reasons.nonprofitHeading}</h3>
-						<p>{reasons.nonprofitBody}</p>
+						{#if reasons.nonprofitHeading}<h3>{reasons.nonprofitHeading}</h3>{/if}
+						{#if reasons.nonprofitBody}<p>{reasons.nonprofitBody}</p>{/if}
 					</div>
 				</div>
 			{/if}

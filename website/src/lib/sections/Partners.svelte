@@ -18,13 +18,13 @@
 
 	{#if partners.supporters.length}
 		<div class="supporters-block" data-reveal>
-			<h2 class="supporters-heading">{partners.supportersHeading || 'Supported & advised by'}</h2>
+			{#if partners.supportersHeading}<h2 class="supporters-heading">{partners.supportersHeading}</h2>{/if}
 			<ul class="supporters" role="list" data-stagger>
 				{#each partners.supporters as sup (sup.name)}
 					<li data-reveal class="card supporter">
-						<span class="tag-pill">{sup.role}</span>
+						{#if sup.role}<span class="tag-pill">{sup.role}</span>{/if}
 						<h3>{sup.name}</h3>
-						<p>{sup.body}</p>
+						{#if sup.body}<p>{sup.body}</p>{/if}
 					</li>
 				{/each}
 			</ul>
