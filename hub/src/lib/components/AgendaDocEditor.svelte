@@ -298,6 +298,16 @@
 		}
 
 		// Formatting slash commands convert the block type directly!
+		if (inserted === '- ') {
+			const md = domToMarkdown(el).trimStart();
+			const prev = idx > 0 ? blocks[idx - 1] : null;
+			const indent: 0 | 1 | 2 =
+				prev?.kind === 'bullet' ? prev.indent : prev?.kind === 'check' ? 1 : 0;
+			blocks[idx] = { id: b.id, kind: 'bullet', indent, text: md };
+			emitChange();
+			focusBlock(b.id, 'end');
+			return;
+		}
 		if (inserted === '- [ ] ') {
 			const md = domToMarkdown(el).trimStart();
 			blocks[idx] = { id: b.id, kind: 'check', checked: false, text: md };
@@ -400,11 +410,38 @@
 		if (!b || b.kind === 'divider') return;
 
 		const rawText = (el.textContent ?? '').replace(/\u00a0/g, ' ');
-		// Prefix shortcuts in plain text blocks (converts immediately to styled block with no raw symbols).
+		// Prefix shortcuts in plain text or empty check blocks (converts immediately with no raw symbols).
+		if (b.kind === 'check' && /^[-*•]\s+$/.test(rawText)) {
+			const prev = idx > 0 ? blocks[idx - 1] : null;
+			const indent: 0 | 1 | 2 =
+				prev?.kind === 'bullet' ? prev.indent : prev?.kind === 'check' ? 1 : 0;
+			blocks[idx] = { id: b.id, kind: 'bullet', indent, text: '' };
+			tick().then(() => {
+				const targetEl = blockEls.get(b.id);
+				if (targetEl) {
+					targetEl.innerHTML = '';
+					placeCaret(targetEl, 'start');
+				}
+			});
+			emitChange();
+			return;
+		}
 		if (b.kind === 'text') {
 			let m: RegExpMatchArray | null;
-			if ((m = rawText.match(/^[-*•]\s+(.*)$/))) {
+			if ((m = rawText.match(/^\[ ?\]\s+(.*)$/))) {
 				blocks[idx] = { id: b.id, kind: 'check', checked: false, text: m[1] };
+				tick().then(() => {
+					const targetEl = blockEls.get(b.id);
+					if (targetEl) {
+						targetEl.innerHTML = renderRichHtml(m![1]);
+						placeCaret(targetEl, 'end');
+					}
+				});
+				emitChange();
+				return;
+			}
+			if ((m = rawText.match(/^[-*•]\s+(.*)$/))) {
+				blocks[idx] = { id: b.id, kind: 'bullet', indent: 0, text: m[1] };
 				tick().then(() => {
 					const targetEl = blockEls.get(b.id);
 					if (targetEl) {
@@ -497,6 +534,37 @@
 		const b = blocks[idx];
 		if (!b || b.kind === 'divider') return;
 
+		if (e.key === 'Tab') {
+			e.preventDefault();
+			const currentMd = domToMarkdown(el);
+			if (e.shiftKey) {
+				if (b.kind === 'bullet') {
+					if (b.indent > 0) {
+						blocks[idx] = { ...b, indent: (b.indent - 1) as 0 | 1 | 2, text: currentMd };
+					} else {
+						blocks[idx] = { id: b.id, kind: 'check', checked: false, text: currentMd };
+					}
+					emitChange();
+					focusBlock(b.id, 'end');
+				}
+			} else {
+				if (b.kind === 'bullet') {
+					if (b.indent < 2) {
+						blocks[idx] = { ...b, indent: (b.indent + 1) as 0 | 1 | 2, text: currentMd };
+						emitChange();
+						focusBlock(b.id, 'end');
+					}
+				} else if (b.kind === 'check' || b.kind === 'text') {
+					const prev = idx > 0 ? blocks[idx - 1] : null;
+					const indent: 0 | 1 | 2 = prev?.kind === 'bullet' ? (Math.min(2, prev.indent + 1) as 0 | 1 | 2) : prev?.kind === 'check' ? 1 : 0;
+					blocks[idx] = { id: b.id, kind: 'bullet', indent, text: currentMd };
+					emitChange();
+					focusBlock(b.id, 'end');
+				}
+			}
+			return;
+		}
+
 		if (e.key === 'Enter' && e.shiftKey) {
 			e.preventDefault();
 			slashOpen = false;
@@ -533,6 +601,18 @@
 			const currentMd = domToMarkdown(el);
 
 			if (!currentMd.trim()) {
+				if (b.kind === 'bullet') {
+					if (b.indent > 0) {
+						blocks[idx] = { ...b, indent: (b.indent - 1) as 0 | 1 | 2, text: '' };
+					} else {
+						blocks[idx] = mode === 'during'
+							? { id: b.id, kind: 'note', text: '' }
+							: { id: b.id, kind: 'check', checked: false, text: '' };
+					}
+					emitChange();
+					focusBlock(b.id, 'start');
+					return;
+				}
 				if (b.kind === 'note') {
 					blocks[idx] = { id: b.id, kind: 'check', checked: false, text: '' };
 					emitChange();
@@ -563,7 +643,9 @@
 
 			blocks[idx] = { ...b, text: domToMarkdown(el).trimEnd() } as DocBlock;
 			let nextBlock: DocBlock;
-			if (mode === 'during') {
+			if (b.kind === 'bullet') {
+				nextBlock = { id: uid(), kind: 'bullet', indent: b.indent, text: afterMd };
+			} else if (mode === 'during') {
 				nextBlock = { id: uid(), kind: 'note', text: afterMd };
 			} else if (b.kind === 'check' || b.kind === 'heading') {
 				nextBlock = { id: uid(), kind: 'check', checked: false, text: afterMd };
@@ -580,6 +662,13 @@
 
 		if (e.key === 'Backspace' && isCaretAtStart(el)) {
 			const currentMd = domToMarkdown(el);
+			if (b.kind === 'bullet' && b.indent > 0) {
+				e.preventDefault();
+				blocks[idx] = { ...b, indent: (b.indent - 1) as 0 | 1 | 2, text: currentMd };
+				emitChange();
+				focusBlock(b.id, 'start');
+				return;
+			}
 			if (b.kind !== 'text' && currentMd.trim().length > 0) {
 				e.preventDefault();
 				blocks[idx] = { id: b.id, kind: 'text', text: currentMd };
@@ -664,9 +753,11 @@
 			return;
 		}
 		const nextBlock: DocBlock =
-			mode === 'during'
-				? { id: uid(), kind: 'note', text: '' }
-				: { id: uid(), kind: 'check', checked: false, text: '' };
+			bulletStyle === 'bullet'
+				? { id: uid(), kind: 'bullet', indent: 0, text: '' }
+				: mode === 'during'
+					? { id: uid(), kind: 'note', text: '' }
+					: { id: uid(), kind: 'check', checked: false, text: '' };
 		blocks.push(nextBlock);
 		focusBlock(nextBlock.id, 'start');
 	}
@@ -703,6 +794,24 @@
 						contenteditable={!readOnly}
 						spellcheck="true"
 						data-placeholder="Agenda item (type / for options)"
+						use:richBlock={{ id: b.id, text: b.text }}
+						oninput={(e) => handleInput(i, e)}
+						onkeydown={(e) => handleKeydown(i, e)}
+						onpaste={(e) => handlePaste(i, e)}
+						onblur={handleBlur}
+					></div>
+				</div>
+			</div>
+		{:else if b.kind === 'bullet'}
+			<div class="doc-row doc-bullet-row" style="margin-left: {b.indent * 1.45}em">
+				<span class="doc-bullet" aria-hidden="true">{b.indent === 0 ? '•' : b.indent === 1 ? '◦' : '▪'}</span>
+				<div class="doc-cell">
+					<!-- svelte-ignore a11y_no_static_element_interactions -->
+					<div
+						class="doc-rich"
+						contenteditable={!readOnly}
+						spellcheck="true"
+						data-placeholder="Bullet point (Tab to indent, / for options)"
 						use:richBlock={{ id: b.id, text: b.text }}
 						oninput={(e) => handleInput(i, e)}
 						onkeydown={(e) => handleKeydown(i, e)}

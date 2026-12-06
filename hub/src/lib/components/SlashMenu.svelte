@@ -343,11 +343,19 @@
 		}
 		list.push(
 			{
+				id: 'bullet',
+				label: 'Bullet point',
+				hint: 'Insert a bullet point (- )',
+				badge: 'Format',
+				keywords: ['bullet', 'list', 'point', 'dot', 'sub'],
+				run: () => onInsert('- ')
+			},
+			{
 				id: 'check',
 				label: 'Checklist item',
 				hint: 'Insert a checkable agenda item (- [ ] )',
 				badge: 'Format',
-				keywords: ['check', 'checklist', 'checkbox', 'bullet', 'todo'],
+				keywords: ['check', 'checklist', 'checkbox', 'todo', 'agenda'],
 				run: () => onInsert('- [ ] ')
 			},
 			{

@@ -106,6 +106,8 @@
 		return out;
 	});
 
+	const submittedUpdateCount = $derived(updateCards.filter((u) => u.body.trim().length > 0).length);
+	let updatesOpen = $state(false);
 	let presenting = $state(false);
 	let presentDirty = $state(false);
 	let presentSize = $state(1.35);
@@ -292,8 +294,11 @@
 		const nowStarted = hasStartedNow();
 		mode = nowStarted ? 'during' : 'before';
 
-		if (location.hash === '#write-update' && mayWriteUpdate && !myUpdate) {
-			startMyNewUpdate();
+		if (location.hash === '#write-update' || location.hash === '#updates') {
+			updatesOpen = true;
+			if (location.hash === '#write-update' && mayWriteUpdate && !myUpdate) {
+				startMyNewUpdate();
+			}
 		}
 
 		// If the meeting hasn't started yet, switch sharply to During-meeting notes the exact second it starts.
@@ -318,38 +323,80 @@
 
 {#snippet writtenUpdatesBlock(inPresent: boolean)}
 	{#if updateCards.length > 0}
-		<div class="agenda-updates" class:present-updates={inPresent} id={inPresent ? undefined : 'updates'}>
-			<div class="agenda-updates-head" id={inPresent ? undefined : 'write-update'}>
-				<h3 class="agenda-updates-title">Written updates</h3>
-			</div>
-			{#each updateCards as u (u.member_id)}
-				<div class="agenda-update-item">
-					<p class="update-who">
-						<a href="/people/{u.member_id}" target="_blank" rel="noopener noreferrer">{u.name}</a>
-					</p>
-					<AgendaDocEditor
-						value={u.body}
-						{mode}
-						meetingId={m.id}
-						meetingTitle={m.title}
-						teamId={m.team_id}
-						canCreateAction={canEditUpdates}
-						{actionPeople}
-						{defaultDue}
-						{inPresent}
-						readOnly={!canEditUpdate(u.member_id)}
-						bulletStyle="bullet"
-						appendLabel={u.body.trim() ? (mode === 'during' ? '+ Add a note' : '+ Add a line') : ' '}
-						onChange={(next, immediate) => handleUpdateChange(u.member_id, next, immediate)}
-						onSaveNow={() => persistUpdate(u.member_id, u.body)}
-						onActionCreated={() => {
-							if (presenting) presentDirty = true;
-							else invalidateAll().catch(() => {});
-						}}
-					/>
+		{#if inPresent}
+			{@const submitted = updateCards.filter((u) => u.body.trim().length > 0)}
+			{#if submitted.length > 0}
+				<details class="agenda-updates agenda-updates-below present-updates" open>
+					<summary class="agenda-updates-summary">
+						<span class="agenda-updates-title">Written updates</span>
+						<span class="updates-count">{submitted.length}/{updateCards.length} submitted</span>
+					</summary>
+					<div class="agenda-updates-list">
+						{#each submitted as u (u.member_id)}
+							<div class="agenda-update-item">
+								<p class="update-who">
+									<a href="/people/{u.member_id}" target="_blank" rel="noopener noreferrer">{u.name}</a>
+								</p>
+								<AgendaDocEditor
+									value={u.body}
+									{mode}
+									meetingId={m.id}
+									meetingTitle={m.title}
+									teamId={m.team_id}
+									canCreateAction={canEditUpdates}
+									{actionPeople}
+									{defaultDue}
+									{inPresent}
+									readOnly={!canEditUpdate(u.member_id)}
+									bulletStyle="bullet"
+									appendLabel={u.body.trim() ? (mode === 'during' ? '+ Add a note' : '+ Add a bullet') : ' '}
+									onChange={(next, immediate) => handleUpdateChange(u.member_id, next, immediate)}
+									onSaveNow={() => persistUpdate(u.member_id, u.body)}
+									onActionCreated={() => {
+										presentDirty = true;
+									}}
+								/>
+							</div>
+						{/each}
+					</div>
+				</details>
+			{/if}
+		{:else}
+			<details class="agenda-updates agenda-updates-below" id="updates" bind:open={updatesOpen}>
+				<summary class="agenda-updates-summary" id="write-update">
+					<span class="agenda-updates-title">Written updates</span>
+					<span class="updates-count">{submittedUpdateCount}/{updateCards.length} submitted</span>
+				</summary>
+				<div class="agenda-updates-list">
+					{#each updateCards as u (u.member_id)}
+						<div class="agenda-update-item">
+							<p class="update-who">
+								<a href="/people/{u.member_id}" target="_blank" rel="noopener noreferrer">{u.name}</a>
+							</p>
+							<AgendaDocEditor
+								value={u.body}
+								{mode}
+								meetingId={m.id}
+								meetingTitle={m.title}
+								teamId={m.team_id}
+								canCreateAction={canEditUpdates}
+								{actionPeople}
+								{defaultDue}
+								{inPresent}
+								readOnly={!canEditUpdate(u.member_id)}
+								bulletStyle="bullet"
+								appendLabel={u.body.trim() ? (mode === 'during' ? '+ Add a note' : '+ Add a bullet') : ' '}
+								onChange={(next, immediate) => handleUpdateChange(u.member_id, next, immediate)}
+								onSaveNow={() => persistUpdate(u.member_id, u.body)}
+								onActionCreated={() => {
+									invalidateAll().catch(() => {});
+								}}
+							/>
+						</div>
+					{/each}
 				</div>
-			{/each}
-		</div>
+			</details>
+		{/if}
 	{/if}
 {/snippet}
 
@@ -373,7 +420,6 @@
 			<button type="button" class="btn small ghost" onclick={startPresent} title="Present agenda fullscreen">Present</button>
 		</div>
 	</div>
-	{@render writtenUpdatesBlock(false)}
 	{#if !presenting}
 		<AgendaDocEditor
 			value={displayedAgenda}
@@ -390,6 +436,7 @@
 			onActionCreated={() => invalidateAll().catch(() => {})}
 		/>
 	{/if}
+	{@render writtenUpdatesBlock(false)}
 	{@render children?.()}
 </section>
 
@@ -422,7 +469,6 @@
 			</div>
 		</header>
 		<div class="present-body" style="--present-size: {presentSize}rem;">
-			{@render writtenUpdatesBlock(true)}
 			<AgendaDocEditor
 				value={displayedAgenda}
 				{mode}
@@ -437,6 +483,7 @@
 				onSaveNow={flushSave}
 				onActionCreated={() => { presentDirty = true; }}
 			/>
+			{@render writtenUpdatesBlock(true)}
 		</div>
 	</div>
 {/if}
@@ -546,14 +593,45 @@
 		display: flex;
 		flex-direction: column;
 		gap: 10px;
-		padding-bottom: 14px;
-		border-bottom: 1px solid var(--line);
 	}
-	.agenda-updates-head {
+	.agenda-updates-below {
+		margin-top: 8px;
+		padding-top: 14px;
+		border-top: 1px solid var(--line);
+	}
+	.agenda-updates-summary {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
 		gap: 8px;
+		cursor: pointer;
+		list-style: none;
+		user-select: none;
+		padding: 2px 0;
+	}
+	.agenda-updates-summary::-webkit-details-marker {
+		display: none;
+	}
+	.agenda-updates-summary::after {
+		content: '▸';
+		font-size: 0.8rem;
+		color: var(--muted);
+		transition: transform 0.14s ease;
+	}
+	.agenda-updates[open] > .agenda-updates-summary::after {
+		transform: rotate(90deg);
+	}
+	.updates-count {
+		margin-left: auto;
+		margin-right: 6px;
+		font-size: 0.78rem;
+		color: var(--muted);
+	}
+	.agenda-updates-list {
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		margin-top: 10px;
 	}
 	.agenda-updates-title {
 		margin: 0;
@@ -601,7 +679,7 @@
 		padding: 12px 14px;
 	}
 	.present-updates {
-		margin-bottom: 24px;
-		padding-bottom: 24px;
+		margin-top: 28px;
+		padding-top: 24px;
 	}
 </style>
