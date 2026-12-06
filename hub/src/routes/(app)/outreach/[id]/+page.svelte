@@ -728,7 +728,7 @@
 		<header class="outreach-sec-head">
 			<h2 class="section-title" style="margin: 0;">Linked emails <span class="count">{data.linkedEmails.length}</span></h2>
 			<button type="button" class="btn small" onclick={() => openPicker('email')}>
-				{pickerKind === 'email' ? 'Close' : '+ Link email'}
+				{pickerKind === 'email' ? 'Close' : '+ Link emails'}
 			</button>
 		</header>
 
@@ -814,10 +814,10 @@
 			<h2 class="section-title" style="margin: 0;">Files <span class="count">{data.linkedFiles.length}</span></h2>
 			<div style="display: flex; gap: 6px; flex-wrap: wrap;">
 				<button type="button" class="btn small primary" disabled={uploading} onclick={() => uploadInput?.click()}>
-					{uploading ? 'Uploading…' : '+ Upload file'}
+					{uploading ? 'Uploading…' : '+ Upload files'}
 				</button>
 				<button type="button" class="btn small" onclick={() => openPicker('file')}>
-					{pickerKind === 'file' ? 'Close' : '+ Link existing'}
+					{pickerKind === 'file' ? 'Close' : '+ Link files'}
 				</button>
 			</div>
 		</header>
@@ -910,13 +910,13 @@
 				<button type="button" class="btn small ghost" onclick={() => (addingMeeting = true)}>+ Log meeting</button>
 			{/if}
 			{#if !showEmails}
-				<button type="button" class="btn small ghost" onclick={() => openPicker('email')}>+ Link email</button>
+				<button type="button" class="btn small ghost" onclick={() => openPicker('email')}>+ Link emails</button>
 			{/if}
 			{#if !showFiles}
 				<button type="button" class="btn small ghost" disabled={uploading} onclick={() => uploadInput?.click()}>
-					{uploading ? 'Uploading…' : '+ Upload file'}
+					{uploading ? 'Uploading…' : '+ Upload files'}
 				</button>
-				<button type="button" class="btn small ghost" onclick={() => openPicker('file')}>+ Link file</button>
+				<button type="button" class="btn small ghost" onclick={() => openPicker('file')}>+ Link files</button>
 			{/if}
 			{#if data.history.length}
 				<button type="button" class="btn small ghost" onclick={() => (showHistory = !showHistory)}>
