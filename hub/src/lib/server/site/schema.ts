@@ -135,20 +135,7 @@ export const SECTIONS: Section[] = [
 				item: 'reason',
 				title: 'title',
 				fields: [text('title', 'Title'), long('body', 'Text'), text('linkLabel', 'Link text', undefined, true), url('linkHref', 'Link', undefined, true)]
-			},
-			text('eraLabel', 'Computing era heading', 'Optional. Shown above our culture values.', true),
-			long('eraBody', 'Computing era story', 'Optional. Short paragraph on the shift from mainframes to PCs to the Age of Agents.', true),
-			text('valuesHeading', 'Values heading', 'Optional.', true),
-			{
-				t: 'list',
-				k: 'values',
-				label: 'Core values',
-				item: 'value',
-				title: 'title',
-				fields: [text('title', 'Title'), long('body', 'Text')]
-			},
-			text('nonprofitHeading', 'Non-profit clarification heading', 'Optional.', true),
-			long('nonprofitBody', 'Non-profit clarification text', 'Optional. Explains why we do not make money from club projects.', true)
+			}
 		]
 	},
 	{

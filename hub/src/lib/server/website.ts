@@ -31,28 +31,32 @@ export async function projectTeamMemberCount(db: D1Database): Promise<number> {
 	return row?.n ?? 0;
 }
 
-/** Live count of distinct major combinations and clean individual major highlights from active Hub members. */
+/** Live count of distinct major combinations and individual majors among active official project team members only. */
 export async function distinctMajorsInfo(db: D1Database): Promise<{ count: number; sample: string[] }> {
 	const rows = await all<{ major: string }>(
 		db,
-		`SELECT TRIM(major) AS major FROM members WHERE active = 1 AND TRIM(COALESCE(major, '')) != ''`
+		`SELECT DISTINCT TRIM(m.major) AS major
+		 FROM team_members tm
+		 JOIN members m ON m.id = tm.member_id
+		 JOIN teams t ON t.id = tm.team_id
+		 WHERE m.active = 1 AND t.archived = 0 AND t.kind = 'project' AND TRIM(COALESCE(m.major, '')) != ''`
 	).catch(() => []);
 	if (!rows.length) return { count: 0, sample: [] };
-	const combos = new Set<string>();
-	const singles = new Map<string, number>();
+	const singles = new Map<string, { label: string; count: number }>();
 	for (const r of rows) {
-		combos.add(r.major.toLowerCase());
 		for (const raw of r.major.split(/\s*(?:\+|,|&|\/|\band\b)\s*/i)) {
 			const clean = raw.replace(/\s*\([^)]*\)\s*/g, '').trim();
 			if (!clean || clean.length < 3 || clean.length > 40) continue;
-			singles.set(clean, (singles.get(clean) ?? 0) + 1);
+			const key = clean.toLowerCase();
+			const prev = singles.get(key);
+			singles.set(key, { label: prev?.label ?? clean, count: (prev?.count ?? 0) + 1 });
 		}
 	}
-	const sample = [...singles.entries()]
-		.sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-		.map(([name]) => name)
+	const sample = [...singles.values()]
+		.sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
+		.map((v) => v.label)
 		.slice(0, 12);
-	return { count: combos.size, sample };
+	return { count: singles.size, sample };
 }
 
 /** Hub photos explicitly toggled to show on the public website. */

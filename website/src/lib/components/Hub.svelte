@@ -2,7 +2,6 @@
 	import AgentGraph from './AgentGraph.svelte';
 	import PressFeature from './PressFeature.svelte';
 	import Reasons from './Reasons.svelte';
-	import Values from './Values.svelte';
 	import ExecTeam from './ExecTeam.svelte';
 	import Badge from './Badge.svelte';
 	import { site } from '$lib/site';
@@ -54,8 +53,6 @@
 </section>
 
 <Reasons />
-
-<Values />
 
 <ExecTeam />
 
@@ -132,7 +129,7 @@
 		grid-template-columns: subgrid;
 		align-items: baseline;
 		column-gap: clamp(0.9rem, 2vw, 1.5rem);
-		padding-block: clamp(0.45rem, 2.1svh, 1.2rem);
+		padding-block: clamp(0.5rem, 2.7svh, 1.5rem);
 		border-top: 1px solid var(--line-strong);
 	}
 	.stat:last-child { border-bottom: 1px solid var(--line-strong); }
@@ -141,7 +138,7 @@
 		grid-row: 1;
 		justify-self: end;
 		font-family: var(--font-sans);
-		font-size: clamp(2.4rem, min(6.4vw, 11svh), 6.25rem);
+		font-size: clamp(2.6rem, min(7.2vw, 13.5svh), 7.25rem);
 		font-weight: 900;
 		line-height: 1;
 		letter-spacing: -0.045em;

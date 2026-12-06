@@ -138,13 +138,7 @@
 				"linkLabel": "",
 				"linkHref": ""
 			}
-		],
-		"eraLabel": "",
-		"eraBody": "",
-		"valuesHeading": "",
-		"values": [],
-		"nonprofitHeading": "",
-		"nonprofitBody": ""
+		]
 	},
 	"board": {
 		"heading": "Meet the founding board",
@@ -521,16 +515,16 @@
 		]
 	},
 	"majors": {
-		"count": 31,
+		"count": 21,
 		"sample": [
 			"Computer Science",
 			"Data Science",
 			"Economics",
 			"Mathematics",
-			"Electrical Engineering",
-			"Computer Engineering",
-			"Information Science",
 			"Physics",
+			"Computer Engineering",
+			"Electrical Engineering",
+			"Information Science",
 			"Statistics",
 			"AMEP",
 			"Biology",

@@ -81,13 +81,7 @@ export default {
 				"linkLabel": "",
 				"linkHref": ""
 			}
-		],
-		"eraLabel": "",
-		"eraBody": "",
-		"valuesHeading": "",
-		"values": [],
-		"nonprofitHeading": "",
-		"nonprofitBody": ""
+		]
 	},
 	"board": {
 		"heading": "Meet the founding board",
