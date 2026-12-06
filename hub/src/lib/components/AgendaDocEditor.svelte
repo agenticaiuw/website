@@ -42,6 +42,7 @@
 		onLivePost,
 		onCreateAskBlock,
 		onCreateDecisionBlock,
+		onRemoveBlock,
 		onChange,
 		onSaveNow,
 		onActionCreated,
@@ -77,6 +78,7 @@
 		onLivePost?: (payload: Record<string, unknown>) => Promise<boolean>;
 		onCreateAskBlock?: (prompt: string) => Promise<number | null>;
 		onCreateDecisionBlock?: (title: string, rule: string) => Promise<number | null>;
+		onRemoveBlock?: (key: string) => void;
 		onChange?: (nextHtml: string, immediate?: boolean) => void;
 		onSaveNow?: () => void;
 		onActionCreated?: () => void;
@@ -617,8 +619,10 @@
 		if (insertPos !== null) {
 			const tr = ed.state.tr.insert(insertPos, node);
 			ed.view.dispatch(tr);
+			lastCursorAfterPos = Math.min(insertPos + node.nodeSize, ed.state.doc.content.size);
 		} else {
 			ed.chain().insertContentAt(targetPos, { type: 'agendaBlock', attrs: { kind, blockId } }).run();
+			lastCursorAfterPos = Math.min(targetPos + node.nodeSize, ed.state.doc.content.size);
 		}
 
 		savedInsertPos = null;
@@ -716,9 +720,10 @@
 								onRemove: readOnly
 									? undefined
 									: () => {
+											onRemoveBlock?.(`${blockKind}:${blockIdNum}`);
 											const pos = typeof getPos === 'function' ? getPos() : null;
 											if (typeof pos === 'number') {
-												viewEd.chain().focus().deleteRange({ from: pos, to: pos + node.nodeSize }).run();
+												viewEd.chain().focus(undefined, { scrollIntoView: false }).deleteRange({ from: pos, to: pos + node.nodeSize }).run();
 											}
 										}
 							}

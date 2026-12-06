@@ -2,7 +2,7 @@
 	import { onMount, tick, type Snippet } from 'svelte';
 	import { invalidateAll } from '$app/navigation';
 	import { extractAgendaTimeboxes, formatCountdown, type LiveTimerState, type MeetingLiveSnapshot } from '$lib/agenda-timeboxes';
-	import { isRichHtml, sanitizeDocHtml, toEditorHtml } from '$lib/doc-html';
+	import { extractEmbeddedBlocks, isRichHtml, sanitizeDocHtml, toEditorHtml } from '$lib/doc-html';
 	import type { Content, Revision } from '$lib/meetings';
 	import type { MeetingRow } from '$lib/types';
 	import AgendaDocEditor from './AgendaDocEditor.svelte';
@@ -316,16 +316,43 @@
 	let saveTimer: ReturnType<typeof setTimeout> | null = null;
 	let pendingText: string | null = null;
 	let lastLocalAgendaEditAt = 0;
+	const seenBlockKeys = new Set<string>();
+	const removedBlockKeys = new Set<string>();
+
+	function recordSeenBlocks(html: string) {
+		for (const b of extractEmbeddedBlocks(html)) {
+			seenBlockKeys.add(b.key);
+			removedBlockKeys.delete(b.key);
+		}
+	}
+
+	$effect(() => {
+		recordSeenBlocks(displayedAgenda);
+	});
 
 	async function persistAgendaText(text: string): Promise<boolean> {
+		recordSeenBlocks(text);
 		const fd = new FormData();
 		fd.set('agenda', text);
 		fd.set('unified_notes', '1');
+		fd.set('seen_blocks', Array.from(seenBlockKeys).join(','));
+		if (removedBlockKeys.size > 0) {
+			fd.set('removed_blocks', Array.from(removedBlockKeys).join(','));
+		}
 		const res = await fetch(`/meetings/${m.id}/agenda`, {
 			method: 'POST',
 			body: fd,
 			headers: { accept: 'application/json' }
 		});
+		if (res.ok) {
+			const data = (await res.json().catch(() => null)) as { ok?: boolean; agenda?: string } | null;
+			if (data?.agenda && sanitizeDocHtml(data.agenda) !== sanitizeDocHtml(text)) {
+				recordSeenBlocks(data.agenda);
+				if (!agendaEditor?.isFocused()) {
+					agendaOverride = data.agenda;
+				}
+			}
+		}
 		return res.ok;
 	}
 
@@ -742,6 +769,9 @@
 		onLivePost={(payload) => liveBar ? liveBar.postAction(payload) : Promise.resolve(false)}
 		onCreateAskBlock={(prompt) => liveBar ? liveBar.createEmbeddedBlock({ action: 'ask_create', prompt }) : Promise.resolve(null)}
 		onCreateDecisionBlock={(title, rule) => liveBar ? liveBar.createEmbeddedBlock({ action: 'decision_create', title, rule }) : Promise.resolve(null)}
+		onRemoveBlock={(key) => {
+			removedBlockKeys.add(key);
+		}}
 		onChange={handleDocChange}
 		onSaveNow={flushSave}
 		onActionCreated={() => invalidateAll().catch(() => {})}

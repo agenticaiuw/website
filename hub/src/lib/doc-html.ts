@@ -32,6 +32,69 @@ const ALLOWED_TAGS = new Set([
 const VOID_TAGS = new Set(['br', 'hr', 'input', 'img']);
 const SAFE_HREF = /^(?:https?:\/\/|mailto:|\/(?![\/\\]))/i;
 
+export type EmbeddedBlockRef = {
+	kind: 'ask' | 'decision';
+	id: number;
+	tag: string;
+	key: string;
+};
+
+/** Extracts all embedded Ask/Decision block tags in document order. */
+export function extractEmbeddedBlocks(html: string): EmbeddedBlockRef[] {
+	const out: EmbeddedBlockRef[] = [];
+	const re = /<div\b[^>]*data-hub-block="(ask|decision)"[^>]*data-id="(\d+)"[^>]*><\/div>/gi;
+	let m: RegExpExecArray | null;
+	while ((m = re.exec(html))) {
+		const kind = m[1].toLowerCase() === 'decision' ? 'decision' : 'ask';
+		const id = Number(m[2]);
+		if (Number.isInteger(id) && id > 0) {
+			out.push({ kind, id, tag: `<div data-hub-block="${kind}" data-id="${id}"></div>`, key: `${kind}:${id}` });
+		}
+	}
+	return out;
+}
+
+/**
+ * Re-inserts embedded Ask/Decision blocks from `previousHtml` that are missing in `incomingHtml`
+ * whenever they belong to `keepKeys` (preventing concurrent editors' stale saves from wiping new blocks).
+ */
+export function preserveEmbeddedBlocks(
+	previousHtml: string,
+	incomingHtml: string,
+	keepKeys: Set<string>
+): string {
+	if (!previousHtml || keepKeys.size === 0) return incomingHtml;
+	const existingKeys = new Set(extractEmbeddedBlocks(incomingHtml).map((b) => b.key));
+	const prevBlocks = extractEmbeddedBlocks(previousHtml);
+	let result = incomingHtml;
+	for (const blk of prevBlocks) {
+		if (existingKeys.has(blk.key) || !keepKeys.has(blk.key)) continue;
+		const prevIdx = previousHtml.indexOf(blk.tag);
+		let inserted = false;
+		if (prevIdx > 0) {
+			const before = previousHtml.slice(0, prevIdx);
+			const pMatches = Array.from(before.matchAll(/<p>([\s\S]*?)<\/p>/gi));
+			for (let i = pMatches.length - 1; i >= 0; i--) {
+				const snippet = pMatches[i][0];
+				const plain = snippet.replace(/<[^>]+>/g, '').trim();
+				if (plain.length < 6) continue;
+				const matchPos = result.indexOf(snippet);
+				if (matchPos !== -1) {
+					const afterP = matchPos + snippet.length;
+					result = `${result.slice(0, afterP)}${blk.tag}${result.slice(afterP)}`;
+					inserted = true;
+					break;
+				}
+			}
+		}
+		if (!inserted) {
+			result = `${result}${blk.tag}`;
+		}
+		existingKeys.add(blk.key);
+	}
+	return result;
+}
+
 /** True when stored content is already rich HTML from the TipTap editor (not legacy Markdown). */
 export function isRichHtml(src: string): boolean {
 	return /^\s*<(?:p|div|ul|ol|li|h[1-6]|blockquote|hr|pre)\b/i.test(src);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { docToPlainText, isRichHtml, markdownToEditorHtml, sanitizeDocHtml, toEditorHtml } from '../src/lib/doc-html.ts';
+import { docToPlainText, extractEmbeddedBlocks, isRichHtml, markdownToEditorHtml, preserveEmbeddedBlocks, sanitizeDocHtml, toEditorHtml } from '../src/lib/doc-html.ts';
 
 test('sanitizeDocHtml keeps safe TipTap HTML and strips scripts/handlers/javascript links', () => {
 	const dirty =
@@ -37,4 +37,18 @@ test('toEditorHtml preserves existing HTML and docToPlainText formats readable e
 	const plain = docToPlainText(html);
 	assert.match(plain, /☐ Confirm docs/);
 	assert.match(plain, /• Cloud & Hardware/);
+});
+
+test('preserveEmbeddedBlocks keeps concurrent Ask/Decision blocks right under their bullet when another editor saves stale HTML', () => {
+	const dbHtml =
+		'<ul><li><p>API credits?</p><div data-hub-block="ask" data-id="5"></div></li>' +
+		'<li><p>Other events we could host?</p><div data-hub-block="ask" data-id="7"></div></li></ul>';
+	const staleCollabSave =
+		'<ul><li><p>API credits?</p><div data-hub-block="ask" data-id="5"></div></li>' +
+		'<li><p>Other events we could host?</p></li>' +
+		'<li><p>Added by Bala - funding proposal</p></li></ul>';
+	const merged = preserveEmbeddedBlocks(dbHtml, staleCollabSave, new Set(['ask:7']));
+	assert.equal(extractEmbeddedBlocks(merged).map((b) => b.key).join(','), 'ask:5,ask:7');
+	assert.match(merged, /Other events we could host\?<\/p><div data-hub-block="ask" data-id="7"><\/div>/);
+	assert.match(merged, /Added by Bala - funding proposal/);
 });
