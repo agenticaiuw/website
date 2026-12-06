@@ -75,15 +75,23 @@
 			<div class="hero-copy">
 				<!-- The logo beside the name, as one lockup. -->
 				<h1 class="title"><img class="hive-logo" src="/images/hive-icon.png" alt="" width="256" height="256" data-word /><span class="word" data-word>{project.title}</span></h1>
+				{#if project.description?.length}
+					<p class="desc" data-hero-after>{@html richHtml(project.description.join(' '))}</p>
+				{/if}
 				<p class="goal" data-hero-after>{@html richHtml(project.goal)}</p>
 			</div>
 
 			<!-- Like most download pages: one centred column, the download right under the intro. -->
 			<div class="get-panel" data-hero-after>
 				<div class="get-hive">
-					<button type="button" class="btn btn-red get-btn" onclick={() => open(picks ? 'pick' : 'all')} aria-haspopup="dialog">
-						{computer ? `Download for ${computer.name}` : phone ? `Get Hive for ${phone}` : 'Download Hive'} <span aria-hidden="true">↓</span>
-					</button>
+					<div class="get-actions">
+						<button type="button" class="btn btn-red get-btn" onclick={() => open(picks ? 'pick' : 'all')} aria-haspopup="dialog">
+							{computer ? `Download for ${computer.name}` : phone ? `Get Hive for ${phone}` : 'Download Hive'} <span aria-hidden="true">↓</span>
+						</button>
+						<a href={project.repoHref} target="_blank" rel="noopener noreferrer" class="btn btn-ghost get-btn">
+							{project.repoCta} <span aria-hidden="true">↗</span><span class="sr-only"> (opens in a new tab)</span>
+						</a>
+					</div>
 					<!-- Small, like other sites' download rows. The stores are placeholders until Hive is listed there. -->
 					<div class="get-more">
 						<span class="store soon" title="Coming soon to the App Store" aria-label="App Store, coming soon">
@@ -288,6 +296,14 @@
 		color: var(--fg);
 	}
 	.word { display: inline-block; }
+	.desc {
+		margin-top: clamp(0.9rem, 2.4svh, 1.5rem);
+		max-width: 48rem;
+		font-size: clamp(1rem, 1.4vw, 1.18rem);
+		line-height: 1.5;
+		color: var(--muted);
+		text-wrap: balance;
+	}
 	.goal {
 		margin-top: clamp(1rem, 3.5svh, 2rem);
 		max-width: 58rem;
@@ -313,6 +329,7 @@
 	.title { transform-origin: 50% 50%; }
 	.get-panel { margin-top: clamp(1.5rem, 4.5svh, 2.75rem); }
 	.get-hive { display: flex; flex-direction: column; align-items: center; gap: 1rem; }
+	.get-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.75rem; }
 	.get-hive .get-more { justify-content: center; }
 	.get-btn { min-height: 3.5rem; padding-inline: 1.9rem; font-size: 1.15rem; }
 	.get-more { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; }

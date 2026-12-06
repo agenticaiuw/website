@@ -1,8 +1,10 @@
 <script lang="ts">
 	import Section from '$lib/components/Section.svelte';
 	import Badge from '$lib/components/Badge.svelte';
+	import NewsletterForm from '$lib/components/NewsletterForm.svelte';
 	import { site } from '$lib/site';
-	const { join, team, majors } = site();
+	const { join, team, events, newsletter } = site();
+	const communal = events.recurring?.[0] ?? null;
 </script>
 
 <!-- Slide 1: the heading, then step one: the Discord, the club's official channel. -->
@@ -19,19 +21,24 @@
 		</span>
 	</a>
 
-	{#if majors.count > 0 && majors.sample.length}
-		<div class="card majors-proof" data-reveal>
-			<div class="majors-head">
-				<span class="majors-num">{majors.count}</span>
-				<p><strong>majors across project team members</strong></p>
+	<div class="join-extras" data-reveal>
+		{#if communal}
+			<div class="card join-extra-card">
+				<div class="communal-meta">
+					{#if communal.kind}<span class="tag-pill red">{communal.kind}</span>{/if}
+					<span class="communal-when">{[communal.cadence, communal.time].filter(Boolean).join(' · ')}</span>
+				</div>
+				<h3>{communal.name}</h3>
+				{#if communal.location}<p class="extra-note">{communal.location}</p>{/if}
+				<a href="/teams/" class="extra-link">Teams <span aria-hidden="true">→</span></a>
 			</div>
-			<ul class="majors-tags" role="list">
-				{#each majors.sample as m (m)}
-					<li class="tag-pill">{m}</li>
-				{/each}
-			</ul>
+		{/if}
+		<div class="card join-extra-card">
+			<div class="join-news-form">
+				<NewsletterForm text={newsletter} />
+			</div>
 		</div>
-	{/if}
+	</div>
 </Section>
 
 <!-- Slide 2: one card per team; booking office hours with its head is how you join a team. -->
@@ -57,22 +64,6 @@
 	</div>
 </section>
 
-{#if join.faq.length}
-	<section id="expect" class="slide expect scroll-mt-20" aria-labelledby="expect-heading">
-		<div class="shell">
-			{#if join.faqHeading}<h2 id="expect-heading" class="slide-title" data-reveal>{join.faqHeading}</h2>{/if}
-			<dl class="faq-grid" data-stagger>
-				{#each join.faq as item (item.q)}
-					<div class="card faq-card" data-reveal>
-						<dt>{item.q}</dt>
-						<dd>{item.a}</dd>
-					</div>
-				{/each}
-			</dl>
-		</div>
-	</section>
-{/if}
-
 <style>
 	.discord-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1.25rem 2rem; padding: clamp(1.4rem, min(4vw, 5svh), 2.75rem); border-radius: var(--r-lg); background: linear-gradient(120deg, #2c3a8c, #4752c4); box-shadow: var(--shadow); color: #fff; transition: transform .3s var(--ease-spring); }
 	.discord-card:hover { transform: translateY(-3px); }
@@ -80,19 +71,19 @@
 	.discord-card h2 { margin-top: 0.2rem; font-family: var(--font-sans); font-size: clamp(1.8rem, min(4vw, 7svh), 3.2rem); font-weight: 800; line-height: 1.05; letter-spacing: -0.03em; }
 	.discord-body { margin-top: 0.5rem; max-width: 40rem; font-size: clamp(1rem, min(1.4vw, 2.5svh), 1.2rem); line-height: 1.55; color: #e3e6ff; }
 
-	.majors-proof { margin-top: clamp(0.9rem, 2.2svh, 1.4rem); padding: clamp(1rem, min(2vw, 3svh), 1.5rem); display: flex; flex-direction: column; gap: 0.85rem; }
-	.majors-head { display: flex; align-items: baseline; gap: 0.85rem; flex-wrap: wrap; }
-	.majors-num { font-family: var(--font-sans); font-size: clamp(1.9rem, 3.2vw, 2.6rem); font-weight: 900; line-height: 1; letter-spacing: -0.04em; color: var(--accent); font-variant-numeric: tabular-nums; }
-	.majors-head p { font-size: clamp(0.95rem, 1.2vw, 1.05rem); line-height: 1.45; color: var(--muted); }
-	.majors-head strong { color: var(--fg); font-weight: 700; }
-	.majors-tags { display: flex; flex-wrap: wrap; gap: 0.45rem; list-style: none; padding: 0; }
-	.majors-tags .tag-pill { font-size: 0.82rem; padding: 0.22rem 0.7rem; }
-
-	.faq-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(0.75rem, 1.6svh, 1rem); margin-top: clamp(1.1rem, 3.2svh, 2rem); }
-	@media (min-width: 780px) { .faq-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-	.faq-card { padding: clamp(1.05rem, min(2vw, 3svh), 1.55rem); display: flex; flex-direction: column; gap: 0.45rem; min-width: 0; }
-	.faq-card dt { font-family: var(--font-sans); font-size: clamp(1.08rem, min(1.45vw, 2.6svh), 1.28rem); font-weight: 800; line-height: 1.22; letter-spacing: -0.015em; color: var(--fg); }
-	.faq-card dd { font-size: clamp(0.95rem, min(1.12vw, 2.1svh), 1.02rem); line-height: 1.55; color: var(--muted); }
+	.join-extras { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(0.85rem, 1.8vw, 1.25rem); margin-top: clamp(0.9rem, 2.2svh, 1.4rem); }
+	@media (max-width: 760px) { .join-extras { grid-template-columns: minmax(0, 1fr); } }
+	.join-extra-card { padding: clamp(1.1rem, min(2vw, 3svh), 1.55rem); display: flex; flex-direction: column; gap: 0.5rem; min-width: 0; }
+	.communal-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+	.communal-when { font-size: 0.9rem; color: var(--muted); }
+	.join-extra-card h3 { font-family: var(--font-sans); font-size: clamp(1.2rem, 1.8vw, 1.45rem); font-weight: 800; line-height: 1.18; letter-spacing: -0.02em; }
+	.extra-note { font-size: 0.94rem; line-height: 1.5; color: var(--muted); }
+	.extra-link { margin-top: auto; padding-top: 0.3rem; font-size: 0.94rem; font-weight: 600; color: var(--accent); align-self: flex-start; }
+	.extra-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+	.join-news-form { display: flex; flex-direction: column; justify-content: center; flex: 1; }
+	.join-news-form :global(.f-news) { padding-top: 0; border-top: 0; flex-direction: column; align-items: stretch; gap: 0.75rem; }
+	.join-news-form :global(.f-head) { font-family: var(--font-sans); font-size: clamp(1.2rem, 1.8vw, 1.45rem); font-weight: 800; line-height: 1.18; letter-spacing: -0.02em; color: var(--fg); }
+	.join-news-form :global(form) { flex: none; width: 100%; }
 
 	.oh-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(0.75rem, 1.6svh, 1rem); margin-top: clamp(1.1rem, 3.5svh, 2.25rem); list-style: none; padding: 0; }
 	@media (min-width: 900px) { .oh-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }

@@ -1,13 +1,15 @@
 <script lang="ts">
 	import AgentGraph from './AgentGraph.svelte';
+	import Badge from './Badge.svelte';
 	import PhotoLightbox from './PhotoLightbox.svelte';
 	import Rail from './Rail.svelte';
 	import { richHtml, site } from '$lib/site';
 
-	const { club, vision, project, photos, whoWeAre, events, join, stats, press, partners } = site();
+	const { club, vision, project, work, photos, whoWeAre, events, join, stats, press, partners } = site();
 	/* The headline's runs cut into words, so each word can come up on its own. */
 	const words = (t: string) => t.split(/(\s+)/);
 
+	const hiveTeams = work.subteams.items.filter((t: { k: string; line: string }) => t.k !== 'exec' && t.k !== 'business' && t.line.trim().length > 0);
 	const communal = events.recurring?.[0] ?? null;
 
 	let brokenPhotos = $state<Record<string, boolean>>({});
@@ -54,7 +56,6 @@
 				</div>
 				<div class="hive-ctas">
 					<a href="/hive/" class="btn btn-red btn-sm">{project.title} <span aria-hidden="true">→</span></a>
-					<a href={project.repoHref} target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm">{project.repoCta} <span aria-hidden="true">↗</span></a>
 				</div>
 			</div>
 
@@ -77,6 +78,22 @@
 						{/each}
 					</ul>
 				</div>
+			{/if}
+
+			{#if hiveTeams.length}
+				<ul class="hive-teams-list" role="list">
+					{#each hiveTeams as t (t.k)}
+						<li>
+							<a href="/teams/#{t.k}" class="hive-team-row">
+								<span class="pill-badge" aria-hidden="true"><Badge size="100%" prop={t.k} sticker={false} /></span>
+								<span class="hive-team-copy">
+									<strong>{t.short}</strong>
+									<span>{t.line}</span>
+								</span>
+							</a>
+						</li>
+					{/each}
+				</ul>
 			{/if}
 		</div>
 	</div>
@@ -119,22 +136,27 @@
 							{@const hasMore = sec.paragraphs.length > 1}
 							{@const isOpen = !!expandedWho[sec.heading]}
 							<article class="card who-card" class:span-full={whoWeAre.sections.length % 2 === 1 && i === whoWeAre.sections.length - 1} data-reveal>
-								<h3>{sec.heading}</h3>
+								{#if hasMore}
+									<button
+										type="button"
+										class="who-head-btn"
+										aria-expanded={isOpen}
+										aria-label="{isOpen ? 'Collapse' : 'Expand'} {sec.heading}"
+										onclick={() => (expandedWho[sec.heading] = !isOpen)}
+									>
+										<h3>{sec.heading}</h3>
+										<span class="who-glass-arrow" class:open={isOpen} aria-hidden="true">
+											<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6" /></svg>
+										</span>
+									</button>
+								{:else}
+									<h3>{sec.heading}</h3>
+								{/if}
 								<p>{sec.paragraphs[0]}</p>
 								{#if hasMore && isOpen}
 									{#each sec.paragraphs.slice(1) as p, pi (pi)}
 										<p>{p}</p>
 									{/each}
-								{/if}
-								{#if hasMore}
-									<button
-										type="button"
-										class="who-toggle"
-										aria-expanded={isOpen}
-										onclick={() => (expandedWho[sec.heading] = !isOpen)}
-									>
-										{isOpen ? 'Show less' : 'Read more'}
-									</button>
 								{/if}
 							</article>
 						{/each}
@@ -359,6 +381,57 @@
 			grid-template-columns: minmax(0, 1fr);
 		}
 	}
+	.hive-teams-list {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+		gap: 0.65rem;
+		margin-top: clamp(1.1rem, 2.5svh, 1.6rem);
+		padding: clamp(1rem, 2.2svh, 1.35rem) 0 0;
+		border-top: 1px solid var(--line);
+		list-style: none;
+	}
+	.hive-team-row {
+		display: flex;
+		align-items: flex-start;
+		gap: 0.7rem;
+		padding: 0.75rem 0.9rem;
+		border-radius: var(--r);
+		border: 1px solid var(--line);
+		background: color-mix(in oklab, var(--surface) 75%, transparent);
+		transition: border-color 0.18s ease, background-color 0.18s ease;
+	}
+	.hive-team-row:hover {
+		border-color: var(--accent);
+		background: var(--surface-2);
+	}
+	.pill-badge {
+		display: grid;
+		place-items: center;
+		width: 2.15rem;
+		height: 2.15rem;
+		padding: 0.12rem;
+		border-radius: 999px;
+		background: var(--surface-2);
+		border: 1px solid var(--line);
+		flex: none;
+		margin-top: 0.05rem;
+	}
+	.hive-team-copy {
+		display: grid;
+		gap: 0.18rem;
+		min-width: 0;
+	}
+	.hive-team-copy strong {
+		font-family: var(--font-sans);
+		font-size: 0.95rem;
+		font-weight: 800;
+		color: var(--fg);
+	}
+	.hive-team-copy span {
+		font-size: 0.88rem;
+		line-height: 1.45;
+		color: var(--muted);
+	}
 
 	/* ---- 3. Photos rail + Who we are ---- */
 	.photos-bleed {
@@ -434,21 +507,51 @@
 		line-height: 1.6;
 		color: var(--muted);
 	}
-	.who-toggle {
-		align-self: flex-start;
-		margin-top: 0.15rem;
+	.who-head-btn {
+		display: flex;
+		align-items: flex-start;
+		justify-content: space-between;
+		gap: 0.75rem;
+		width: 100%;
 		padding: 0;
 		border: 0;
 		background: transparent;
-		font-family: var(--font-sans);
-		font-size: 0.9rem;
-		font-weight: 600;
-		color: var(--accent);
+		text-align: left;
 		cursor: pointer;
 	}
-	.who-toggle:hover {
-		text-decoration: underline;
-		text-underline-offset: 3px;
+	.who-head-btn:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 4px;
+		border-radius: 8px;
+	}
+	.who-glass-arrow {
+		flex: none;
+		display: grid;
+		place-items: center;
+		width: 2rem;
+		height: 2rem;
+		border-radius: 999px;
+		border: 1px solid rgb(255 255 255 / 0.16);
+		background: linear-gradient(160deg, rgb(255 255 255 / 0.14), rgb(255 255 255 / 0.04));
+		color: var(--fg);
+		backdrop-filter: blur(14px) saturate(160%);
+		-webkit-backdrop-filter: blur(14px) saturate(160%);
+		box-shadow:
+			inset 0 1px 0 rgb(255 255 255 / 0.24),
+			inset 0 -1px 0 rgb(0 0 0 / 0.2),
+			0 4px 12px rgb(0 0 0 / 0.35);
+		transition: transform 0.22s var(--ease-spring), background 0.18s ease, border-color 0.18s ease;
+	}
+	.who-head-btn:hover .who-glass-arrow {
+		border-color: rgb(255 255 255 / 0.28);
+		background: linear-gradient(160deg, rgb(255 255 255 / 0.22), rgb(255 255 255 / 0.07));
+		transform: scale(1.06);
+	}
+	.who-glass-arrow svg {
+		transition: transform 0.28s var(--ease-spring);
+	}
+	.who-glass-arrow.open svg {
+		transform: rotate(180deg);
 	}
 	@media (max-width: 780px) {
 		.who-grid {
