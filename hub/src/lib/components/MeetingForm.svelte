@@ -3,7 +3,7 @@
 	import { addDays, isTime } from '$lib/dates';
 	import { isAllLeadTitle, meetingTeams } from '$lib/meeting-teams';
 	import { MAX_REPEATS, REPEATS } from '$lib/meetings';
-	import { isExec } from '$lib/perm';
+	import { canRunBusiness, isExec } from '$lib/perm';
 	import type { MeetingKind, MeetingRow, Viewer } from '$lib/types';
 	import Choice from './Choice.svelte';
 	import Field from './Field.svelte';
@@ -41,6 +41,7 @@
 
 	let meetingTitle = $derived(m?.title ?? '');
 	let leadsOnly = $derived(!!m?.all_leads);
+	let publishWebsite = $derived(!!m?.publish_website);
 	const allLeads = $derived(leadsOnly || isAllLeadTitle(meetingTitle));
 	const until = $derived(last ?? addDays(m?.date ?? today, 63));
 	const club = $derived((m?.kind ?? kind) === 'event');
@@ -112,6 +113,20 @@
 	<Field label="Location" hint="Room, Discord channel or Zoom link">
 		<input name="location" maxlength={200} value={m?.location ?? ''} />
 	</Field>
+	{#if canRunBusiness(v)}
+		<div class="field wide">
+			<label class="check">
+				<input type="checkbox" name="publish_website" value="1" bind:checked={publishWebsite} />
+				Show on public website (/events/)
+			</label>
+			<span class="hint">Published automatically to agenticaiuw.com/events/ — leave off for internal team or exec meetings.</span>
+		</div>
+		{#if publishWebsite}
+			<Field label="Public event description" hint="Optional short blurb shown on the public website" wide>
+				<input name="public_summary" maxlength={500} value={m?.public_summary ?? ''} placeholder="e.g. Open to all UW–Madison students — come meet the teams and see live demos." />
+			</Field>
+		{/if}
+	{/if}
 	<!-- A new meeting can start with an agenda. After that the agenda and notes are written on the
 	     meeting's own page, so this form never holds a second, older copy of them. -->
 	{#if !m}

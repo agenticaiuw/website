@@ -1,3 +1,4 @@
+import { canRunBusiness } from '$lib/perm';
 import { all } from '$lib/server/db';
 import { canRemoveFile, canSeeFile, uploadPlaces } from '$lib/server/files';
 import type { PageServerLoad } from './$types';
@@ -10,6 +11,7 @@ export interface PhotoRow {
 	updated_at: string;
 	taken_at: string;
 	photo_group: string;
+	show_on_website: number;
 	team_id: number | null;
 	team_name: string | null;
 	team_kind: 'exec' | 'project' | null;
@@ -17,7 +19,7 @@ export interface PhotoRow {
 	uploader_name: string | null;
 }
 
-export const load: PageServerLoad = async ({ locals: { env, viewer: v } }) => {
+export const load: PageServerLoad = async ({ url, locals: { env, viewer: v } }) => {
 	const db = env.DB;
 	const [rows, places] = await Promise.all([
 		all<PhotoRow>(
@@ -25,6 +27,7 @@ export const load: PageServerLoad = async ({ locals: { env, viewer: v } }) => {
 			`SELECT f.key, f.name, f.media_type, f.size, f.updated_at,
 				COALESCE(f.taken_at, '') AS taken_at,
 				COALESCE(f.photo_group, '') AS photo_group,
+				COALESCE(f.show_on_website, 0) AS show_on_website,
 				f.team_id, t.name AS team_name, t.kind AS team_kind,
 				f.uploaded_by, m.name AS uploader_name
 			 FROM club_files f
@@ -46,6 +49,7 @@ export const load: PageServerLoad = async ({ locals: { env, viewer: v } }) => {
 			updated_at: r.updated_at,
 			taken_at: r.taken_at,
 			photo_group: r.photo_group,
+			show_on_website: Boolean(r.show_on_website),
 			team_id: r.team_id,
 			team_name: r.team_name,
 			uploader_name: r.uploader_name,
@@ -57,6 +61,8 @@ export const load: PageServerLoad = async ({ locals: { env, viewer: v } }) => {
 		active: 'photos' as const,
 		photos,
 		places,
-		canUpload: places.length > 0
+		canUpload: places.length > 0,
+		canPublishWebsite: canRunBusiness(v),
+		origin: env.APP_URL || url.origin
 	};
 };

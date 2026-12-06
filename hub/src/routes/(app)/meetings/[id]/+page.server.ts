@@ -3,7 +3,7 @@ import { addDays, daysBetween, formatDate, isDate, todayIn } from '$lib/dates';
 import { backlinksFor } from '$lib/server/backlinks';
 import { boardTasks } from '$lib/server/board';
 import { meetingTeams, requestsWrittenUpdates } from '$lib/meeting-teams';
-import { canEditMeeting, canTakeAttendance, isExec } from '$lib/perm';
+import { canEditMeeting, canRunBusiness, canTakeAttendance, isExec } from '$lib/perm';
 import { activeMembers, all, meetingById, nowIso, roster, TASK_SELECT } from '$lib/server/db';
 import { readForm, str } from '$lib/server/form';
 import { canEdit as canEditKb, pagesFor as kbPagesFor } from '$lib/server/knowledge';
@@ -27,6 +27,7 @@ import {
 } from '$lib/server/meetings';
 import { announceMeeting, meetingPeople, notifyHost } from '$lib/server/reminders';
 import { MEETING_SOON_HOURS, reminderTimes, remindKey } from '$lib/server/schedule';
+import { rebuildWebsiteQuietly } from '$lib/server/website';
 import type { Member, TaskRow } from '$lib/types';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -249,10 +250,13 @@ export const actions: Actions = {
 		const now = nowIso();
 		const who = await invitesAndSkips(db, m, m.teamIds);
 		const wasOn = new Set((await meetingPeople(db, existing)).map((p) => p.id));
+		const canPub = canRunBusiness(v);
+		const pub = canPub ? Number(m.publishWebsite) : Number(existing.publish_website ?? 0);
+		const pubSummary = canPub ? (m.publishWebsite ? m.publicSummary : existing.public_summary ?? '') : existing.public_summary ?? '';
 		const stmts = [
 			db
-				.prepare('UPDATE meetings SET kind = ?, team_id = ?, title = ?, date = ?, time = ?, end_time = ?, location = ?, doc_url = ?, agenda = ?, notes = ?, host_id = ?, cohost_id = ?, all_leads = ?, updated_at = ? WHERE id = ?')
-				.bind(m.kind, teamId, m.title, m.date, m.time, m.endTime, m.location, m.docUrl, m.agenda, m.notes, m.host, m.cohost, Number(m.allLeads), now, existing.id),
+				.prepare('UPDATE meetings SET kind = ?, team_id = ?, title = ?, date = ?, time = ?, end_time = ?, location = ?, doc_url = ?, agenda = ?, notes = ?, host_id = ?, cohost_id = ?, all_leads = ?, publish_website = ?, public_summary = ?, updated_at = ? WHERE id = ?')
+				.bind(m.kind, teamId, m.title, m.date, m.time, m.endTime, m.location, m.docUrl, m.agenda, m.notes, m.host, m.cohost, Number(m.allLeads), pub, pubSummary, now, existing.id),
 			...setTeams(db, m.teamIds, '?1', existing.id),
 			...setWho(db, who, '?1', existing.id)
 		];
@@ -271,13 +275,13 @@ export const actions: Actions = {
 			dates = repeatDates(m.date, every || cadence(existing.date, later), until).slice(1);
 			const seriesId = existing.series_id ?? existing.id;
 			if (!existing.series_id) stmts.push(db.prepare('UPDATE meetings SET series_id = ?1 WHERE id = ?1').bind(existing.id));
-			const update = db.prepare('UPDATE meetings SET kind = ?, team_id = ?, title = ?, date = ?, time = ?, end_time = ?, location = ?, doc_url = ?, host_id = ?, cohost_id = ?, all_leads = ?, updated_at = ? WHERE id = ?');
+			const update = db.prepare('UPDATE meetings SET kind = ?, team_id = ?, title = ?, date = ?, time = ?, end_time = ?, location = ?, doc_url = ?, host_id = ?, cohost_id = ?, all_leads = ?, publish_website = ?, public_summary = ?, updated_at = ? WHERE id = ?');
 			later.forEach((o, i) => {
-				if (i < dates.length) stmts.push(update.bind(m.kind, teamId, m.title, dates[i], m.time, m.endTime, m.location, m.docUrl, m.host, m.cohost, Number(m.allLeads), now, o.id));
+				if (i < dates.length) stmts.push(update.bind(m.kind, teamId, m.title, dates[i], m.time, m.endTime, m.location, m.docUrl, m.host, m.cohost, Number(m.allLeads), pub, pubSummary, now, o.id));
 				else stmts.push(db.prepare('DELETE FROM meetings WHERE id = ?').bind(o.id));
 			});
-			const insert = db.prepare('INSERT INTO meetings (team_id, kind, series_id, title, date, time, end_time, location, doc_url, agenda, notes, created_by, host_id, cohost_id, all_leads) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
-			for (const d of dates.slice(later.length)) stmts.push(insert.bind(teamId, m.kind, seriesId, m.title, d, m.time, m.endTime, m.location, m.docUrl, m.agenda, '', v.id, m.host, m.cohost, Number(m.allLeads)));
+			const insert = db.prepare('INSERT INTO meetings (team_id, kind, series_id, title, date, time, end_time, location, doc_url, agenda, notes, created_by, host_id, cohost_id, all_leads, publish_website, public_summary) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+			for (const d of dates.slice(later.length)) stmts.push(insert.bind(teamId, m.kind, seriesId, m.title, d, m.time, m.endTime, m.location, m.docUrl, m.agenda, '', v.id, m.host, m.cohost, Number(m.allLeads), pub, pubSummary));
 			// Teams and people for every later one, old and new, once they're all in place.
 			await db.batch(stmts);
 			stmts.length = 0;
@@ -285,6 +289,7 @@ export const actions: Actions = {
 			stmts.push(...setTeams(db, m.teamIds, ...rest), ...setWho(db, who, ...rest));
 		}
 		if (stmts.length) await db.batch(stmts);
+		if (pub || existing.publish_website) await rebuildWebsiteQuietly(env);
 		const meeting = await meetingById(db, existing.id);
 		if (meeting) await notifyHost(env, meeting, v.id, [existing.host_id, existing.cohost_id]);
 		if (str(form.notify) !== '1' || !meeting) redirect(303, `/meetings/${existing.id}?ok=saved`);

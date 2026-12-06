@@ -1,8 +1,9 @@
 import { error, json, redirect } from '@sveltejs/kit';
-import { isExec } from '$lib/perm';
+import { canRunBusiness, isExec } from '$lib/perm';
 import { all, run } from '$lib/server/db';
 import { addFiles, canRemoveFile, canSeeFile, fileByKey, UPLOAD_LIMIT, uploadPlaces, type ClubFile } from '$lib/server/files';
 import { createShareToken } from '$lib/server/share';
+import { rebuildWebsiteQuietly } from '$lib/server/website';
 import type { RequestHandler } from './$types';
 
 export const POST: RequestHandler = async ({ request, url, locals: { env, viewer: v } }) => {
@@ -48,6 +49,32 @@ export const POST: RequestHandler = async ({ request, url, locals: { env, viewer
 		}
 		const token = await createShareToken(env.APP_SECRET, { kind: 'photos' });
 		return json({ ok: true, url: `${url.origin}/s/${token}` });
+	}
+
+	if (op === 'website-photos') {
+		if (!canRunBusiness(v)) error(403, 'Forbidden');
+		const show = String(form.get('show') ?? '1').trim() === '1' ? 1 : 0;
+		const keys = String(form.get('keys') ?? '')
+			.split(',')
+			.map((k) => k.trim())
+			.filter(Boolean);
+		if (!keys.length) return fail('missing');
+		const rows = await all<Pick<ClubFile, 'key' | 'team_id' | 'team_kind'>>(
+			env.DB,
+			`SELECT f.key, f.team_id, t.kind AS team_kind FROM club_files f LEFT JOIN teams t ON t.id = f.team_id
+			 WHERE f.removed_at = '' AND f.media_type LIKE 'image/%' AND f.key IN (SELECT value FROM json_each(?))`,
+			JSON.stringify(keys)
+		);
+		const allowed = rows.filter((r) => canSeeFile(v, r)).map((r) => r.key);
+		if (!allowed.length) error(404, 'Not found');
+		await run(
+			env.DB,
+			`UPDATE club_files SET show_on_website = ? WHERE removed_at = '' AND key IN (SELECT value FROM json_each(?))`,
+			show,
+			JSON.stringify(allowed)
+		);
+		await rebuildWebsiteQuietly(env);
+		return done('saved', { show: Boolean(show), count: allowed.length });
 	}
 
 	if (op === 'group-photos') {

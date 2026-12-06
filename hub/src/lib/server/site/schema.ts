@@ -106,7 +106,7 @@ export const SECTIONS: Section[] = [
 				title: 'label',
 				fields: [
 					text('key', 'Key', 'Short id for reusing the number in text, like {{stat:discord}}.'),
-					{ t: 'number', k: 'n', label: 'Number', hint: 'For keys “discord”, “mailing”, and “team”, exact live counts sync automatically from Discord, the Google Group, and the Hub roster.' },
+					{ t: 'number', k: 'n', label: 'Number', hint: 'For keys “discord”, “mailing”, “team”, and “majors”, exact live counts sync automatically from Discord, the Google Group, and the Hub roster.' },
 					{ t: 'bool', k: 'approx', label: 'Approximate', hint: 'Shows as ~600, and “nearly 600” in sentences.' },
 					text('label', 'Label'),
 					text('prose', 'In a sentence', 'Like “members in its Discord”, for {{stats_sentence}}.')
@@ -135,7 +135,20 @@ export const SECTIONS: Section[] = [
 				item: 'reason',
 				title: 'title',
 				fields: [text('title', 'Title'), long('body', 'Text'), text('linkLabel', 'Link text', undefined, true), url('linkHref', 'Link', undefined, true)]
-			}
+			},
+			text('eraLabel', 'Computing era heading', 'Optional. Shown above our culture values.', true),
+			long('eraBody', 'Computing era story', 'Optional. Short paragraph on the shift from mainframes to PCs to the Age of Agents.', true),
+			text('valuesHeading', 'Values heading', 'Optional.', true),
+			{
+				t: 'list',
+				k: 'values',
+				label: 'Core values',
+				item: 'value',
+				title: 'title',
+				fields: [text('title', 'Title'), long('body', 'Text')]
+			},
+			text('nonprofitHeading', 'Non-profit clarification heading', 'Optional.', true),
+			long('nonprofitBody', 'Non-profit clarification text', 'Optional. Explains why we do not make money from club projects.', true)
 		]
 	},
 	{
@@ -218,11 +231,27 @@ export const SECTIONS: Section[] = [
 			text('discordCta', 'Discord link text'),
 			{
 				t: 'list',
+				k: 'recurring',
+				label: 'Weekly & recurring sessions',
+				item: 'session',
+				title: 'name',
+				hint: 'Shown at the top of Events so visitors see regular open sessions like Sunday Communal Hours.',
+				fields: [
+					text('name', 'Name'),
+					text('kind', 'Kind', 'Like Weekly or Open session.'),
+					text('cadence', 'Schedule', 'Like Every Sunday'),
+					text('time', 'Time', 'Optional, like 12 to 4 PM.', true),
+					text('location', 'Location', undefined, true),
+					long('body', 'Description')
+				]
+			},
+			{
+				t: 'list',
 				k: 'items',
 				label: 'Events',
 				item: 'event',
 				title: 'name',
-				hint: 'Order doesn’t matter.',
+				hint: 'Order doesn’t matter. Hub meetings with “Show on public website” enabled also appear automatically.',
 				fields: [
 					text('name', 'Name'),
 					text('kind', 'Kind', 'Like Fair, Kickoff or Workshop.'),
@@ -250,7 +279,16 @@ export const SECTIONS: Section[] = [
 			text('discordTitle', 'Discord card title'),
 			text('discordBody', 'Discord card text'),
 			text('discordCta', 'Discord button'),
-			url('discordHref', 'Discord link')
+			url('discordHref', 'Discord link'),
+			text('faqHeading', 'Membership FAQ heading', 'Optional. Shown below office hours.', true),
+			{
+				t: 'list',
+				k: 'faq',
+				label: 'Membership FAQ',
+				item: 'question',
+				title: 'q',
+				fields: [text('q', 'Question'), long('a', 'Answer')]
+			}
 		]
 	},
 	{
@@ -262,6 +300,15 @@ export const SECTIONS: Section[] = [
 			text('heading', 'Heading'),
 			long('lede', 'Intro'),
 			{ t: 'list', k: 'ways', label: 'Ways to partner', item: 'way', title: 'title', fields: [text('title', 'Title'), long('body', 'Text')] },
+			text('supportersHeading', 'Supporters heading', 'Optional. Shown above campus supporters and advisors.', true),
+			{
+				t: 'list',
+				k: 'supporters',
+				label: 'Supporters & advisors',
+				item: 'supporter',
+				title: 'name',
+				fields: [text('name', 'Name'), text('role', 'Role / support'), long('body', 'Description')]
+			},
 			text('contactTitle', 'Contact card text')
 		]
 	}

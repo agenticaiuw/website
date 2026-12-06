@@ -15,6 +15,7 @@
 
 	const upcoming = $derived(events.items.filter((e) => (e.dateEnd ?? e.date) >= now));
 	const past = $derived(events.items.filter((e) => (e.dateEnd ?? e.date) < now).reverse());
+	const recurring = $derived(events.recurring ?? []);
 	const discord = social.find((s) => s.name === 'Discord')?.href;
 
 	/* A run of days collapses to one stamp: "SEP 9 to 10". */
@@ -50,10 +51,32 @@
 <Section id="events" heading={events.heading} lede={events.lede} mascot={{ wave: true, mood: 'happy' }}>
 	<h2 class="group-title" data-reveal>{events.upcomingLabel}</h2>
 	<div class="upcoming">
-		{#if upcoming.length}
+		{#if recurring.length || upcoming.length}
 			<ul class="event-grid" data-stagger>
+				{#each recurring as r (r.name)}
+					<li data-reveal class="card event recurring">
+						<div class="top">
+							<div class="date-stamp weekly">
+								<span class="month">WEEKLY</span>
+								<span class="day range">{r.cadence.replace(/^every\s+/i, '')}</span>
+							</div>
+							<div class="meta">
+								<span class="tag-pill red kind">{r.kind}</span>
+								<span class="when">{[r.cadence, r.time, r.location].filter(Boolean).join(' · ')}</span>
+							</div>
+						</div>
+						<h3>{r.name}</h3>
+						<p class="body">{r.body}</p>
+					</li>
+				{/each}
 				{#each upcoming as e (e.date + e.name)}{@render card(e)}{/each}
 			</ul>
+			{#if !upcoming.length && discord}
+				<p class="more-note" data-reveal>
+					Special events, speakers, and workshops are announced in Discord first.
+					<a href={discord} target="_blank" rel="noopener noreferrer" class="discord">{events.discordCta} ↗</a>
+				</p>
+			{/if}
 		{:else}
 			<div class="card empty" data-reveal>
 				<Badge size={60} prop="cloud" />
@@ -86,6 +109,8 @@
 	.upcoming { margin-top: clamp(0.6rem, 1.8svh, 1.1rem); }
 	.event-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); gap: 1rem; list-style: none; padding: 0; }
 	.event { display: flex; flex-direction: column; min-width: 0; padding: clamp(0.9rem, 2.2svh, 1.4rem) clamp(1rem, 1.6vw, 1.4rem); }
+	.event.recurring { background: linear-gradient(140deg, var(--accent-surface), var(--surface) 70%); border-color: var(--accent-border); }
+	.more-note { margin-top: 0.9rem; font-size: 0.96rem; line-height: 1.5; color: var(--muted); }
 	.top { display: flex; align-items: center; gap: 0.9rem; }
 	.date-stamp {
 		display: flex;

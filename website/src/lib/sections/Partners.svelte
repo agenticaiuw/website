@@ -16,6 +16,21 @@
 		{/each}
 	</ul>
 
+	{#if partners.supporters.length}
+		<div class="supporters-block" data-reveal>
+			<h2 class="supporters-heading">{partners.supportersHeading || 'Supported & advised by'}</h2>
+			<ul class="supporters" role="list" data-stagger>
+				{#each partners.supporters as sup (sup.name)}
+					<li data-reveal class="card supporter">
+						<span class="tag-pill">{sup.role}</span>
+						<h3>{sup.name}</h3>
+						<p>{sup.body}</p>
+					</li>
+				{/each}
+			</ul>
+		</div>
+	{/if}
+
 	<div data-reveal class="contact-card">
 		<p class="contact-title">{partners.contactTitle}</p>
 		<span class="contact-email"><EmailLink email={contact.email} /></span>
@@ -30,6 +45,13 @@
 	.way:first-child { background: linear-gradient(140deg, var(--accent-surface), var(--surface) 70%); border-color: var(--accent-border); }
 	.way h2 { font-family: var(--font-sans); font-size: clamp(1.15rem, min(1.75vw, 3.2svh), 1.6rem); font-weight: 800; line-height: 1.15; letter-spacing: -0.02em; }
 	.way p { font-size: clamp(0.98rem, min(1.15vw, 2.2svh), 1.1rem); line-height: 1.55; color: var(--muted); }
+	.supporters-block { margin-top: clamp(1.4rem, 3.8svh, 2.5rem); }
+	.supporters-heading { font-family: var(--font-sans); font-size: clamp(1.3rem, min(2.2vw, 3.8svh), 1.85rem); font-weight: 800; letter-spacing: -0.02em; }
+	.supporters { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(0.75rem, 1.6svh, 1rem); margin-top: clamp(0.75rem, 1.8svh, 1.15rem); list-style: none; padding: 0; }
+	@media (min-width: 720px) { .supporters { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+	.supporter { display: flex; flex-direction: column; align-items: flex-start; gap: 0.55rem; min-width: 0; padding: clamp(1rem, min(1.8vw, 2.8svh), 1.5rem); }
+	.supporter h3 { font-family: var(--font-sans); font-size: clamp(1.05rem, min(1.4vw, 2.5svh), 1.25rem); font-weight: 800; line-height: 1.2; letter-spacing: -0.015em; }
+	.supporter p { font-size: 0.95rem; line-height: 1.52; color: var(--muted); }
 	.contact-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem 1.5rem; margin-top: clamp(1rem, 3.5svh, 2.25rem); padding: clamp(1.1rem, min(2.6vw, 4svh), 2rem); border-radius: var(--r-lg); background: var(--red); color: #fff; box-shadow: 0 20px 40px -24px rgb(209 18 27 / .9); }
 	.contact-title { font-family: var(--font-sans); font-size: clamp(1.25rem, min(2.3vw, 4svh), 1.9rem); font-weight: 800; line-height: 1.2; letter-spacing: -0.02em; }
 	.contact-email { font-size: clamp(1.05rem, 1.6vw, 1.25rem); font-weight: 600; }

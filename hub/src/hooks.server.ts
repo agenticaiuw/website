@@ -7,7 +7,7 @@ import { isLinkPreviewBot, renderOgHtml } from '$lib/server/share';
 import { rebuildWebsiteQuietly } from '$lib/server/website';
 
 /** Pages and endpoints anyone can reach: sign-in, the iPhone app's API, MCP (bearer-auth), CLI download, public meeting forms, the team sign-up form, the website's text and newsletter signup, Badger's (signed with its token), signed share preview links, and iOS profiled's signed UDID enrollment callback. */
-const PUBLIC = [/^\/(login|verify|logout|done|privacy|join)$/, /^\/api\/app\//, /^\/mcp$/, /^\/cli\.mjs$/, /^\/f\/[^/]+$/, /^\/s\//, /^\/api\/site$/, /^\/api\/newsletter$/, /^\/api\/bot\//, /^\/api\/hive-iphone\/enroll$/];
+const PUBLIC = [/^\/(login|verify|logout|done|privacy|join)$/, /^\/api\/app\//, /^\/mcp$/, /^\/cli\.mjs$/, /^\/f\/[^/]+$/, /^\/s\//, /^\/api\/site$/, /^\/api\/site\/photo\/[^/]+$/, /^\/api\/newsletter$/, /^\/api\/bot\//, /^\/api\/hive-iphone\/enroll$/];
 
 function safePagePreview(url: URL): { title: string; description: string } {
 	const p = url.pathname;

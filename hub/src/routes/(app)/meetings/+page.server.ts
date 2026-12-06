@@ -9,6 +9,7 @@ import { liveValues } from '$lib/server/live';
 import { clubNow, notOver } from '$lib/server/meeting-content';
 import { invitesAndSkips, LIST_SELECT, readMeeting, repeatDates, runnerFor, setTeams, setWho } from '$lib/server/meetings';
 import { announceMeeting, notifyHost } from '$lib/server/reminders';
+import { rebuildWebsiteQuietly } from '$lib/server/website';
 import type { Actions, PageServerLoad } from './$types';
 
 /** Upcoming shows this many days; anything later (mostly repeats) folds away. */
@@ -87,10 +88,12 @@ export const actions: Actions = {
 
 		const db = env.DB;
 		const who = await invitesAndSkips(db, m, m.teamIds);
+		const pub = canRunBusiness(v) && m.publishWebsite ? 1 : 0;
+		const pubSummary = canRunBusiness(v) ? m.publicSummary : '';
 		const insert = (date: string, notes: string, seriesId: number | null) =>
 			db
-				.prepare('INSERT INTO meetings (team_id, kind, series_id, title, date, time, end_time, location, doc_url, agenda, notes, created_by, host_id, cohost_id, all_leads) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-				.bind(teamId, m.kind, seriesId, m.title, date, m.time, m.endTime, m.location, m.docUrl, m.agenda, notes, v.id, m.host, m.cohost, Number(m.allLeads));
+				.prepare('INSERT INTO meetings (team_id, kind, series_id, title, date, time, end_time, location, doc_url, agenda, notes, created_by, host_id, cohost_id, all_leads, publish_website, public_summary) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+				.bind(teamId, m.kind, seriesId, m.title, date, m.time, m.endTime, m.location, m.docUrl, m.agenda, notes, v.id, m.host, m.cohost, Number(m.allLeads), pub, pubSummary);
 		const firstId = Number((await insert(m.date, m.notes, null).run()).meta.last_row_id);
 		const created = 'SELECT id FROM meetings WHERE id = ?1 OR series_id = ?1';
 		await db.batch([
@@ -99,6 +102,7 @@ export const actions: Actions = {
 			...setTeams(db, m.teamIds, created, firstId),
 			...setWho(db, who, created, firstId)
 		]);
+		if (pub) await rebuildWebsiteQuietly(env);
 		const ok = dates.length > 1 ? 'scheduled' : 'created';
 		const made = await meetingById(db, firstId);
 		if (made) await notifyHost(env, made, v.id);

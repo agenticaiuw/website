@@ -156,6 +156,8 @@ export type Meeting = {
 	doc_url: string;
 	agenda: string;
 	notes: string;
+	publish_website?: number;
+	public_summary?: string;
 	created_by: number | null;
 	/** Who's responsible for running it. */
 	host_id: number | null;

@@ -31,6 +31,7 @@ export type ClubFile = {
 	folder?: string;
 	taken_at?: string;
 	photo_group?: string;
+	show_on_website?: number;
 };
 
 export type Place = { id: number | null; name: string; kind: 'exec' | 'project' | null };

@@ -1,4 +1,5 @@
 import { all, first, getMeta, setMeta } from './db.ts';
+import { formatTimeRange } from '../dates.ts';
 import { nextTeamMeetings } from './meeting-times.ts';
 import { countGroupMembers } from './google-group.ts';
 import { hubTeams, sectionData, siteContent, withHubTeams } from './site/store.ts';
@@ -28,6 +29,69 @@ export async function projectTeamMemberCount(db: D1Database): Promise<number> {
 		 WHERE m.active = 1 AND t.archived = 0 AND t.kind = 'project'`
 	).catch(() => null);
 	return row?.n ?? 0;
+}
+
+/** Live count of distinct major combinations and clean individual major highlights from active Hub members. */
+export async function distinctMajorsInfo(db: D1Database): Promise<{ count: number; sample: string[] }> {
+	const rows = await all<{ major: string }>(
+		db,
+		`SELECT TRIM(major) AS major FROM members WHERE active = 1 AND TRIM(COALESCE(major, '')) != ''`
+	).catch(() => []);
+	if (!rows.length) return { count: 0, sample: [] };
+	const combos = new Set<string>();
+	const singles = new Map<string, number>();
+	for (const r of rows) {
+		combos.add(r.major.toLowerCase());
+		for (const raw of r.major.split(/\s*(?:\+|,|&|\/|\band\b)\s*/i)) {
+			const clean = raw.replace(/\s*\([^)]*\)\s*/g, '').trim();
+			if (!clean || clean.length < 3 || clean.length > 40) continue;
+			singles.set(clean, (singles.get(clean) ?? 0) + 1);
+		}
+	}
+	const sample = [...singles.entries()]
+		.sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+		.map(([name]) => name)
+		.slice(0, 12);
+	return { count: combos.size, sample };
+}
+
+/** Hub photos explicitly toggled to show on the public website. */
+export async function websitePhotos(db: D1Database, origin = 'https://hub.agenticaiuw.com') {
+	const rows = await all<{ key: string; name: string; photo_group: string; taken_at: string; updated_at: string }>(
+		db,
+		`SELECT key, name, COALESCE(photo_group, '') AS photo_group, COALESCE(taken_at, '') AS taken_at, updated_at
+		 FROM club_files
+		 WHERE removed_at = '' AND show_on_website = 1 AND media_type LIKE 'image/%'
+		 ORDER BY COALESCE(NULLIF(taken_at, ''), updated_at) DESC, name COLLATE NOCASE
+		 LIMIT 24`
+	).catch(() => []);
+	return rows.map((r) => ({
+		key: r.key,
+		url: `${origin.replace(/\/+$/, '')}/api/site/photo/${r.key}`,
+		group: r.photo_group || 'Club life',
+		takenAt: (r.taken_at || r.updated_at || '').slice(0, 10)
+	}));
+}
+
+/** Hub meetings/events explicitly toggled to publish on the public website. */
+export async function publishedHubEvents(db: D1Database) {
+	const rows = await all<{ title: string; kind: string; date: string; time: string; end_time: string; location: string; public_summary: string }>(
+		db,
+		`SELECT title, kind, date, time, end_time, location, COALESCE(public_summary, '') AS public_summary
+		 FROM meetings
+		 WHERE publish_website = 1
+		 ORDER BY date ASC, time ASC
+		 LIMIT 40`
+	).catch(() => []);
+	return rows.map((r) => ({
+		date: r.date,
+		dateEnd: '',
+		time: r.time ? formatTimeRange(r.time, r.end_time) : '',
+		kind: r.kind === 'event' ? 'Event' : 'Session',
+		name: r.title,
+		location: r.location,
+		body: r.public_summary.trim() || 'Open to UW–Madison students. Details and updates are posted in Discord.'
+	}));
 }
 
 /** Extracts the invite code from a public Discord invite URL (discord.gg/<code> or discord.com/invite/<code>). */
@@ -129,15 +193,18 @@ const CLUB_TIMEZONE = 'America/Chicago';
 const nextMeetings = (db: D1Database) => nextTeamMeetings(db, CLUB_TIMEZONE).catch(() => new Map<number, string>());
 
 /** What the website is built from: the newest version of each section, teams with their people from the hub. */
-export async function siteFeed(db: D1Database) {
-	const [content, teams, board, liveTeamCount, rawDiscord, rawMailing, meetings] = await Promise.all([
+export async function siteFeed(db: D1Database, origin = 'https://hub.agenticaiuw.com') {
+	const [content, teams, board, liveTeamCount, majorsInfo, rawDiscord, rawMailing, meetings, photos, hubEvents] = await Promise.all([
 		siteContent(db),
 		hubTeams(db),
 		boardPeople(db),
 		projectTeamMemberCount(db),
+		distinctMajorsInfo(db),
 		getMeta(db, LIVE_STAT_KEY.discord).catch(() => null),
 		getMeta(db, LIVE_STAT_KEY.mailing).catch(() => null),
-		nextMeetings(db)
+		nextMeetings(db),
+		websitePhotos(db, origin),
+		publishedHubEvents(db)
 	]);
 	// Teams come with their head, leads, and next meeting from the hub.
 	const withPeople = withHubTeams(content.sections.teams, teams);
@@ -149,22 +216,47 @@ export async function siteFeed(db: D1Database) {
 		})
 	};
 	const sections = content.sections;
-	// Live exact counts for Discord, Google Group mailing list, and project teams so they never drift.
+	// Live exact counts for Discord, Google Group mailing list, project teams, and majors so they never drift.
 	const liveStats: Record<string, number> = {
 		team: liveTeamCount,
 		discord: parsePositiveInt(rawDiscord),
-		mailing: parsePositiveInt(rawMailing)
+		mailing: parsePositiveInt(rawMailing),
+		majors: majorsInfo.count
 	};
 	if (Array.isArray(sections.stats?.items)) {
-		sections.stats = {
-			...sections.stats,
-			items: (sections.stats.items as Record<string, unknown>[]).map((item) => {
-				const k = String(item?.key ?? '').trim().toLowerCase();
-				const live = liveStats[k];
-				return live > 0 ? { ...item, n: live, approx: false } : item;
-			})
-		};
+		const updatedItems = (sections.stats.items as Record<string, unknown>[]).map((item) => {
+			const k = String(item?.key ?? '').trim().toLowerCase();
+			const live = liveStats[k];
+			return live > 0 ? { ...item, n: live, approx: false } : item;
+		});
+		if (majorsInfo.count > 0 && !updatedItems.some((item) => String(item?.key ?? '').trim().toLowerCase() === 'majors')) {
+			updatedItems.push({
+				key: 'majors',
+				n: majorsInfo.count,
+				approx: false,
+				label: 'majors represented',
+				prose: 'academic majors represented'
+			});
+		}
+		sections.stats = { ...sections.stats, items: updatedItems };
 	}
+	// Merge Hub meetings marked publish_website = 1 with manually curated website events (deduped by date + title).
+	if (hubEvents.length) {
+		const existing = Array.isArray(sections.events?.items) ? (sections.events.items as Record<string, unknown>[]) : [];
+		const seen = new Set(existing.map((e) => `${String(e.date ?? '')}::${String(e.name ?? '').trim().toLowerCase()}`));
+		const merged = [...existing];
+		for (const ev of hubEvents) {
+			const sig = `${ev.date}::${ev.name.trim().toLowerCase()}`;
+			if (!seen.has(sig)) {
+				seen.add(sig);
+				merged.push(ev);
+			}
+		}
+		merged.sort((a, b) => String(a.date ?? '').localeCompare(String(b.date ?? '')));
+		sections.events = { ...sections.events, items: merged };
+	}
+	sections.photos = { items: photos };
+	sections.majors = majorsInfo;
 	const cards = (sections.board.members ?? []) as Record<string, unknown>[];
 	const entries = sections.teams.items as { team: number; k: string; short: string; heads: string[] }[];
 	sections.board = { ...sections.board, members: cards.flatMap((card) => {

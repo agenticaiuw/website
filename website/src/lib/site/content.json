@@ -93,6 +93,13 @@
 				"approx": false,
 				"label": "project team members",
 				"prose": "members on its project teams"
+			},
+			{
+				"key": "majors",
+				"n": 31,
+				"approx": false,
+				"label": "majors represented",
+				"prose": "academic majors represented"
 			}
 		]
 	},
@@ -138,7 +145,34 @@
 				"linkLabel": "",
 				"linkHref": ""
 			}
-		]
+		],
+		"eraLabel": "From Mainframes to PCs to the Age of Agents",
+		"eraBody": "Computing is in the middle of a generational shift. Just as students helped define the leap from mainframes to personal computers, we’re building for the transition into the Age of Agents—digital intelligences anyone can summon in plain language to build, automate, and explore.",
+		"valuesHeading": "How we work",
+		"values": [
+			{
+				"title": "We’re curious",
+				"body": "Curiosity comes from not being able to bear not knowing how something works. We learn because we genuinely want to understand, not because a syllabus says to."
+			},
+			{
+				"title": "We prioritize learning",
+				"body": "It’s okay to try something ambitious and hit a dead end—as long as you share what went wrong with the club so everyone learns from it."
+			},
+			{
+				"title": "We build useful things",
+				"body": "College students are fully capable of shipping software and hardware that creates real impact outside the club, not just weekend hackathon demos."
+			},
+			{
+				"title": "We challenge the status quo",
+				"body": "Even leading AI companies are still figuring out how agents should work. We question defaults instead of copying them just because they’re popular."
+			},
+			{
+				"title": "We think big",
+				"body": "Everything around us was built by people no smarter than us. We believe students at UW–Madison can shape the frontier of computing."
+			}
+		],
+		"nonprofitHeading": "We’re not a startup — we don’t make money",
+		"nonprofitBody": "Agentic AI UW is a registered student organization and generates zero revenue from club projects. Nobody is doing free labor for a commercial venture—everything we build is open source so students can learn, think big, and ship ambitious systems together. Club resources are funded solely through university grants, campus departments, sponsors, and alumni support."
 	},
 	"board": {
 		"heading": "Meet the founding board",
@@ -393,7 +427,7 @@
 						"title": ""
 					}
 				],
-				"meeting": "Sun, Dec 6, 2:00–3:00 PM · Wisconsin Entrepreneurship Hub 1st Floor Meeting Room (1403 University Ave)"
+				"meeting": "Sun, Dec 6, 2:00–3:30 PM · Wisconsin Entrepreneurship Hub 1st Floor Meeting Room (1403 University Ave)"
 			}
 		]
 	},
@@ -404,6 +438,16 @@
 		"pastLabel": "Past",
 		"empty": "Nothing is scheduled right now. New events are announced in the Discord first.",
 		"discordCta": "Join the Discord",
+		"recurring": [
+			{
+				"name": "Sunday Communal Hours",
+				"kind": "Weekly",
+				"cadence": "Every Sunday",
+				"time": "12:00 to 4:00 PM",
+				"location": "Wisconsin Entrepreneurship Hub, 2nd floor (1403 University Ave)",
+				"body": "Open in-person build sessions where all teams work side by side. Drop in to ship tasks, ask questions, meet members across teams, or sit in on any team’s meeting."
+			}
+		],
 		"items": [
 			{
 				"date": "2026-09-09",
@@ -444,7 +488,30 @@
 		"discordBody": "Meetings, events and club news are shared on Discord, and it’s where members talk and ask questions every day.",
 		"discordCta": "Join Discord",
 		"discordHref": "{{social:Discord}}",
-		"eligibility": "Every major and experience level is welcome. You can join without prior AI experience."
+		"eligibility": "Every major and experience level is welcome. You can join without prior AI experience.",
+		"faqHeading": "What membership actually looks like",
+		"faq": [
+			{
+				"q": "What does a typical week look like?",
+				"a": "Each project team meets once a week in person on campus to review progress, clear blockers, make decisions, and take on concrete tasks. Every Sunday from 12:00 to 4:00 PM, we also host open Sunday Communal Hours at the Wisconsin Entrepreneurship Hub (1403 University Ave) so teams can build side by side."
+			},
+			{
+				"q": "Can I switch teams or sit in on other meetings?",
+				"a": "Yes. Every team keeps an open-door policy—you can join any team at any point in the semester and sit in on any other team’s weekly meeting."
+			},
+			{
+				"q": "Do I need a CS major or prior AI experience?",
+				"a": "No. Every major and experience level is welcome. Our project teams span dozens of majors across engineering, math, data science, economics, physics, biology, and business."
+			},
+			{
+				"q": "Are you a startup? Do members do free work for a company?",
+				"a": "No. We’re a non-profit UW–Madison student organization and we don’t make money from our projects. Everything we build is open source so students can learn real-world engineering and product development."
+			},
+			{
+				"q": "What happens outside weekly team meetings?",
+				"a": "Alongside building Hive, we host guest speakers from AI labs and industry, technical workshops, club socials, demos, and our upcoming Spring AI Conference."
+			}
+		]
 	},
 	"partners": {
 		"heading": "Partner with us",
@@ -467,6 +534,81 @@
 				"body": "Run a talk or workshop for students building agentic AI."
 			}
 		],
+		"supportersHeading": "Supported & advised by",
+		"supporters": [
+			{
+				"name": "UW–Madison College of Computing & Artificial Intelligence (CAI)",
+				"role": "Compute hardware support",
+				"body": "Supporting dedicated club compute hardware so UW–Madison students can run, benchmark, and research open-source AI models hands-on."
+			},
+			{
+				"name": "UW–Madison Computer Sciences Advising",
+				"role": "Student organization funding",
+				"body": "Supporting club programming and student community events on campus."
+			},
+			{
+				"name": "Kaiser Pister",
+				"role": "Faculty advisor",
+				"body": "Advising the founding board on club governance, campus partnerships, and long-term direction."
+			}
+		],
 		"contactTitle": "Email us and we’ll get back to you"
+	},
+	"photos": {
+		"items": [
+			{
+				"key": "342fc192-5b31-44b0-85d6-401a1e0ac809",
+				"url": "https://hub.agenticaiuw.com/api/site/photo/342fc192-5b31-44b0-85d6-401a1e0ac809",
+				"group": "Nov 22 Business Team",
+				"takenAt": "2026-11-22"
+			},
+			{
+				"key": "17fa4479-8f9d-4320-84b7-d816b7f157b6",
+				"url": "https://hub.agenticaiuw.com/api/site/photo/17fa4479-8f9d-4320-84b7-d816b7f157b6",
+				"group": "Oct 12 Browser Team",
+				"takenAt": "2026-10-12"
+			},
+			{
+				"key": "0b737d7d-bb5c-4d92-b874-127fb3ce85c4",
+				"url": "https://hub.agenticaiuw.com/api/site/photo/0b737d7d-bb5c-4d92-b874-127fb3ce85c4",
+				"group": "Oct 11 Cloud Team",
+				"takenAt": "2026-10-11"
+			},
+			{
+				"key": "1d60f8dd-cf5c-497e-842c-1ff163f53b05",
+				"url": "https://hub.agenticaiuw.com/api/site/photo/1d60f8dd-cf5c-497e-842c-1ff163f53b05",
+				"group": "Sep 27 PC Team",
+				"takenAt": "2026-09-27"
+			},
+			{
+				"key": "5d53951c-c599-47db-afee-ffc20de7eaf9",
+				"url": "https://hub.agenticaiuw.com/api/site/photo/5d53951c-c599-47db-afee-ffc20de7eaf9",
+				"group": "Fall 2026 Club Kickoff",
+				"takenAt": "2026-09-17"
+			},
+			{
+				"key": "0e0bb4d5-5c6b-4ec4-b3bd-1b660b5af4fc",
+				"url": "https://hub.agenticaiuw.com/api/site/photo/0e0bb4d5-5c6b-4ec4-b3bd-1b660b5af4fc",
+				"group": "Fall 2026 Org Fair",
+				"takenAt": "2026-09-10"
+			}
+		]
+	},
+	"majors": {
+		"count": 31,
+		"sample": [
+			"Computer Science",
+			"Data Science",
+			"Economics",
+			"Mathematics",
+			"Electrical Engineering",
+			"Computer Engineering",
+			"Information Science",
+			"Physics",
+			"Statistics",
+			"AMEP",
+			"Biology",
+			"Engineering Physics"
+		]
 	}
 }

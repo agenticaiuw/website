@@ -19,6 +19,43 @@
 	let renamingGroup = $state<string | null>(null);
 	let renameGroupInput = $state('');
 	let copiedKey = $state<string | null>(null);
+	let websiteBusyKey = $state<string | null>(null);
+
+	async function setWebsitePhotos(keys: string[], show: boolean, singleKey?: string) {
+		if (!keys.length || groupBusy || websiteBusyKey) return;
+		if (singleKey) websiteBusyKey = singleKey;
+		else groupBusy = true;
+		uploadError = '';
+		try {
+			const fd = new FormData();
+			fd.set('op', 'website-photos');
+			fd.set('keys', keys.join(','));
+			fd.set('show', show ? '1' : '0');
+			const res = await fetch('/photos', {
+				method: 'POST',
+				body: fd,
+				headers: { Accept: 'application/json' }
+			});
+			if (!res.ok) {
+				uploadError = 'Could not update website visibility.';
+				return;
+			}
+			if (!singleKey) clearPhotoSelection();
+			await invalidateAll();
+		} finally {
+			websiteBusyKey = null;
+			groupBusy = false;
+		}
+	}
+
+	async function copyPublicPhotoUrl(key: string) {
+		const publicUrl = `${data.origin.replace(/\/+$/, '')}/api/site/photo/${key}`;
+		await navigator.clipboard.writeText(publicUrl).catch(() => {});
+		copiedKey = `public:${key}`;
+		setTimeout(() => {
+			if (copiedKey === `public:${key}`) copiedKey = null;
+		}, 2000);
+	}
 
 	async function copyShareLink(id: string, params: Record<string, string>) {
 		const fd = new FormData();
@@ -258,6 +295,14 @@
 			<button type="button" class="btn small" disabled={groupBusy} onclick={() => applyPhotoGroup('')}>
 				Ungroup
 			</button>
+			{#if data.canPublishWebsite}
+				<button type="button" class="btn small" disabled={groupBusy} onclick={() => setWebsitePhotos([...selectedPhotos], true)}>
+					Show on website
+				</button>
+				<button type="button" class="btn small" disabled={groupBusy} onclick={() => setWebsitePhotos([...selectedPhotos], false)}>
+					Hide from website
+				</button>
+			{/if}
 			<button type="button" class="btn ghost small" disabled={groupBusy} onclick={clearPhotoSelection}>
 				Clear
 			</button>
@@ -268,10 +313,24 @@
 	{#snippet photoCard(f: (typeof data.photos)[number], inGroup: boolean)}
 		{@const dateStr = inGroup ? '' : formatPhotoDayDate(f.taken_at, f.updated_at)}
 		<figure class="photo-card" class:selected={selectedPhotos.has(f.key)}>
-			{#if f.canManage}
-				<label class="photo-select" title="Select photo to group">
+			{#if f.canManage || data.canPublishWebsite}
+				<label class="photo-select" title="Select photo">
 					<input type="checkbox" checked={selectedPhotos.has(f.key)} onchange={() => togglePhotoSelect(f.key)} />
 				</label>
+			{/if}
+			{#if data.canPublishWebsite}
+				<button
+					type="button"
+					class="photo-web-toggle"
+					class:active={f.show_on_website}
+					disabled={websiteBusyKey === f.key}
+					title={f.show_on_website ? 'Shown on public website — click to hide' : 'Click to show on public website'}
+					onclick={() => setWebsitePhotos([f.key], !f.show_on_website, f.key)}
+				>
+					{f.show_on_website ? 'On website' : 'Website'}
+				</button>
+			{:else if f.show_on_website}
+				<span class="photo-web-badge">On website</span>
 			{/if}
 			<a href="/files/{f.key}?inline=1" target="_blank" rel="noopener noreferrer" class="photo-thumb-link">
 				<img src="/files/{f.key}?inline=1" alt={f.name} title={f.name} loading="lazy" />
@@ -286,6 +345,16 @@
 					<button type="button" class="item" onclick={() => copyShareLink(`photo:${f.key}`, { kind: 'photo', key: f.key })}>
 						{copiedKey === `photo:${f.key}` ? 'Link copied' : 'Copy share link'}
 					</button>
+					{#if data.canPublishWebsite}
+						<button type="button" class="item" onclick={() => setWebsitePhotos([f.key], !f.show_on_website, f.key)}>
+							{f.show_on_website ? 'Hide from website' : 'Show on website'}
+						</button>
+						{#if f.show_on_website}
+							<button type="button" class="item" onclick={() => copyPublicPhotoUrl(f.key)}>
+								{copiedKey === `public:${f.key}` ? 'Public URL copied' : 'Copy public website URL'}
+							</button>
+						{/if}
+					{/if}
 					{#if f.canManage}
 						<form method="post" action="/files/{f.key}/remove">
 							<input type="hidden" name="back" value="/photos" />
@@ -484,6 +553,35 @@
 	.photo-select input {
 		margin: 0;
 		cursor: pointer;
+	}
+	.photo-web-toggle,
+	.photo-web-badge {
+		position: absolute;
+		top: 8px;
+		right: 8px;
+		z-index: 2;
+		padding: 3px 8px;
+		border-radius: 999px;
+		font-size: 0.72rem;
+		font-weight: 600;
+		line-height: 1.3;
+		background: rgba(12, 12, 14, 0.78);
+		color: #d4d4d8;
+		border: 1px solid rgba(255, 255, 255, 0.22);
+	}
+	.photo-web-toggle {
+		cursor: pointer;
+		transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+	}
+	.photo-web-toggle:hover {
+		border-color: rgba(255, 255, 255, 0.45);
+		color: #fff;
+	}
+	.photo-web-toggle.active,
+	.photo-web-badge {
+		background: rgba(197, 5, 12, 0.9);
+		border-color: rgba(255, 255, 255, 0.35);
+		color: #fff;
 	}
 	.photo-thumb-link {
 		display: block;

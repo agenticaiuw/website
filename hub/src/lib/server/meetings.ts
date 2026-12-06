@@ -45,6 +45,8 @@ export function readMeeting(form: Record<string, unknown>) {
 		docUrl: docUrl && isHttpUrl(docUrl) ? docUrl : '',
 		agenda: str(form.agenda, 50_000),
 		notes: str(form.notes, 100_000),
+		publishWebsite: str(form.publish_website) === '1',
+		publicSummary: str(form.public_summary, 500),
 		...readHosts(form),
 		people: [...new Set(list(form.person).map(Number))].filter((n) => Number.isInteger(n) && n > 0),
 		// Set by the people picker once team chips tick their people, so unticked team members can be skipped.

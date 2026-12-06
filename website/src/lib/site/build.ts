@@ -10,6 +10,12 @@ export type Sections = typeof fallback;
 
 export type Run = { t: string; strong?: boolean; cite?: boolean };
 export type ClubEvent = { date: string; dateEnd?: string; time?: string; kind: string; name: string; location?: string; body: string };
+export type RecurringSession = { name: string; kind: string; cadence: string; time?: string; location?: string; body: string };
+export type ClubValue = { title: string; body: string };
+export type Supporter = { name: string; role: string; body: string };
+export type FaqItem = { q: string; a: string };
+export type ClubPhoto = { key: string; url: string; group: string; takenAt?: string };
+export type MajorsInfo = { count: number; sample: string[] };
 /** A team's people come from the hub's own team: its head (the exec on it) and its leads. */
 export type TeamLead = { name: string; title: string };
 /** A folder in the project's repository, linked on GitHub. */
@@ -122,16 +128,24 @@ export function buildContent(input: Partial<Sections>) {
 		teams_sentence: andList((raw.teams.items as RawTeam[]).map(toTeam('')).map((t) => (t.heads.length ? `${t.name} (headed by ${andList(t.heads)})` : t.name))),
 		board_sentence: andList(raw.board.members.map((m) => `${m.name} (${m.title}, heads the ${m.leads} team)`))
 	};
-	const s = mapStrings(raw, (x) => tokens(x, all));
+	const s = mapStrings(raw, (x) => tokens(x, all)) as Record<string, any>;
 
 	const club = { ...s.club };
-	const social = s.links.social.map((l) => ({ name: l.name, href: safeHref(l.href) }));
+	const social = s.links.social.map((l: { name: string; href: string }) => ({ name: l.name, href: safeHref(l.href) }));
 	const team = {
 		heading: s.board.heading,
-		members: s.board.members.map((m): Exec => ({ ...m, linkedin: safeHref(m.linkedin), officeHours: safeHref(m.officeHours), photo: opt(m.photo), blurb: opt(m.blurb) }))
+		members: s.board.members.map((m: Exec): Exec => ({ ...m, linkedin: safeHref(m.linkedin), officeHours: safeHref(m.officeHours), photo: opt(m.photo), blurb: opt(m.blurb) }))
 	};
 	const pages = { ...mapStrings(fallback.pages, (x) => tokens(x, all)), ...s.pages };
 	const pressDate = new Date(`${s.press.date}T12:00:00Z`);
+	const rawPhotos = Array.isArray(s.photos?.items) ? (s.photos.items as ClubPhoto[]) : [];
+	const photos: ClubPhoto[] = rawPhotos
+		.filter((p) => p && typeof p.url === 'string' && /^https?:\/\//i.test(p.url))
+		.map((p) => ({ key: String(p.key ?? p.url), url: safeHref(p.url), group: String(p.group ?? 'Club life'), takenAt: opt(p.takenAt) }));
+	const majors: MajorsInfo = {
+		count: Number(s.majors?.count) || 0,
+		sample: Array.isArray(s.majors?.sample) ? (s.majors.sample as string[]).filter(Boolean) : []
+	};
 
 	return {
 		club,
@@ -144,14 +158,49 @@ export function buildContent(input: Partial<Sections>) {
 		},
 		reasons: {
 			heading: s.reasons.heading,
-			items: s.reasons.items.map((r) => ({ title: r.title, body: r.body, link: r.linkLabel && r.linkHref ? { label: r.linkLabel, href: safeHref(r.linkHref) } : undefined }))
+			items: s.reasons.items.map((r: { title: string; body: string; linkLabel?: string; linkHref?: string }) => ({
+				title: r.title,
+				body: r.body,
+				link: r.linkLabel && r.linkHref ? { label: r.linkLabel, href: safeHref(r.linkHref) } : undefined
+			})),
+			eraLabel: String(s.reasons.eraLabel ?? ''),
+			eraBody: String(s.reasons.eraBody ?? ''),
+			valuesHeading: String(s.reasons.valuesHeading ?? ''),
+			values: (Array.isArray(s.reasons.values) ? s.reasons.values : []) as ClubValue[],
+			nonprofitHeading: String(s.reasons.nonprofitHeading ?? ''),
+			nonprofitBody: String(s.reasons.nonprofitBody ?? '')
 		},
+		photos: { items: photos },
+		majors,
 		team,
 		project: { ...s.project, repoHref: safeHref(s.project.repoHref) },
 		work: { subteams: { ...s.teams, items: (s.teams.items as RawTeam[]).map(toTeam(safeHref(s.project.repoHref))) } },
-		events: { ...s.events, items: s.events.items.map((e): ClubEvent => ({ date: e.date, dateEnd: opt(e.dateEnd), time: opt(e.time), kind: e.kind, name: e.name, location: opt(e.location), body: e.body })) },
-		join: { ...s.join, discordLabel: s.join.discordLabel ?? '', discordHref: safeHref(s.join.discordHref) },
-		partners: s.partners,
+		events: {
+			...s.events,
+			recurring: (Array.isArray(s.events.recurring) ? s.events.recurring : []).map(
+				(r: RecurringSession): RecurringSession => ({
+					name: r.name,
+					kind: r.kind,
+					cadence: r.cadence,
+					time: opt(r.time),
+					location: opt(r.location),
+					body: r.body
+				})
+			),
+			items: s.events.items.map((e: ClubEvent): ClubEvent => ({ date: e.date, dateEnd: opt(e.dateEnd), time: opt(e.time), kind: e.kind, name: e.name, location: opt(e.location), body: e.body }))
+		},
+		join: {
+			...s.join,
+			discordLabel: s.join.discordLabel ?? '',
+			discordHref: safeHref(s.join.discordHref),
+			faqHeading: String(s.join.faqHeading ?? ''),
+			faq: (Array.isArray(s.join.faq) ? s.join.faq : []) as FaqItem[]
+		},
+		partners: {
+			...s.partners,
+			supportersHeading: String(s.partners.supportersHeading ?? ''),
+			supporters: (Array.isArray(s.partners.supporters) ? s.partners.supporters : []) as Supporter[]
+		},
 		social,
 		contact: { heading: s.links.contactHeading, lede: s.links.contactLede, email: s.links.email },
 		newsletter: { heading: s.links.newsletterHeading, placeholder: s.links.newsletterPlaceholder, button: s.links.newsletterButton, done: s.links.newsletterDone, error: s.links.newsletterError },
