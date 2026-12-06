@@ -268,7 +268,7 @@ export async function siteFeed(db: D1Database, origin = 'https://hub.agenticaiuw
 	sections.board = { ...sections.board, members: boardMembers };
 	if (execTeam) {
 		const execPhotos = photosByTeam.get(execTeam.id) ?? [];
-		teamItems.push({
+		teamItems.unshift({
 			k: 'exec',
 			team: execTeam.id,
 			name: execTeam.name,

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import Badge from './Badge.svelte';
+	import TeamGrid from './TeamGrid.svelte';
 	import { site } from '$lib/site';
 	import type { TeamLead } from '$lib/site/build';
 	const { work } = site();
@@ -65,24 +66,31 @@
 					{/each}
 				</div>
 			{/if}
-			<div class="cols" class:solo={!t.goals.length}>
-				<div class="about">
-					{#if t.line}<p class="line">{t.line}</p>{/if}
-					{#if t.heads.length}<p class="people"><span class="who">{t.k === 'exec' ? 'Members' : t.heads.length > 1 ? 'Heads' : 'Head'}</span> {andList(t.heads)}</p>{/if}
-					{#if t.leads.length}<p class="people"><span class="who">{t.leads.length > 1 ? 'Leads' : 'Lead'}</span> {leadList(t.leads)}</p>{/if}
-					{#if t.meeting}<p class="people"><span class="who">Next meeting</span> {t.meeting}</p>{/if}
+			{#if t.k === 'exec'}
+				{#if t.line}<p class="line" style="margin-top: clamp(0.8rem, 2svh, 1.2rem);">{t.line}</p>{/if}
+				<div class="board-wrap">
+					<TeamGrid layout="grid" />
 				</div>
-				{#if t.goals.length}
-					<div class="goals-box">
-						<p class="goals-label">{work.subteams.goalsLabel}</p>
-						<ol class="goals">
-							{#each t.goals as g, n (n)}
-								<li><span class="num" aria-hidden="true">{String(n + 1).padStart(2, '0')}</span><span>{g}</span></li>
-							{/each}
-						</ol>
+			{:else}
+				<div class="cols" class:solo={!t.goals.length}>
+					<div class="about">
+						{#if t.line}<p class="line">{t.line}</p>{/if}
+						{#if t.heads.length}<p class="people"><span class="who">{t.heads.length > 1 ? 'Heads' : 'Head'}</span> {andList(t.heads)}</p>{/if}
+						{#if t.leads.length}<p class="people"><span class="who">{t.leads.length > 1 ? 'Leads' : 'Lead'}</span> {leadList(t.leads)}</p>{/if}
+						{#if t.meeting}<p class="people"><span class="who">Next meeting</span> {t.meeting}</p>{/if}
 					</div>
-				{/if}
-			</div>
+					{#if t.goals.length}
+						<div class="goals-box">
+							<p class="goals-label">{work.subteams.goalsLabel}</p>
+							<ol class="goals">
+								{#each t.goals as g, n (n)}
+									<li><span class="num" aria-hidden="true">{String(n + 1).padStart(2, '0')}</span><span>{g}</span></li>
+								{/each}
+							</ol>
+						</div>
+					{/if}
+				</div>
+			{/if}
 		</div>
 	{/each}
 </div>
@@ -197,6 +205,9 @@
 		height: 100%;
 		object-fit: cover;
 		display: block;
+	}
+	.board-wrap {
+		margin-top: clamp(1rem, 2.6svh, 1.6rem);
 	}
 
 	@media (prefers-reduced-motion: reduce) {

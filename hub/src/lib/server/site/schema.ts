@@ -185,7 +185,7 @@ export const SECTIONS: Section[] = [
 		fields: [
 			text('label', 'Label'),
 			text('heading', 'Heading'),
-			long('lede', 'Intro'),
+			long('lede', 'Intro', undefined, true),
 			text('goalsLabel', 'Goals heading'),
 			text('codeLabel', 'Code heading'),
 			{

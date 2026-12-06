@@ -174,7 +174,7 @@ export default {
 	"teams": {
 		"label": "Teams",
 		"heading": "The teams building Hive",
-		"lede": "Each team is headed by a board member, and every team works in the same repository. You can join a team any time and sit in on any team’s meeting.",
+		"lede": "",
 		"goalsLabel": "Goals this semester",
 		"codeLabel": "Code",
 		"items": [

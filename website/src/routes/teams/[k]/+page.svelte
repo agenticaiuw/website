@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Meta from '$lib/components/Meta.svelte';
 	import Badge from '$lib/components/Badge.svelte';
+	import TeamGrid from '$lib/components/TeamGrid.svelte';
 	import { site } from '$lib/site';
 	import type { TeamLead } from '$lib/site/build';
 
@@ -44,61 +45,67 @@
 			</div>
 		{/if}
 
-		<div class="body" class:solo={!t.goals.length} data-stagger>
-			{#if t.goals.length}
-				<div class="card goals" data-reveal>
-					<h2>{work.subteams.goalsLabel}</h2>
-					<ol>
-						{#each t.goals as g, i (i)}
-							<li><span class="index-numeral" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span><p>{g}</p></li>
-						{/each}
-					</ol>
-				</div>
-			{/if}
+		{#if t.k === 'exec'}
+			<div class="board-wrap" data-reveal>
+				<TeamGrid layout="grid" />
+			</div>
+		{:else}
+			<div class="body" class:solo={!t.goals.length} data-stagger>
+				{#if t.goals.length}
+					<div class="card goals" data-reveal>
+						<h2>{work.subteams.goalsLabel}</h2>
+						<ol>
+							{#each t.goals as g, i (i)}
+								<li><span class="index-numeral" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span><p>{g}</p></li>
+							{/each}
+						</ol>
+					</div>
+				{/if}
 
-			{#if t.heads.length || t.leads.length || t.meeting || t.code.length}
-				<aside class="card people" data-reveal>
-					{#if t.meeting}
-						<h2>Next meeting</h2>
-						<p class="name" style="margin: 0.35rem 0 0; line-height: 1.45;">{t.meeting}</p>
-					{/if}
-					{#if t.heads.length}
-						<h2>{t.k === 'exec' ? 'Members' : plural(t.heads.length, 'Head')}</h2>
-						<ul>
-							{#each t.heads as name (name)}
-								{@const href = hours(name)}
-								<li>
-									<span class="name">{name}</span>
-									{#if href && href !== '#'}
-										<a {href} target="_blank" rel="noopener noreferrer" class="hours">
-											{join.officeHoursCta} <span aria-hidden="true">↗</span><span class="sr-only"> with {name} (opens in a new tab)</span>
+				{#if t.heads.length || t.leads.length || t.meeting || t.code.length}
+					<aside class="card people" data-reveal>
+						{#if t.meeting}
+							<h2>Next meeting</h2>
+							<p class="name" style="margin: 0.35rem 0 0; line-height: 1.45;">{t.meeting}</p>
+						{/if}
+						{#if t.heads.length}
+							<h2>{plural(t.heads.length, 'Head')}</h2>
+							<ul>
+								{#each t.heads as name (name)}
+									{@const href = hours(name)}
+									<li>
+										<span class="name">{name}</span>
+										{#if href && href !== '#'}
+											<a {href} target="_blank" rel="noopener noreferrer" class="hours">
+												{join.officeHoursCta} <span aria-hidden="true">↗</span><span class="sr-only"> with {name} (opens in a new tab)</span>
+											</a>
+										{/if}
+									</li>
+								{/each}
+							</ul>
+						{/if}
+						{#if t.leads.length}
+							<h2>{plural(t.leads.length, 'Lead')}</h2>
+							<ul class="leads">
+								{#each t.leads as l (l.name)}<li><span class="name">{lead(l)}</span></li>{/each}
+							</ul>
+						{/if}
+						{#if t.code.length}
+							<h2>{work.subteams.codeLabel}</h2>
+							<ul class="code">
+								{#each t.code as c (c.href)}
+									<li>
+										<a href={c.href} target="_blank" rel="noopener noreferrer">
+											{c.label} <span aria-hidden="true">↗</span><span class="sr-only"> on GitHub (opens in a new tab)</span>
 										</a>
-									{/if}
-								</li>
-							{/each}
-						</ul>
-					{/if}
-					{#if t.leads.length}
-						<h2>{plural(t.leads.length, 'Lead')}</h2>
-						<ul class="leads">
-							{#each t.leads as l (l.name)}<li><span class="name">{lead(l)}</span></li>{/each}
-						</ul>
-					{/if}
-					{#if t.code.length}
-						<h2>{work.subteams.codeLabel}</h2>
-						<ul class="code">
-							{#each t.code as c (c.href)}
-								<li>
-									<a href={c.href} target="_blank" rel="noopener noreferrer">
-										{c.label} <span aria-hidden="true">↗</span><span class="sr-only"> on GitHub (opens in a new tab)</span>
-									</a>
-								</li>
-							{/each}
-						</ul>
-					{/if}
-				</aside>
-			{/if}
-		</div>
+									</li>
+								{/each}
+							</ul>
+						{/if}
+					</aside>
+				{/if}
+			</div>
+		{/if}
 
 		<nav class="others" aria-label="Other teams" data-reveal>
 			{#each others as o (o.k)}
@@ -173,6 +180,9 @@
 		height: 100%;
 		object-fit: cover;
 		display: block;
+	}
+	.board-wrap {
+		margin-top: clamp(1rem, 2.8svh, 1.8rem);
 	}
 
 	.others { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: clamp(0.9rem, 2.4svh, 2rem); }

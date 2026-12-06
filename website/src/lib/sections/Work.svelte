@@ -10,7 +10,7 @@
 	<header id="subteams" class="shell head scroll-mt-24">
 		<p class="eyebrow accent" data-reveal>{work.subteams.label}</p>
 		<h1 class="slide-title" data-reveal>{work.subteams.heading}</h1>
-		<p class="lede" data-reveal>{work.subteams.lede}</p>
+		{#if work.subteams.lede}<p class="lede" data-reveal>{work.subteams.lede}</p>{/if}
 	</header>
 	<div class="shell gallery"><TeamCards /></div>
 </section>

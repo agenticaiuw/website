@@ -4,6 +4,8 @@
 	import Badge from './Badge.svelte';
 	import Rail from './Rail.svelte';
 
+	let { layout = 'rail' }: { layout?: 'rail' | 'grid' } = $props();
+
 	/* The founding board cards on the home page, drawn like collectible cards:
 	   badge holds each team's tool. Booking links stay on the Join page. */
 	const TILE: Record<string, string> = {
@@ -20,7 +22,7 @@
 	};
 </script>
 
-<Rail>
+{#snippet cards()}
 	{#each team.members as m (m.name)}
 		<li data-reveal class="card member">
 			<div class="art" style:--tile={TILE[m.subteam] ?? 'var(--surface-2)'}>
@@ -45,7 +47,17 @@
 			</div>
 		</li>
 	{/each}
-</Rail>
+{/snippet}
+
+{#if layout === 'grid'}
+	<ul class="board-grid" role="list" data-stagger>
+		{@render cards()}
+	</ul>
+{:else}
+	<Rail>
+		{@render cards()}
+	</Rail>
+{/if}
 
 <style>
 	.member {
@@ -96,4 +108,16 @@
 	.blurb { margin-top: 0.85rem; font-size: 0.95rem; line-height: 1.55; color: var(--muted); }
 	.linkedin { margin-top: auto; padding-top: 1rem; font-weight: 600; color: var(--accent); align-self: flex-start; }
 	.linkedin:hover { text-decoration: underline; text-underline-offset: 3px; }
+	.board-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 13.5rem), 1fr));
+		gap: 0.85rem;
+		list-style: none;
+		padding: 0;
+		margin: 0;
+	}
+	.board-grid .art { padding: 0.85rem 0 0.55rem; }
+	.board-grid .art :global(.badge) { width: 96px !important; }
+	.board-grid .body { padding: 0.85rem 0.65rem 0.55rem; }
+	.board-grid h3 { font-size: 1.15rem; }
 </style>

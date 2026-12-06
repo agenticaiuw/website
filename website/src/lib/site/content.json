@@ -238,10 +238,33 @@
 	"teams": {
 		"label": "Teams",
 		"heading": "The teams building Hive",
-		"lede": "Each team is headed by a board member, and every team works in the same repository. You can join a team any time and sit in on any team’s meeting.",
+		"lede": "",
 		"goalsLabel": "Goals this semester",
 		"codeLabel": "Code",
 		"items": [
+			{
+				"k": "exec",
+				"team": 1,
+				"name": "Exec Board",
+				"short": "Exec Board",
+				"line": "",
+				"heads": [
+					"Evan Liu",
+					"Joslyn DeGuzman",
+					"Ryan Khalili",
+					"Anand Indukuri",
+					"Ife Solarin",
+					"Bala Shukla",
+					"Zahra Moosani"
+				],
+				"leads": [],
+				"goals": [],
+				"code": [],
+				"photos": [
+					"https://hub.agenticaiuw.com/api/site/photo/5d53951c-c599-47db-afee-ffc20de7eaf9",
+					"https://hub.agenticaiuw.com/api/site/photo/0e0bb4d5-5c6b-4ec4-b3bd-1b660b5af4fc"
+				]
+			},
 			{
 				"k": "hardware",
 				"name": "Hardware Team",
@@ -411,29 +434,6 @@
 				"meeting": "Sun, Dec 6, 2:00–3:30 PM · Wisconsin Entrepreneurship Hub 1st Floor Meeting Room (1403 University Ave)",
 				"photos": [
 					"https://hub.agenticaiuw.com/api/site/photo/342fc192-5b31-44b0-85d6-401a1e0ac809"
-				]
-			},
-			{
-				"k": "exec",
-				"team": 1,
-				"name": "Exec Board",
-				"short": "Exec Board",
-				"line": "",
-				"heads": [
-					"Evan Liu",
-					"Joslyn DeGuzman",
-					"Ryan Khalili",
-					"Anand Indukuri",
-					"Ife Solarin",
-					"Bala Shukla",
-					"Zahra Moosani"
-				],
-				"leads": [],
-				"goals": [],
-				"code": [],
-				"photos": [
-					"https://hub.agenticaiuw.com/api/site/photo/5d53951c-c599-47db-afee-ffc20de7eaf9",
-					"https://hub.agenticaiuw.com/api/site/photo/0e0bb4d5-5c6b-4ec4-b3bd-1b660b5af4fc"
 				]
 			}
 		]
