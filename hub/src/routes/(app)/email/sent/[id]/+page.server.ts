@@ -16,9 +16,22 @@ export const load: PageServerLoad = async ({ params, locals: { env, viewer } }) 
 	const emailId = /^[0-9]+$/.test(params.id) ? id(params.id) : null;
 	const r = emailId ? await first<LogRow>(env.DB, "SELECT * FROM email_log WHERE id = ? AND kind != 'login'", emailId) : null;
 	if (!r) error(404, 'Not found');
+	const linked =
+		r.kind === 'inbox'
+			? await first<{ thread_id: number }>(
+					env.DB,
+					`SELECT thread_id FROM inbox_messages
+					 WHERE direction = 'out' AND subject = ?
+					 ORDER BY abs(julianday(created_at) - julianday(?)) ASC, id DESC
+					 LIMIT 1`,
+					r.subject,
+					r.created_at
+				)
+			: null;
 	return {
 		title: r.subject,
 		active: 'inbox' as const,
+		threadId: linked?.thread_id ?? null,
 		email: { id: r.id, subject: r.subject, to: r.bcc ? r.bcc.split(', ').join(', ') : r.to_email, kind: r.kind, status: r.status, error: r.error, created_at: r.created_at, html: r.html ? withBase(r.html) : '' }
 	};
 };

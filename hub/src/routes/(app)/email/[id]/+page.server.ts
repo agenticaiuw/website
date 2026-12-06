@@ -1,6 +1,6 @@
 import { error, redirect } from '@sveltejs/kit';
 import { clubTime, isDate, isTime } from '$lib/dates';
-import { run } from '$lib/server/db';
+import { first, run } from '$lib/server/db';
 import { id, readForm, str } from '$lib/server/form';
 import {
 	addressList,
@@ -8,6 +8,7 @@ import {
 	frameHtml,
 	isForward,
 	pickedFiles,
+	pickedInlineImages,
 	recipientsOk,
 	REPLY_FILES_LIMIT,
 	replyTargets,
@@ -22,6 +23,7 @@ import {
 } from '$lib/server/inbox';
 import { tooBig } from '$lib/server/meetings';
 import { businessOnly } from '$lib/server/perm';
+import type { Env } from '$lib/types';
 import type { Actions, PageServerLoad } from './$types';
 
 const threadId = (param: string) => (/^[0-9]+$/.test(param) ? id(param) : null);
@@ -62,24 +64,39 @@ export const load: PageServerLoad = async ({ params, locals: { env, viewer } }) 
 };
 
 /** The compose form: a reply or forward, its addresses, words and files. Sends the exec back with the reason if something's off. */
-async function readCompose(request: Request, back: string) {
+async function readCompose(request: Request, back: string, env: Env, tid: number) {
 	if (tooBig(request, REPLY_FILES_LIMIT)) redirect(303, `${back}?error=inbox-files#reply`);
 	const form = await readForm(request);
 	const mode = form.mode === 'forward' ? 'forward' : 'reply';
 	const to = addressList(str(form.to, 2000));
 	const cc = addressList(str(form.cc, 2000));
-	const bcc = addressList(str(form.bcc, 2000));
+	const bcc = addressList(str(form.bcc, 20_000));
 	const text = str(form.text, 50_000);
+	const html = str(form.html, 120_000);
 	if (!to || !cc || !bcc) redirect(303, `${back}?error=inbox-address#reply`);
 	const ccOnly = cc.filter((e) => !to.includes(e));
-	const bccOnly = bcc.filter((e) => !to.includes(e) && !ccOnly.includes(e));
+	const sameBccOf = typeof form.same_bcc_of === 'string' && /^[0-9]+$/.test(form.same_bcc_of) ? Number(form.same_bcc_of) : null;
+	let copiedBcc: string[] = [];
+	if (sameBccOf) {
+		const orig = await first<{ bcc_emails: string }>(env.DB, 'SELECT bcc_emails FROM inbox_messages WHERE id = ? AND thread_id = ?', sameBccOf, tid);
+		if (orig?.bcc_emails) {
+			copiedBcc = orig.bcc_emails
+				.split(',')
+				.map((s) => s.trim().toLowerCase())
+				.filter(Boolean);
+		}
+	}
+	const bccOnly = [...new Set([...bcc, ...copiedBcc])].filter((e) => !to.includes(e) && !ccOnly.includes(e));
 	if (!recipientsOk(to, ccOnly, bccOnly)) redirect(303, `${back}?error=inbox-address#reply`);
-	// A forward can go without a note; a reply needs words.
-	if (!text && mode === 'reply') redirect(303, `${back}?error=inbox-empty#reply`);
 	const files = await pickedFiles(form.file);
 	if (!files) redirect(303, `${back}?error=inbox-files#reply`);
+	const usedBytes = files.reduce((n, f) => n + f.bytes.byteLength, 0);
+	const inlineImages = await pickedInlineImages(form.inline_image, form.inline_cid, REPLY_FILES_LIMIT - usedBytes);
+	if (!inlineImages) redirect(303, `${back}?error=inbox-files#reply`);
+	// A forward can go without a note; a reply needs words or an inline image.
+	if (!text && !inlineImages.length && mode === 'reply') redirect(303, `${back}?error=inbox-empty#reply`);
 	const of = typeof form.of === 'string' && /^[0-9]+$/.test(form.of) ? Number(form.of) : null;
-	const input: SendInput = { mode, of, to, cc: ccOnly, bcc: bccOnly, text, files };
+	const input: SendInput = { mode, of, to, cc: ccOnly, bcc: bccOnly, text: text || (inlineImages.length ? '[Image]' : ''), html, files, inlineImages };
 	return { form, input };
 }
 
@@ -89,7 +106,7 @@ export const actions: Actions = {
 		const tid = (await threadById(env.DB, threadId(params.id) ?? 0))?.id;
 		if (!tid) error(404, 'Not found');
 		const back = `/email/${tid}`;
-		const { form, input } = await readCompose(request, back);
+		const { form, input } = await readCompose(request, back, env, tid);
 		const sent = await sendMessage(env, viewer.id, tid, input, env.TIMEZONE);
 		const ok = input.mode === 'forward' ? 'inbox-forwarded' : 'inbox-sent';
 		if (sent.ok && form.done === 'on') {
@@ -105,7 +122,7 @@ export const actions: Actions = {
 		const tid = (await threadById(env.DB, threadId(params.id) ?? 0))?.id;
 		if (!tid) error(404, 'Not found');
 		const back = `/email/${tid}`;
-		const { form, input } = await readCompose(request, back);
+		const { form, input } = await readCompose(request, back, env, tid);
 		const [date, time] = str(form.send_at, 20).split('T');
 		const at = isDate(date) && isTime(time) ? clubTime(date, time, env.TIMEZONE) : NaN;
 		if (!(at > Date.now() + 60_000 && at < Date.now() + 366 * 86_400_000)) redirect(303, `${back}?error=inbox-when#reply`);

@@ -30,6 +30,10 @@
 	<header class="read-head">
 		<div class="tools">
 			<a class="btn ghost back" href="/email?show=sent{data.showAuto ? '&auto=1' : ''}">Back</a>
+			{#if data.threadId}
+				<a class="btn primary" href="/email/{data.threadId}?reply=1#reply">Follow up in thread</a>
+				<a class="btn ghost" href="/email/{data.threadId}">Open thread</a>
+			{/if}
 			<span class="steps">
 				{#if newer}
 					<a class="icon-btn" href="/email/sent/{newer.id}{sentQuery}" title="Newer" aria-label="Newer">{@render arrow('m15 18-6-6 6-6')}</a>
