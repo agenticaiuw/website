@@ -87,6 +87,32 @@ function stripTagsToLines(src: string): string[] {
 		.filter(Boolean);
 }
 
+export function cleanItemTitle(raw: string): string {
+	const firstLine = raw.split(/\r?\n/)[0] ?? '';
+	const withoutTime = firstLine.replace(TIMEBOX_RE, '').trim();
+	const unwrappedAi = /^\s*\[(?:added by ai|ai(?:\s+note|\s+suggestion)?)\s*[:—–-]\s*/i.test(withoutTime)
+		? withoutTime.replace(/^\s*\[(?:added by ai|ai(?:\s+note|\s+suggestion)?)\s*[:—–-]\s*/i, '').replace(/\]\s*$/, '')
+		: withoutTime;
+	return unwrappedAi
+		.replace(/\s*\[(?:added by ai|ai)[^\]]*\]/gi, '')
+		.replace(/^[\s\-–—:·•]+/, '')
+		.replace(/\s+/g, ' ')
+		.trim()
+		.slice(0, 72);
+}
+
+/**
+ * Extracts an optional timebox duration (in minutes) from a single agenda item's text
+ * (e.g. `[4m]`, `(~5 min)`, `(14m)` anywhere inside that item or its sub-notes).
+ */
+export function extractItemTimeboxMinutes(text: string): number | null {
+	const m = TIMEBOX_RE.exec(text);
+	if (!m) return null;
+	const minutes = Number(m[1] ?? m[2]);
+	if (!Number.isInteger(minutes) || minutes < 1 || minutes > 180) return null;
+	return minutes;
+}
+
 /**
  * Extracts optional timeboxed items like `[6m] Updates to the Hub` or `Git workflow (14 min)` from an agenda.
  * Returns an empty list if the agenda doesn't use timeboxes.

@@ -9,6 +9,12 @@
 	import TaskList from '@tiptap/extension-task-list';
 	import StarterKit from '@tiptap/starter-kit';
 	import { toEditorHtml } from '$lib/doc-html';
+	import {
+		cleanItemTitle,
+		extractItemTimeboxMinutes,
+		formatCountdown,
+		type LiveTimerState
+	} from '$lib/agenda-timeboxes';
 	import { renderInline } from '$lib/markdown';
 	import SlashMenu from './SlashMenu.svelte';
 
@@ -22,16 +28,27 @@
 		actionPeople = [],
 		defaultDue = '',
 		inPresent = false,
+		presentSize = 1.3,
 		readOnly = false,
 		showToolbar = true,
 		compact = false,
 		placeholder = '',
+		enableItemLive = false,
+		liveTimer = null,
+		liveRemainingSec = 0,
+		canManageLive = false,
 		onChange,
 		onSaveNow,
 		onActionCreated,
 		onStartVote,
 		onStartInput,
-		onStartTimer
+		onStartTimer,
+		onStartItemTimer,
+		onPauseTimer,
+		onResumeTimer,
+		onAddMinute,
+		onClearTimer,
+		onActiveItemVisibilityChange
 	}: {
 		value: string;
 		mode: 'before' | 'during';
@@ -42,23 +59,120 @@
 		actionPeople?: { id: number; name: string }[];
 		defaultDue?: string;
 		inPresent?: boolean;
+		presentSize?: number;
 		readOnly?: boolean;
 		showToolbar?: boolean;
 		compact?: boolean;
 		placeholder?: string;
+		enableItemLive?: boolean;
+		liveTimer?: LiveTimerState | null;
+		liveRemainingSec?: number;
+		canManageLive?: boolean;
 		onChange?: (nextHtml: string, immediate?: boolean) => void;
 		onSaveNow?: () => void;
 		onActionCreated?: () => void;
 		onStartVote?: (prompt: string) => void;
 		onStartInput?: (prompt: string) => void;
 		onStartTimer?: (label: string) => void;
+		onStartItemTimer?: (minutes: number, label: string) => void;
+		onPauseTimer?: () => void;
+		onResumeTimer?: () => void;
+		onAddMinute?: () => void;
+		onClearTimer?: () => void;
+		onActiveItemVisibilityChange?: (visible: boolean) => void;
 	} = $props();
 
+	let stageEl: HTMLDivElement | null = $state(null);
 	let mountEl: HTMLDivElement | null = $state(null);
 	let editor: Editor | null = $state(null);
 	// Reactive tick counter bumped on every TipTap transaction so toolbar active states stay live.
 	let txTick = $state(0);
 	let lastSynced = '';
+
+	type ItemSlot = {
+		key: string;
+		top: number;
+		title: string;
+		minutes: number | null;
+	};
+	let itemSlots = $state<ItemSlot[]>([]);
+	let openSlotKey = $state<string | null>(null);
+	let slotCustomMin = $state(5);
+
+	const hasLiveTimer = $derived(
+		!!(liveTimer && (liveTimer.durationSec > 0 || !!liveTimer.endsAt || liveTimer.remainingSec > 0))
+	);
+	const timerExpired = $derived(hasLiveTimer && liveRemainingSec === 0 && !!(liveTimer?.expired || liveTimer?.running));
+	const timerWarning = $derived(hasLiveTimer && liveRemainingSec > 0 && liveRemainingSec <= 30 && !!liveTimer?.running);
+	const timerPct = $derived(
+		liveTimer && liveTimer.durationSec > 0
+			? Math.min(100, Math.max(0, (liveRemainingSec / liveTimer.durationSec) * 100))
+			: 0
+	);
+
+	function timerMatchesSlot(slot: ItemSlot): boolean {
+		if (!hasLiveTimer || !liveTimer?.label) return false;
+		const a = slot.title.toLowerCase();
+		const b = liveTimer.label.toLowerCase();
+		if (!a || !b) return false;
+		return a === b || (b.length >= 12 && a.startsWith(b.slice(0, 24))) || (a.length >= 12 && b.startsWith(a.slice(0, 24)));
+	}
+
+	function measureItemSlots() {
+		if (!enableItemLive || !mountEl || !stageEl) {
+			if (itemSlots.length) itemSlots = [];
+			return;
+		}
+		const stageRect = stageEl.getBoundingClientRect();
+		const lis = Array.from(mountEl.querySelectorAll<HTMLLIElement>('.gdoc-prose > ul[data-type="taskList"] > li'));
+		const next: ItemSlot[] = [];
+		lis.forEach((li, idx) => {
+			const firstP = li.querySelector(':scope > div > p');
+			const rawFirst = (firstP?.textContent ?? li.textContent ?? '').trim();
+			const title = cleanItemTitle(rawFirst) || `Agenda item ${idx + 1}`;
+			const minutes = extractItemTimeboxMinutes(li.textContent ?? '');
+			const rect = li.getBoundingClientRect();
+			const top = Math.max(0, Math.round(rect.top - stageRect.top + 6));
+			next.push({ key: `slot-${idx}`, top, title, minutes });
+		});
+		itemSlots = next;
+		checkActiveSlotVisibility();
+	}
+
+	function checkActiveSlotVisibility() {
+		if (!enableItemLive || !mountEl || !hasLiveTimer) {
+			onActiveItemVisibilityChange?.(false);
+			return;
+		}
+		const activeIdx = itemSlots.findIndex((s) => timerMatchesSlot(s));
+		if (activeIdx < 0) {
+			onActiveItemVisibilityChange?.(false);
+			return;
+		}
+		const li = mountEl.querySelectorAll<HTMLLIElement>('.gdoc-prose > ul[data-type="taskList"] > li')[activeIdx];
+		if (!li) {
+			onActiveItemVisibilityChange?.(false);
+			return;
+		}
+		const rect = li.getBoundingClientRect();
+		const visible = rect.top < window.innerHeight - 28 && rect.top + 56 > 56;
+		onActiveItemVisibilityChange?.(visible);
+	}
+
+	function toggleSlotMenu(slot: ItemSlot, e: MouseEvent) {
+		e.stopPropagation();
+		if (openSlotKey === slot.key) {
+			openSlotKey = null;
+		} else {
+			openSlotKey = slot.key;
+			slotCustomMin = slot.minutes ?? 5;
+		}
+	}
+
+	function triggerItemTimer(slot: ItemSlot, mins: number) {
+		openSlotKey = null;
+		onStartItemTimer?.(Math.max(1, Math.min(180, Math.round(mins) || 5)), slot.title);
+	}
 
 	// Slash menu & inline image upload state
 	let slashOpen = $state(false);
@@ -469,18 +583,49 @@
 				stickyTop = 0;
 			}
 		};
+		const onResize = () => {
+			updateStickyTop();
+			measureItemSlots();
+		};
+		const onScroll = () => checkActiveSlotVisibility();
+		const onDocClick = () => {
+			if (openSlotKey) openSlotKey = null;
+		};
 		updateStickyTop();
-		window.addEventListener('resize', updateStickyTop, { passive: true });
+		requestAnimationFrame(measureItemSlots);
+		window.addEventListener('resize', onResize, { passive: true });
+		window.addEventListener('scroll', onScroll, { passive: true, capture: true });
+		window.addEventListener('click', onDocClick);
 		let ro: ResizeObserver | null = null;
 		const sidebar = document.querySelector<HTMLElement>('.sidebar');
-		if (sidebar && typeof ResizeObserver !== 'undefined') {
-			ro = new ResizeObserver(updateStickyTop);
-			ro.observe(sidebar);
+		if (typeof ResizeObserver !== 'undefined') {
+			ro = new ResizeObserver(() => {
+				updateStickyTop();
+				measureItemSlots();
+			});
+			if (sidebar) ro.observe(sidebar);
+			if (mountEl) ro.observe(mountEl);
 		}
 		return () => {
-			window.removeEventListener('resize', updateStickyTop);
+			window.removeEventListener('resize', onResize);
+			window.removeEventListener('scroll', onScroll, { capture: true });
+			window.removeEventListener('click', onDocClick);
 			ro?.disconnect();
 		};
+	});
+
+	// Re-measure right-side agenda item slots whenever text, font size, or presentation mode changes.
+	$effect(() => {
+		void txTick;
+		void inPresent;
+		void presentSize;
+		void enableItemLive;
+		void liveTimer?.label;
+		void hasLiveTimer;
+		if (typeof requestAnimationFrame !== 'undefined') {
+			const raf = requestAnimationFrame(measureItemSlots);
+			return () => cancelAnimationFrame(raf);
+		}
 	});
 
 	onDestroy(() => {
@@ -517,7 +662,14 @@
 	};
 </script>
 
-<div class="gdoc-wrap" class:gdoc-present={inPresent} class:gdoc-readonly={readOnly} class:gdoc-compact={compact}>
+<div
+	class="gdoc-wrap"
+	class:gdoc-present={inPresent}
+	class:gdoc-readonly={readOnly}
+	class:gdoc-compact={compact}
+	class:gdoc-has-item-live={enableItemLive && itemSlots.length > 0}
+	class:gdoc-timer-running={enableItemLive && hasLiveTimer}
+>
 	{#if !readOnly && showToolbar}
 		<div class="gdoc-toolbar-dock" style="--gdoc-sticky-top: {stickyTop}px;">
 			<div class="gdoc-toolbar" role="toolbar" aria-label="Formatting">
@@ -646,7 +798,138 @@
 		{/if}
 	{/if}
 
-	<div class="gdoc-surface" bind:this={mountEl}></div>
+	<div class="gdoc-stage" bind:this={stageEl}>
+		<div class="gdoc-surface" bind:this={mountEl}></div>
+		{#if enableItemLive && itemSlots.length > 0}
+			<div class="item-live-layer" aria-label="Agenda item timers">
+				{#each itemSlots as slot (slot.key)}
+					{@const isActive = timerMatchesSlot(slot)}
+					{@const isOpen = openSlotKey === slot.key}
+					{#if isActive || slot.minutes !== null || canManageLive}
+						<div
+							class="item-live-anchor"
+							class:is-active={isActive}
+							class:is-open={isOpen}
+							class:is-empty={!isActive && slot.minutes === null}
+							style="top: {slot.top}px;"
+							onmousedown={(e) => e.stopPropagation()}
+						>
+							{#if isActive && liveTimer}
+								<div
+									class="item-timer-live"
+									class:is-warn={timerWarning}
+									class:is-expired={timerExpired}
+								>
+									<span class="item-clock">{formatCountdown(liveRemainingSec)}</span>
+									{#if timerExpired}
+										<span class="item-up-tag">UP</span>
+									{/if}
+									{#if canManageLive}
+										{#if liveTimer.running}
+											<button type="button" class="item-ctl" title="Pause timer" onclick={(e) => { e.stopPropagation(); onPauseTimer?.(); }}>⏸</button>
+										{:else if liveRemainingSec > 0}
+											<button type="button" class="item-ctl" title="Resume timer" onclick={(e) => { e.stopPropagation(); onResumeTimer?.(); }}>▶</button>
+										{/if}
+										<button type="button" class="item-ctl" title="Add 1 minute" onclick={(e) => { e.stopPropagation(); onAddMinute?.(); }}>+1m</button>
+										<button type="button" class="item-ctl" title="Stop timer" aria-label="Stop timer" onclick={(e) => { e.stopPropagation(); onClearTimer?.(); }}>×</button>
+									{/if}
+									{#if liveTimer.durationSec > 0}
+										<span class="item-timer-bar" aria-hidden="true"><span style="width: {timerPct}%;"></span></span>
+									{/if}
+								</div>
+							{:else if slot.minutes !== null}
+								{#if canManageLive}
+									<div class="item-pill-group">
+										<button
+											type="button"
+											class="item-start-pill"
+											title="Start {slot.minutes} min timer for this item"
+											onclick={(e) => { e.stopPropagation(); triggerItemTimer(slot, slot.minutes!); }}
+										>
+											<span class="item-play" aria-hidden="true">▶</span>
+											<span>{slot.minutes}m</span>
+										</button>
+										<button
+											type="button"
+											class="item-more-btn"
+											title="Timer options, Quick Vote, or Collect Answers for this item"
+											aria-expanded={isOpen}
+											onclick={(e) => toggleSlotMenu(slot, e)}
+										>⋯</button>
+									</div>
+								{:else}
+									<span class="item-time-tag">{slot.minutes}m</span>
+								{/if}
+							{:else if canManageLive}
+								<button
+									type="button"
+									class="item-add-pill"
+									title="Optional timer, Quick Vote, or Collect Answers for this item"
+									aria-expanded={isOpen}
+									onclick={(e) => toggleSlotMenu(slot, e)}
+								>
+									<span aria-hidden="true">⏱</span>
+									<span class="item-add-label">Timer</span>
+								</button>
+							{/if}
+
+							{#if isOpen && canManageLive}
+								<!-- svelte-ignore a11y_click_events_have_key_events -->
+								<!-- svelte-ignore a11y_no_static_element_interactions -->
+								<div class="item-popover" onclick={(e) => e.stopPropagation()}>
+									<div class="item-pop-head">
+										<strong>Optional timer</strong>
+										<span class="item-pop-sub">{slot.title}</span>
+									</div>
+									<div class="item-pop-presets">
+										{#each [2, 3, 5, 10, 15] as mins}
+											<button type="button" class="item-pop-chip" onclick={() => triggerItemTimer(slot, mins)}>{mins}m</button>
+										{/each}
+									</div>
+									<form
+										class="item-pop-custom"
+										onsubmit={(e) => {
+											e.preventDefault();
+											triggerItemTimer(slot, slotCustomMin);
+										}}
+									>
+										<input type="number" min="1" max="180" bind:value={slotCustomMin} aria-label="Minutes" />
+										<span class="item-pop-unit">min</span>
+										<button type="submit" class="btn small primary">Start</button>
+									</form>
+									<div class="item-pop-divider"></div>
+									<div class="item-pop-actions">
+										<button
+											type="button"
+											class="item-pop-action"
+											onclick={() => {
+												openSlotKey = null;
+												onStartVote?.(slot.title);
+											}}
+										>
+											<span>👍 Quick Vote</span>
+											<small>Agree / Tweak / Concern (hidden until reveal)</small>
+										</button>
+										<button
+											type="button"
+											class="item-pop-action"
+											onclick={() => {
+												openSlotKey = null;
+												onStartInput?.(slot.title);
+											}}
+										>
+											<span>💬 Collect Answers</span>
+											<small>Private 1-line answers, then reveal &amp; upvote</small>
+										</button>
+									</div>
+								</div>
+							{/if}
+						</div>
+					{/if}
+				{/each}
+			</div>
+		{/if}
+	</div>
 
 	{#if !readOnly && showToolbar && !inPresent}
 		<button type="button" class="gdoc-append-btn" onclick={appendAgendaItem}>
@@ -771,10 +1054,292 @@
 		color: var(--fg);
 	}
 
+	.gdoc-stage {
+		position: relative;
+	}
 	.gdoc-surface {
 		min-height: 120px;
 		padding: 4px 2px;
 		cursor: text;
+	}
+	.gdoc-has-item-live .gdoc-surface :global(.gdoc-prose > ul[data-type='taskList'] > li > div > p:first-child) {
+		padding-right: 104px;
+	}
+	.gdoc-has-item-live.gdoc-timer-running .gdoc-surface :global(.gdoc-prose > ul[data-type='taskList'] > li > div > p:first-child) {
+		padding-right: 176px;
+	}
+	.item-live-layer {
+		position: absolute;
+		inset: 0;
+		pointer-events: none;
+		z-index: 6;
+	}
+	.item-live-anchor {
+		position: absolute;
+		right: 2px;
+		display: inline-flex;
+		align-items: center;
+		pointer-events: auto;
+		font-size: 0.8rem;
+		line-height: 1.2;
+	}
+	.item-live-anchor.is-open {
+		z-index: 25;
+	}
+	.item-live-anchor.is-empty {
+		opacity: 0.32;
+		transition: opacity 0.14s ease;
+	}
+	.item-live-anchor.is-empty:hover,
+	.item-live-anchor.is-empty:focus-within,
+	.item-live-anchor.is-open {
+		opacity: 1;
+	}
+	.item-pill-group {
+		display: inline-flex;
+		align-items: center;
+		gap: 3px;
+	}
+	.item-start-pill,
+	.item-add-pill,
+	.item-more-btn {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		height: 26px;
+		padding: 0 8px;
+		border-radius: 999px;
+		border: 1px solid var(--line);
+		background: color-mix(in srgb, var(--surface-2) 86%, var(--bg));
+		color: var(--muted);
+		font: 600 0.75rem/1 var(--mono);
+		cursor: pointer;
+		transition: border-color 0.14s ease, color 0.14s ease, background-color 0.14s ease;
+	}
+	.item-add-pill {
+		font-family: var(--sans);
+		font-weight: 500;
+		background: transparent;
+		border-style: dashed;
+	}
+	.item-more-btn {
+		padding: 0 6px;
+		font-family: var(--sans);
+		background: transparent;
+		border-color: transparent;
+		opacity: 0.6;
+	}
+	.item-live-anchor:hover .item-more-btn,
+	.item-more-btn:focus-visible,
+	.item-live-anchor.is-open .item-more-btn {
+		opacity: 1;
+		border-color: var(--line);
+		background: var(--surface-2);
+	}
+	.item-start-pill:hover,
+	.item-add-pill:hover,
+	.item-more-btn:hover {
+		border-color: var(--line-strong);
+		color: var(--fg);
+		background: var(--raised);
+	}
+	.item-play {
+		font-size: 0.62rem;
+		opacity: 0.85;
+	}
+	.item-time-tag {
+		display: inline-flex;
+		align-items: center;
+		height: 24px;
+		padding: 0 8px;
+		border-radius: 999px;
+		border: 1px solid color-mix(in srgb, var(--line) 75%, transparent);
+		color: var(--muted);
+		font: 600 0.72rem/1 var(--mono);
+	}
+	.item-timer-live {
+		position: relative;
+		overflow: hidden;
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		height: 28px;
+		padding: 0 7px 2px 10px;
+		border-radius: 999px;
+		border: 1px solid color-mix(in srgb, var(--blue, #60a5fa) 55%, var(--line));
+		background: color-mix(in srgb, var(--blue, #60a5fa) 14%, var(--surface));
+		color: var(--fg);
+		box-shadow: 0 4px 14px -6px rgb(0 0 0 / 0.6);
+	}
+	.item-timer-live.is-warn {
+		border-color: color-mix(in srgb, #f59e0b 65%, var(--line));
+		background: color-mix(in srgb, #f59e0b 16%, var(--surface));
+	}
+	.item-timer-live.is-expired {
+		border-color: color-mix(in srgb, var(--accent) 75%, var(--line));
+		background: color-mix(in srgb, var(--accent) 22%, var(--surface));
+	}
+	.item-clock {
+		font: 750 0.82rem/1 var(--mono);
+		font-variant-numeric: tabular-nums;
+	}
+	.item-timer-live.is-warn .item-clock {
+		color: #fbbf24;
+	}
+	.item-timer-live.is-expired .item-clock {
+		color: #fda4af;
+	}
+	.item-up-tag {
+		font: 800 0.64rem/1 var(--sans);
+		letter-spacing: 0.04em;
+		color: #fda4af;
+	}
+	.item-ctl {
+		border: 0;
+		background: color-mix(in srgb, var(--fg) 10%, transparent);
+		color: var(--fg);
+		font: 600 0.7rem/1 var(--sans);
+		height: 20px;
+		padding: 0 5px;
+		border-radius: 999px;
+		cursor: pointer;
+	}
+	.item-ctl:hover {
+		background: color-mix(in srgb, var(--fg) 20%, transparent);
+	}
+	.item-timer-bar {
+		position: absolute;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		height: 2.5px;
+		background: color-mix(in srgb, var(--fg) 10%, transparent);
+	}
+	.item-timer-bar > span {
+		display: block;
+		height: 100%;
+		background: var(--blue, #60a5fa);
+		transition: width 0.45s linear;
+	}
+	.item-timer-live.is-warn .item-timer-bar > span {
+		background: #f59e0b;
+	}
+	.item-timer-live.is-expired .item-timer-bar > span {
+		background: var(--accent);
+	}
+	.item-popover {
+		position: absolute;
+		top: calc(100% + 6px);
+		right: 0;
+		width: min(290px, calc(100vw - 32px));
+		padding: 10px 12px;
+		border-radius: 12px;
+		border: 1px solid var(--line-strong);
+		background: var(--surface);
+		box-shadow: 0 16px 38px -10px rgb(0 0 0 / 0.75);
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		text-align: left;
+	}
+	.item-pop-head {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+	}
+	.item-pop-head strong {
+		font-size: 0.8rem;
+		color: var(--fg);
+	}
+	.item-pop-sub {
+		font-size: 0.74rem;
+		color: var(--muted);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.item-pop-presets {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 5px;
+	}
+	.item-pop-chip {
+		border: 1px solid var(--line);
+		background: var(--surface-2);
+		color: var(--fg);
+		font: 600 0.75rem/1 var(--mono);
+		padding: 5px 9px;
+		border-radius: 7px;
+		cursor: pointer;
+	}
+	.item-pop-chip:hover {
+		border-color: var(--line-strong);
+		background: var(--raised);
+	}
+	.item-pop-custom {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+	}
+	.item-pop-custom input {
+		width: 64px;
+		padding: 4px 8px;
+		border-radius: 7px;
+		border: 1px solid var(--line);
+		background: var(--bg);
+		color: var(--fg);
+		font: 600 0.8rem/1.2 var(--mono);
+	}
+	.item-pop-unit {
+		font-size: 0.76rem;
+		color: var(--muted);
+		margin-right: auto;
+	}
+	.item-pop-divider {
+		height: 1px;
+		background: var(--line);
+		margin: 2px 0;
+	}
+	.item-pop-actions {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+	}
+	.item-pop-action {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 2px;
+		padding: 7px 9px;
+		border-radius: 8px;
+		border: 1px solid transparent;
+		background: color-mix(in srgb, var(--surface-2) 65%, transparent);
+		color: var(--fg);
+		text-align: left;
+		cursor: pointer;
+	}
+	.item-pop-action:hover {
+		border-color: var(--line-strong);
+		background: var(--raised);
+	}
+	.item-pop-action span {
+		font: 600 0.8rem/1.2 var(--sans);
+	}
+	.item-pop-action small {
+		font: 400 0.72rem/1.3 var(--sans);
+		color: var(--muted);
+		text-wrap: balance;
+	}
+	@media (max-width: 640px) {
+		.gdoc-has-item-live .gdoc-surface :global(.gdoc-prose > ul[data-type='taskList'] > li > div > p:first-child) {
+			padding-right: 78px;
+		}
+		.gdoc-has-item-live.gdoc-timer-running .gdoc-surface :global(.gdoc-prose > ul[data-type='taskList'] > li > div > p:first-child) {
+			padding-right: 132px;
+		}
+		.item-add-label {
+			display: none;
+		}
 	}
 	.gdoc-append-btn {
 		align-self: flex-start;

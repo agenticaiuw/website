@@ -44,7 +44,34 @@
 	] as const;
 	type View = (typeof TABS)[number][0];
 	let view = $derived<View>(data.selectedView);
+	let presenting = $state(false);
+	let presentSize = $state(1.3);
+	let agendaRef = $state<MeetingAgenda | null>(null);
 	let callOpen = $state(false);
+
+	function exitPresent() {
+		agendaRef?.flushBeforeExit();
+		presenting = false;
+	}
+
+	function onPresentKey(e: KeyboardEvent) {
+		if (!presenting) return;
+		const target = e.target as HTMLElement | null;
+		const tag = target?.tagName;
+		const inInput =
+			tag === 'TEXTAREA' ||
+			tag === 'INPUT' ||
+			tag === 'SELECT' ||
+			!!target?.isContentEditable ||
+			!!target?.closest('[contenteditable="true"]');
+		if (e.key === 'Escape' && !inInput) {
+			exitPresent();
+			return;
+		}
+		if (inInput) return;
+		if (e.key === '+' || e.key === '=') presentSize = Math.min(2.2, Number((presentSize + 0.15).toFixed(2)));
+		else if (e.key === '-') presentSize = Math.max(1.0, Number((presentSize - 0.15).toFixed(2)));
+	}
 	let callPeers = $state<CallPeerSummary[]>([]);
 	let callCount = $state(0);
 	$effect(() => {
@@ -140,29 +167,66 @@
 	<CheckIn id={m.id} status={data.myStatus} back={view === 'meeting' ? `/meetings/${m.id}` : `/meetings/${m.id}?view=${view}`} />
 {/if}
 
-<div data-meeting-tabs>
-	<!-- svelte-ignore a11y_no_noninteractive_element_to_interactive_role -->
-	<nav class="seg meeting-tabs" role="tablist" aria-label="Meeting views" bind:this={tabList}>
-		{#each TABS as [value, tabId, panel, label], i}
-			<a
-				id={tabId}
-				role="tab"
-				aria-controls={panel}
-				aria-selected={view === value}
-				tabindex={view === value ? 0 : -1}
-				href={value === 'meeting' ? `/meetings/${m.id}` : `/meetings/${m.id}?view=${value}`}
-				onclick={(e) => select(value, e)}
-				onkeydown={(e) => key(e, i)}>{label}</a
-			>
-		{/each}
-	</nav>
+<svelte:window onkeydown={onPresentKey} />
 
+<div data-meeting-tabs class:is-presenting={presenting}>
+	{#if presenting}
+		<header class="present-bar">
+			<div class="present-meta">
+				<strong>{m.title}</strong>
+				<span class="muted">
+					{formatDate(m.date, today)}{#if m.time}{`, ${formatTimeRange(m.time, m.end_time)}`}{/if}
+				</span>
+			</div>
+			<!-- svelte-ignore a11y_no_noninteractive_element_to_interactive_role -->
+			<nav class="seg meeting-tabs present-tabs" role="tablist" aria-label="Meeting views" bind:this={tabList}>
+				{#each TABS as [value, tabId, panel, label], i}
+					<a
+						id={tabId}
+						role="tab"
+						aria-controls={panel}
+						aria-selected={view === value}
+						tabindex={view === value ? 0 : -1}
+						href={value === 'meeting' ? `/meetings/${m.id}` : `/meetings/${m.id}?view=${value}`}
+						onclick={(e) => select(value, e)}
+						onkeydown={(e) => key(e, i)}>{label}</a
+					>
+				{/each}
+			</nav>
+			<div class="present-controls">
+				<button type="button" class="btn small ghost" onclick={() => (presentSize = Math.max(1.0, Number((presentSize - 0.15).toFixed(2))))} aria-label="Smaller text">A−</button>
+				<button type="button" class="btn small ghost" onclick={() => (presentSize = Math.min(2.2, Number((presentSize + 0.15).toFixed(2))))} aria-label="Larger text">A+</button>
+				<button type="button" class="btn small" onclick={exitPresent}>Exit</button>
+			</div>
+		</header>
+	{:else}
+		<!-- svelte-ignore a11y_no_noninteractive_element_to_interactive_role -->
+		<nav class="seg meeting-tabs" role="tablist" aria-label="Meeting views" bind:this={tabList}>
+			{#each TABS as [value, tabId, panel, label], i}
+				<a
+					id={tabId}
+					role="tab"
+					aria-controls={panel}
+					aria-selected={view === value}
+					tabindex={view === value ? 0 : -1}
+					href={value === 'meeting' ? `/meetings/${m.id}` : `/meetings/${m.id}?view=${value}`}
+					onclick={(e) => select(value, e)}
+					onkeydown={(e) => key(e, i)}>{label}</a
+				>
+			{/each}
+		</nav>
+	{/if}
+
+	<div class:present-stage={presenting}>
 	<div id="meeting-main-panel" class="meeting-tab-panel meeting-unified" role="tabpanel" aria-labelledby="meeting-tab" hidden={view !== 'meeting'}>
 		{#key m.id}
-			<div class:grid-2={hasBeforeAside} class:wide-left={hasBeforeAside}>
+			<div class:grid-2={hasBeforeAside && !presenting} class:wide-left={hasBeforeAside && !presenting}>
 				<div class="stack">
 					<!-- One unified agenda & notes block with Before / During meeting mode toggle and submitted updates on top. -->
 					<MeetingAgenda
+						bind:this={agendaRef}
+						bind:presenting
+						{presentSize}
 						{m}
 						content={data.content}
 						revisions={data.summary}
@@ -180,7 +244,7 @@
 						liveState={data.liveState}
 					/>
 				</div>
-				{#if hasBeforeAside}
+				{#if hasBeforeAside && !presenting}
 					<aside class="stack">
 						{#if data.unassignedTasks.length > 0}
 							<div class="stack" style="gap: 10px;">
@@ -195,6 +259,7 @@
 			</div>
 		{/key}
 
+		{#if !presenting}
 		<!-- BACKLINKS -->
 		<Backlinks items={data.backlinks} />
 
@@ -228,6 +293,7 @@
 					</details>
 				{/each}
 			</section>
+		{/if}
 		{/if}
 	</div>
 
@@ -307,9 +373,63 @@
 	<div id="meeting-library-panel" class="meeting-tab-panel" role="tabpanel" aria-labelledby="library-tab" hidden={view !== 'library'}>
 		<MeetingFiles {m} viewer={v} content={data.content} zone={data.zone} />
 	</div>
+	</div>
 </div>
 
 <style>
+	.is-presenting {
+		position: fixed;
+		inset: 0;
+		z-index: 200;
+		background: var(--bg);
+		color: var(--fg);
+		display: flex;
+		flex-direction: column;
+		overflow-y: auto;
+	}
+	.present-bar {
+		position: sticky;
+		top: 0;
+		z-index: 20;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px 16px;
+		padding: 10px 24px;
+		background: color-mix(in srgb, var(--surface) 94%, var(--bg));
+		border-bottom: 1px solid var(--line);
+		-webkit-backdrop-filter: blur(12px);
+		backdrop-filter: blur(12px);
+	}
+	.present-meta {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 6px 12px;
+		font-size: 0.96rem;
+	}
+	.present-tabs {
+		margin: 0 !important;
+	}
+	.present-controls {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+	}
+	.present-stage {
+		width: min(1060px, 100%);
+		margin: 0 auto;
+		padding: 26px 28px 180px;
+	}
+	@media (max-width: 640px) {
+		.present-bar {
+			padding: 10px 14px;
+		}
+		.present-stage {
+			padding: 18px 14px 160px;
+		}
+	}
 	.meeting-unified {
 		display: flex;
 		flex-direction: column;

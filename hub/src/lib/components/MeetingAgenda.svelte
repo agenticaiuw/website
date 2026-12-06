@@ -1,8 +1,7 @@
 <script lang="ts">
-	import { flushSync, onMount, tick, type Snippet } from 'svelte';
+	import { onMount, tick, type Snippet } from 'svelte';
 	import { invalidateAll } from '$app/navigation';
-	import { extractAgendaTimeboxes, type MeetingLiveSnapshot } from '$lib/agenda-timeboxes';
-	import { formatDate, formatTimeRange } from '$lib/dates';
+	import { extractAgendaTimeboxes, type LiveTimerState, type MeetingLiveSnapshot } from '$lib/agenda-timeboxes';
 	import { isRichHtml, toEditorHtml } from '$lib/doc-html';
 	import type { Content, Revision } from '$lib/meetings';
 	import type { MeetingRow } from '$lib/types';
@@ -25,6 +24,8 @@
 		actionPeople = [],
 		defaultDue = '',
 		liveState,
+		presenting = $bindable(false),
+		presentSize = 1.3,
 		children
 	}: {
 		m: MeetingRow;
@@ -44,6 +45,8 @@
 		actionPeople?: { id: number; name: string }[];
 		defaultDue?: string;
 		liveState?: MeetingLiveSnapshot;
+		presenting?: boolean;
+		presentSize?: number;
 		children?: Snippet;
 	} = $props();
 
@@ -129,35 +132,35 @@
 
 	const submittedUpdateCount = $derived(updateCards.filter((u) => u.body.trim().length > 0).length);
 	let updatesOpen = $state(false);
-	let presenting = $state(false);
-	let presentOverlayEl = $state<HTMLDivElement | null>(null);
-	let presentDirty = $state(false);
-	let presentSize = $state(1.35);
 	let mode = $state<'before' | 'during'>('before');
 	let presentAddedUpdateIds = $state<number[]>([]);
-	let inlineUpdateEditors: Record<number, AgendaDocEditor | null> = {};
-	let presentUpdateEditors: Record<number, AgendaDocEditor | null> = {};
-	let inlineAgendaEditor = $state<AgendaDocEditor | null>(null);
-	let presentAgendaEditor = $state<AgendaDocEditor | null>(null);
-	let inlineLiveBar = $state<MeetingLiveBar | null>(null);
-	let presentLiveBar = $state<MeetingLiveBar | null>(null);
+	let updateEditors: Record<number, AgendaDocEditor | null> = {};
+	let agendaEditor = $state<AgendaDocEditor | null>(null);
+	let liveBar = $state<MeetingLiveBar | null>(null);
 	const agendaTimeboxes = $derived(extractAgendaTimeboxes(displayedAgenda));
 
+	// Synced live timer & permissions pushed from the single MeetingLiveBar instance.
+	let liveTimerState = $state<LiveTimerState | null>(null);
+	let liveRemainingSec = $state(0);
+	let canManageLive = $state(false);
+	let hasLiveRound = $state(false);
+	let recentRoundsCount = $state(0);
+	let activeTimerVisibleInAgenda = $state(false);
+
 	function insertLiveNotes(html: string) {
-		const target = presenting ? presentAgendaEditor : inlineAgendaEditor;
-		if (target) {
-			target.appendHtml(html);
+		if (agendaEditor) {
+			agendaEditor.appendHtml(html);
 		} else {
 			handleDocChange(`${displayedAgenda}${html}`, true);
 		}
 	}
 
-	function launchLiveRound(kind: 'input' | 'vote', prompt: string) {
-		(presenting ? presentLiveBar : inlineLiveBar)?.openRoundLauncher(kind, prompt);
+	function launchLiveRound(kind: 'input' | 'vote', prompt = '') {
+		liveBar?.openRoundLauncher(kind, prompt);
 	}
 
-	function launchLiveTimer(label: string) {
-		(presenting ? presentLiveBar : inlineLiveBar)?.openTimerLauncher(label);
+	function launchLiveTimer(label = '') {
+		liveBar?.openTimerLauncher(label);
 	}
 
 	async function addNoteToUpdate(memberId: number, inPresent: boolean) {
@@ -165,8 +168,7 @@
 			presentAddedUpdateIds = [...presentAddedUpdateIds, memberId];
 			await tick();
 		}
-		const target = inPresent ? presentUpdateEditors[memberId] : inlineUpdateEditors[memberId];
-		target?.addNote();
+		updateEditors[memberId]?.addNote();
 	}
 
 	// Auto-save state (Google Docs style)
@@ -204,7 +206,6 @@
 			}
 			saveStatus = 'saved';
 			savedAt = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-			if (presenting) presentDirty = true;
 		} catch {
 			saveStatus = 'error';
 		}
@@ -250,7 +251,6 @@
 			}
 			saveStatus = 'saved';
 			savedAt = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-			if (presenting) presentDirty = true;
 		} catch {
 			saveStatus = 'error';
 		}
@@ -290,72 +290,13 @@
 		updatesOverride = [...displayedUpdates, { member_id: viewerId, name: personName, body: '' }];
 	}
 
-	function isFullscreen(): boolean {
-		const doc = document as Document & { webkitFullscreenElement?: Element | null };
-		return !!(doc.fullscreenElement || doc.webkitFullscreenElement);
-	}
-
 	function startPresent() {
-		// Synchronously mount the presentation container inside the click gesture so Safari accepts element fullscreen directly on it.
-		flushSync(() => {
-			presentAddedUpdateIds = updateCards.filter((u) => u.body.trim().length > 0).map((u) => u.member_id);
-			presenting = true;
-		});
-		const target = (presentOverlayEl ?? document.documentElement) as HTMLElement & {
-			webkitRequestFullscreen?: () => Promise<void> | void;
-			webkitRequestFullScreen?: () => Promise<void> | void;
-		};
-		try {
-			if (typeof target.requestFullscreen === 'function') {
-				Promise.resolve(target.requestFullscreen()).catch(() => {
-					try {
-						target.webkitRequestFullscreen?.();
-					} catch {
-						// Fallback overlay still works if fullscreen is blocked.
-					}
-				});
-			} else if (typeof target.webkitRequestFullscreen === 'function') {
-				target.webkitRequestFullscreen();
-			} else if (typeof target.webkitRequestFullScreen === 'function') {
-				target.webkitRequestFullScreen();
-			}
-		} catch {
-			// Fallback overlay still works if fullscreen is blocked.
-		}
+		presentAddedUpdateIds = updateCards.filter((u) => u.body.trim().length > 0).map((u) => u.member_id);
+		presenting = true;
 	}
 
-	function stopPresent() {
+	export function flushBeforeExit() {
 		flushSave();
-		presenting = false;
-		const doc = document as Document & { webkitExitFullscreen?: () => Promise<void> | void };
-		if (doc.fullscreenElement) {
-			doc.exitFullscreen?.().catch(() => {});
-		} else if (doc.webkitFullscreenElement) {
-			doc.webkitExitFullscreen?.();
-		}
-		if (presentDirty) {
-			presentDirty = false;
-			invalidateAll().catch(() => {});
-		}
-	}
-
-	function onPresentKey(e: KeyboardEvent) {
-		if (!presenting) return;
-		const target = e.target as HTMLElement | null;
-		const tag = target?.tagName;
-		const inInput =
-			tag === 'TEXTAREA' ||
-			tag === 'INPUT' ||
-			tag === 'SELECT' ||
-			!!target?.isContentEditable ||
-			!!target?.closest('[contenteditable="true"]');
-		if (e.key === 'Escape' && !inInput) {
-			stopPresent();
-			return;
-		}
-		if (inInput) return;
-		if (e.key === '+' || e.key === '=') presentSize = Math.min(2.2, Number((presentSize + 0.15).toFixed(2)));
-		else if (e.key === '-') presentSize = Math.max(1.0, Number((presentSize - 0.15).toFixed(2)));
 	}
 
 	/** Exact current YYYY-MM-DD and HH:MM:SS in the club's time zone. */
@@ -408,18 +349,8 @@
 		};
 		if (!nowStarted) scheduleCheck();
 
-		const onFsChange = () => {
-			if (presenting && !isFullscreen()) {
-				stopPresent();
-			}
-		};
-		document.addEventListener('fullscreenchange', onFsChange);
-		document.addEventListener('webkitfullscreenchange', onFsChange);
-
 		return () => {
 			if (timer) clearTimeout(timer);
-			document.removeEventListener('fullscreenchange', onFsChange);
-			document.removeEventListener('webkitfullscreenchange', onFsChange);
 			flushSave();
 		};
 	});
@@ -453,7 +384,7 @@
 									{/if}
 								</div>
 								<AgendaDocEditor
-									bind:this={presentUpdateEditors[u.member_id]}
+									bind:this={updateEditors[u.member_id]}
 									value={u.body}
 									{mode}
 									meetingId={m.id}
@@ -463,13 +394,14 @@
 									{actionPeople}
 									{defaultDue}
 									{inPresent}
+									{presentSize}
 									readOnly={!canEditUpdate(u.member_id)}
 									showToolbar={false}
 									compact={true}
 									placeholder="Add notes for {u.name}…"
 									onChange={(next, immediate) => handleUpdateChange(u.member_id, next, immediate)}
 									onActionCreated={() => {
-										presentDirty = true;
+										invalidateAll().catch(() => {});
 									}}
 								/>
 							</div>
@@ -518,7 +450,7 @@
 								{/if}
 							</div>
 							<AgendaDocEditor
-								bind:this={inlineUpdateEditors[u.member_id]}
+								bind:this={updateEditors[u.member_id]}
 								value={u.body}
 								{mode}
 								meetingId={m.id}
@@ -528,6 +460,7 @@
 								{actionPeople}
 								{defaultDue}
 								{inPresent}
+								{presentSize}
 								readOnly={!canEditUpdate(u.member_id)}
 								showToolbar={false}
 								compact={true}
@@ -545,7 +478,14 @@
 	{/if}
 {/snippet}
 
-<section class="card stack meeting-doc meeting-before-card" class:is-during-mode={mode === 'during'} aria-label="Agenda and meeting notes" id="agenda">
+<section
+	class="card stack meeting-doc meeting-before-card"
+	class:is-during-mode={mode === 'during'}
+	class:is-present-doc={presenting}
+	style={presenting ? `--present-size: ${presentSize}rem;` : undefined}
+	aria-label="Agenda and meeting notes"
+	id="agenda"
+>
 	<div class="agenda-heading">
 		<div class="agenda-title-group">
 			<h2 class="section-title" style="margin: 0;">Agenda &amp; notes</h2>
@@ -558,113 +498,86 @@
 			{/if}
 		</div>
 		<div class="agenda-controls">
+			{#if canManageLive}
+				<button
+					type="button"
+					class="btn small ghost"
+					onclick={() => launchLiveRound('vote')}
+					title="Run a Quick Vote or Collect Answers live on everyone’s screen"
+				>{hasLiveRound ? 'New vote / ask' : 'Vote / Ask'}</button>
+				{#if recentRoundsCount > 0}
+					<button
+						type="button"
+						class="btn small ghost"
+						onclick={() => liveBar?.toggleHistory()}
+						title="View or reopen earlier votes & answers"
+					>Rounds ({recentRoundsCount})</button>
+				{/if}
+			{/if}
 			<div class="seg mode-toggle" role="group" aria-label="What you’re writing">
 				<button type="button" class:active={mode === 'before'} aria-pressed={mode === 'before'} onclick={() => (mode = 'before')}>Agenda</button>
 				<button type="button" class:active={mode === 'during'} class:during-btn={mode === 'during'} aria-pressed={mode === 'during'} onclick={() => (mode = 'during')}>Notes</button>
 			</div>
-			<button type="button" class="btn small ghost" onclick={startPresent} title="Present agenda fullscreen">Present</button>
+			{#if !presenting}
+				<button type="button" class="btn small ghost" onclick={startPresent} title="Clean presentation view (keeps tabs visible)">Present</button>
+			{/if}
 		</div>
 	</div>
-	{#if !presenting}
-		{#if liveState}
-			<MeetingLiveBar
-				bind:this={inlineLiveBar}
-				meetingId={m.id}
-				initialState={liveState}
-				timeboxes={agendaTimeboxes}
-				rosterCount={roster.length}
-				inPresent={false}
-				onInsertNotes={insertLiveNotes}
-			/>
-		{/if}
-		<AgendaDocEditor
-			bind:this={inlineAgendaEditor}
-			value={displayedAgenda}
-			{mode}
+
+	<AgendaDocEditor
+		bind:this={agendaEditor}
+		value={displayedAgenda}
+		{mode}
+		meetingId={m.id}
+		meetingTitle={m.title}
+		teamId={m.team_id}
+		canCreateAction={canEditUpdates}
+		{actionPeople}
+		{defaultDue}
+		inPresent={presenting}
+		{presentSize}
+		showToolbar={!presenting}
+		enableItemLive={!!liveState}
+		liveTimer={liveTimerState}
+		{liveRemainingSec}
+		{canManageLive}
+		onChange={handleDocChange}
+		onSaveNow={flushSave}
+		onActionCreated={() => invalidateAll().catch(() => {})}
+		onStartVote={(prompt) => launchLiveRound('vote', prompt)}
+		onStartInput={(prompt) => launchLiveRound('input', prompt)}
+		onStartTimer={(label) => launchLiveTimer(label)}
+		onStartItemTimer={(mins, label) => liveBar?.startTimer(mins, label)}
+		onPauseTimer={() => liveBar?.pauseTimer()}
+		onResumeTimer={() => liveBar?.resumeTimer()}
+		onAddMinute={() => liveBar?.addMinute()}
+		onClearTimer={() => liveBar?.clearTimer()}
+		onActiveItemVisibilityChange={(visible) => (activeTimerVisibleInAgenda = visible)}
+	/>
+
+	{#if liveState}
+		<MeetingLiveBar
+			bind:this={liveBar}
 			meetingId={m.id}
-			meetingTitle={m.title}
-			teamId={m.team_id}
-			canCreateAction={canEditUpdates}
-			{actionPeople}
-			{defaultDue}
-			inPresent={false}
-			onChange={handleDocChange}
-			onSaveNow={flushSave}
-			onActionCreated={() => invalidateAll().catch(() => {})}
-			onStartVote={(prompt) => launchLiveRound('vote', prompt)}
-			onStartInput={(prompt) => launchLiveRound('input', prompt)}
-			onStartTimer={(label) => launchLiveTimer(label)}
+			initialState={liveState}
+			timeboxes={agendaTimeboxes}
+			rosterCount={roster.length}
+			inPresent={presenting}
+			{activeTimerVisibleInAgenda}
+			onInsertNotes={insertLiveNotes}
+			onLiveStateChange={(st) => {
+				liveTimerState = st.timer;
+				liveRemainingSec = st.remainingSec;
+				canManageLive = st.canManage;
+				hasLiveRound = st.hasRound;
+				recentRoundsCount = st.recentCount;
+			}}
 		/>
 	{/if}
-	{@render writtenUpdatesBlock(false)}
+
+	{@render writtenUpdatesBlock(presenting)}
 	{@render children?.()}
 </section>
-
-<svelte:window onkeydown={onPresentKey} />
-
-{#if presenting}
-	<div class="present-overlay" bind:this={presentOverlayEl} role="dialog" aria-modal="true" aria-label="Agenda presentation">
-		<header class="present-bar">
-			<div class="present-meta">
-				<strong>{m.title}</strong>
-				<span class="muted">
-					{formatDate(m.date)}{#if m.time}{`, ${formatTimeRange(m.time, m.end_time)}`}{/if}{#if m.location}{` · ${m.location}`}{/if}
-				</span>
-				{#if saveStatus === 'saving'}
-					<span class="save-pill">Saving…</span>
-				{:else if saveStatus === 'saved'}
-					<span class="save-pill">Saved {savedAt}</span>
-				{:else if saveStatus === 'error'}
-					<button type="button" class="save-pill save-pill-err" onclick={flushSave}>Retry save</button>
-				{/if}
-			</div>
-			<div class="present-controls">
-				<div class="seg mode-toggle" role="group" aria-label="What you’re writing">
-					<button type="button" class:active={mode === 'before'} aria-pressed={mode === 'before'} onclick={() => (mode = 'before')}>Agenda</button>
-					<button type="button" class:active={mode === 'during'} class:during-btn={mode === 'during'} aria-pressed={mode === 'during'} onclick={() => (mode = 'during')}>Notes</button>
-				</div>
-				<button type="button" class="btn small ghost" onclick={() => (presentSize = Math.max(1.0, Number((presentSize - 0.15).toFixed(2))))} aria-label="Smaller text">A−</button>
-				<button type="button" class="btn small ghost" onclick={() => (presentSize = Math.min(2.2, Number((presentSize + 0.15).toFixed(2))))} aria-label="Larger text">A+</button>
-				<button type="button" class="btn small" onclick={stopPresent}>Exit</button>
-			</div>
-		</header>
-		<div class="present-body" style="--present-size: {presentSize}rem;">
-			{#if liveState}
-				<div class="present-live-wrap">
-					<MeetingLiveBar
-						bind:this={presentLiveBar}
-						meetingId={m.id}
-						initialState={liveState}
-						timeboxes={agendaTimeboxes}
-						rosterCount={roster.length}
-						inPresent={true}
-						onInsertNotes={insertLiveNotes}
-					/>
-				</div>
-			{/if}
-			<AgendaDocEditor
-				bind:this={presentAgendaEditor}
-				value={displayedAgenda}
-				{mode}
-				meetingId={m.id}
-				meetingTitle={m.title}
-				teamId={m.team_id}
-				canCreateAction={canEditUpdates}
-				{actionPeople}
-				{defaultDue}
-				inPresent={true}
-				showToolbar={false}
-				onChange={handleDocChange}
-				onSaveNow={flushSave}
-				onActionCreated={() => { presentDirty = true; }}
-				onStartVote={(prompt) => launchLiveRound('vote', prompt)}
-				onStartInput={(prompt) => launchLiveRound('input', prompt)}
-				onStartTimer={(label) => launchLiveTimer(label)}
-			/>
-			{@render writtenUpdatesBlock(true)}
-		</div>
-	</div>
-{/if}
 
 <style>
 	.agenda-title-group {
@@ -721,67 +634,11 @@
 	.is-during-mode {
 		border-color: color-mix(in srgb, var(--blue) 32%, var(--line));
 	}
-	.during-textarea {
-		border-color: color-mix(in srgb, var(--blue) 45%, var(--line));
-		background: color-mix(in srgb, var(--blue-surface) 32%, var(--bg));
-	}
-	.present-overlay {
-		position: fixed;
-		inset: 0;
-		z-index: 9999;
-		background: var(--bg);
-		color: var(--fg);
-		display: flex;
-		flex-direction: column;
-		overflow-y: auto;
-	}
-	.present-overlay:fullscreen,
-	.present-overlay:-webkit-full-screen {
-		width: 100vw;
-		height: 100vh;
-		max-width: none;
-		max-height: none;
-		margin: 0;
+	.is-present-doc {
+		border: 0;
+		background: transparent;
 		padding: 0;
-		background: var(--bg);
-		overflow-y: auto;
-	}
-	.present-bar {
-		position: sticky;
-		top: 0;
-		z-index: 2;
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: 10px 16px;
-		padding: 14px 28px;
-		background: color-mix(in srgb, var(--surface) 92%, var(--bg));
-		border-bottom: 1px solid var(--line);
-	}
-	.present-meta {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: baseline;
-		gap: 6px 14px;
-		font-size: 1.05rem;
-	}
-	.present-controls {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-	}
-	.present-body {
-		width: min(1040px, 100%);
-		margin: 0 auto;
-		padding: 36px 32px 96px;
-		font-size: var(--present-size, 1.35rem);
-		line-height: 1.65;
-	}
-	.present-live-wrap {
-		margin-bottom: 24px;
-		font-size: 1rem;
-		line-height: 1.45;
+		box-shadow: none;
 	}
 	.agenda-updates {
 		display: flex;

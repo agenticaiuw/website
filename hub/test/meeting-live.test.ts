@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
-import { extractAgendaTimeboxes, formatCountdown, roundToNoteHtml } from '../src/lib/agenda-timeboxes.ts';
+import { cleanItemTitle, extractAgendaTimeboxes, extractItemTimeboxMinutes, formatCountdown, roundToNoteHtml } from '../src/lib/agenda-timeboxes.ts';
 import {
 	adjustMeetingTimer,
 	clearMeetingTimer,
@@ -74,6 +74,10 @@ test('extractAgendaTimeboxes parses optional [Xm] and (~X min) markers and retur
 	]);
 	assert.equal(formatCountdown(125), '02:05');
 	assert.equal(formatCountdown(0), '00:00');
+	assert.equal(extractItemTimeboxMinutes('Updates to the Hub [Added by AI: [4m] walkthrough]'), 4);
+	assert.equal(extractItemTimeboxMinutes('Plain item with no time'), null);
+	assert.equal(cleanItemTitle('[Added by AI: [7m] Closing commitments]'), 'Closing commitments');
+	assert.equal(cleanItemTitle('Updates to the Hub: Email, Knowledge base'), 'Updates to the Hub: Email, Knowledge base');
 });
 
 test('shared countdown timer starts, pauses, resumes, adds time, and clears cleanly', async () => {

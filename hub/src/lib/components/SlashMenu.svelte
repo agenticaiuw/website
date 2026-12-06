@@ -327,8 +327,8 @@
 			if (onStartVote) {
 				list.push({
 					id: 'live-vote',
-					label: 'Start thumb vote (live)',
-					hint: 'Blind 👍 Agree / ✋ Tweak / 👎 Concern vote right in the Hub',
+					label: 'Quick Vote (live)',
+					hint: 'Everyone privately taps 👍 Agree / ✋ Tweak / 👎 Concern, then reveal all',
 					badge: 'Live',
 					keywords: ['vote', 'thumb', 'poll', 'decide', 'consensus', 'live'],
 					run: () => {
@@ -340,10 +340,10 @@
 			if (onStartInput) {
 				list.push({
 					id: 'live-input',
-					label: 'Start silent input (live)',
-					hint: 'Everyone writes privately in the Hub, then reveal & upvote together',
+					label: 'Collect Answers (live)',
+					hint: 'Everyone writes 1 short answer privately, then reveal & upvote together',
 					badge: 'Live',
-					keywords: ['silent', 'input', 'write', 'brainstorm', 'blind', 'live'],
+					keywords: ['ask', 'answers', 'silent', 'input', 'write', 'brainstorm', 'live'],
 					run: () => {
 						onClose();
 						onStartInput(cleanedLine);

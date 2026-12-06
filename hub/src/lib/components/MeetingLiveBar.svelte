@@ -5,6 +5,7 @@
 		roundToNoteHtml,
 		type AgendaTimebox,
 		type LiveRoundState,
+		type LiveTimerState,
 		type LiveVoteChoice,
 		type MeetingLiveSnapshot
 	} from '$lib/agenda-timeboxes';
@@ -15,14 +16,25 @@
 		timeboxes = [],
 		rosterCount = 0,
 		inPresent = false,
-		onInsertNotes
+		activeTimerVisibleInAgenda = false,
+		onInsertNotes,
+		onLiveStateChange
 	}: {
 		meetingId: number;
 		initialState: MeetingLiveSnapshot;
 		timeboxes?: AgendaTimebox[];
 		rosterCount?: number;
 		inPresent?: boolean;
+		/** True when the agenda item matching the active timer is currently visible on screen. */
+		activeTimerVisibleInAgenda?: boolean;
 		onInsertNotes?: (html: string) => void;
+		onLiveStateChange?: (state: {
+			timer: LiveTimerState;
+			remainingSec: number;
+			canManage: boolean;
+			hasRound: boolean;
+			recentCount: number;
+		}) => void;
 	} = $props();
 
 	let snap = $state<MeetingLiveSnapshot>({
@@ -32,14 +44,15 @@
 		activeRound: null,
 		recentRounds: []
 	});
-	// Clock skew offset (serverMs - localMs) so countdowns match across TV, laptops, and phones.
+	// Clock skew offset (serverMs - localMs) so countdowns match across projector, laptops, and phones.
 	let clockOffsetMs = $state(0);
 	let nowMs = $state(Date.now());
 	let busy = $state(false);
 	let errMsg = $state('');
 
-	// Optional launcher UI state (hidden by default so simple meetings stay uncluttered).
-	let panel = $state<'none' | 'timer' | 'round'>('none');
+	// Optional launcher modal/dock state (0px height when closed).
+	let panel = $state<'none' | 'timer' | 'round' | 'history'>('none');
+	let dockMinimized = $state(false);
 	let customMinutes = $state(5);
 	let timerLabelDraft = $state('');
 	let roundKind = $state<'input' | 'vote'>('vote');
@@ -67,15 +80,16 @@
 			myVote = '';
 			myBody = '';
 			savedFlash = false;
+			dockMinimized = false;
 		} else if (r.id !== lastSyncedRoundId) {
 			lastSyncedRoundId = r.id;
 			myVote = r.myEntry?.vote ?? '';
 			myBody = r.myEntry?.body ?? '';
 			savedFlash = !!r.myEntry;
+			dockMinimized = false;
 		}
 	}
 
-	// Sync initial SSR state when meetingId changes.
 	let hydratedMeetingId = $state(0);
 	$effect(() => {
 		if (meetingId !== hydratedMeetingId && initialState) {
@@ -88,7 +102,6 @@
 	const timer = $derived(snap.timer);
 	const round = $derived(snap.activeRound);
 	const hasTimer = $derived(timer.durationSec > 0 || !!timer.endsAt || timer.remainingSec > 0);
-	const totalPlannedMin = $derived(timeboxes.reduce((sum, tb) => sum + tb.minutes, 0));
 
 	const liveRemainingSec = $derived.by(() => {
 		if (!hasTimer) return 0;
@@ -105,7 +118,18 @@
 	const timerWarning = $derived(hasTimer && liveRemainingSec > 0 && liveRemainingSec <= 30 && timer.running);
 	const timerPct = $derived(timer.durationSec > 0 ? Math.min(100, Math.max(0, (liveRemainingSec / timer.durationSec) * 100)) : 0);
 
-	// Soft two-tone chime once when timer hits 00:00 (only on Presentation screen or if host/lead initiated).
+	// Push live state up to MeetingAgenda + AgendaDocEditor (single polling loop, zero duplicate requests).
+	$effect(() => {
+		onLiveStateChange?.({
+			timer,
+			remainingSec: liveRemainingSec,
+			canManage,
+			hasRound: !!round,
+			recentCount: snap.recentRounds.length
+		});
+	});
+
+	// Soft two-tone chime once when timer hits 00:00 (only on host/lead or Presentation screen).
 	function playSoftChime() {
 		if (typeof window === 'undefined') return;
 		try {
@@ -178,29 +202,43 @@
 		}
 	}
 
-	/** Allow parent/SlashMenu to launch a round or timer directly from an agenda line. */
-	export function openRoundLauncher(kind: 'input' | 'vote', prefillPrompt = '', suggestedTimerMin = 0) {
+	// Imperative controls called by inline per-agenda-item buttons, header triggers, and SlashMenu.
+	export async function startTimer(minutes: number, label = '') {
+		const ok = await postLive({ action: 'timer_start', durationSec: minutes * 60, label });
+		if (ok) panel = 'none';
+	}
+	export function pauseTimer() {
+		void postLive({ action: 'timer_pause' });
+	}
+	export function resumeTimer() {
+		void postLive({ action: 'timer_resume' });
+	}
+	export function addMinute() {
+		void postLive({ action: 'timer_add', deltaSec: 60 });
+	}
+	export function clearTimer() {
+		void postLive({ action: 'timer_clear' });
+	}
+	export function openRoundLauncher(kind: 'input' | 'vote' = 'vote', prefillPrompt = '', suggestedTimerMin = 0) {
 		roundKind = kind;
 		roundPrompt = prefillPrompt.trim().slice(0, 240);
 		roundTimerMin = suggestedTimerMin || (kind === 'input' ? 2 : 0);
 		panel = 'round';
+		dockMinimized = false;
 	}
-
 	export function openTimerLauncher(prefillLabel = '', minutes = 5) {
 		timerLabelDraft = prefillLabel.trim().slice(0, 120);
 		customMinutes = minutes;
 		panel = 'timer';
 	}
-
-	async function startPresetTimer(minutes: number, label = '') {
-		const ok = await postLive({ action: 'timer_start', durationSec: minutes * 60, label });
-		if (ok) panel = 'none';
+	export function toggleHistory() {
+		panel = panel === 'history' ? 'none' : 'history';
 	}
 
 	async function handleStartRound(e: SubmitEvent) {
 		e.preventDefault();
 		if (!roundPrompt.trim()) {
-			errMsg = 'Enter a question or proposal.';
+			errMsg = 'Type a short question or proposal first.';
 			return;
 		}
 		const ok = await postLive({
@@ -219,11 +257,11 @@
 		e?.preventDefault();
 		if (!round || round.closed || submitting) return;
 		if (round.kind === 'vote' && !myVote) {
-			errMsg = 'Pick 👍 Agree, ✋ Tweak, or 👎 Concern first.';
+			errMsg = 'Tap 👍 Agree, ✋ Tweak, or 👎 Concern first.';
 			return;
 		}
 		if (round.kind === 'input' && !myBody.trim()) {
-			errMsg = 'Write a short response first.';
+			errMsg = 'Write a short answer first.';
 			return;
 		}
 		submitting = true;
@@ -244,7 +282,6 @@
 	function pickVote(choice: LiveVoteChoice) {
 		myVote = choice;
 		savedFlash = false;
-		// Instant save for "up" when no note typed, or allow optional reason before/after saving.
 		void submitEntry();
 	}
 
@@ -255,15 +292,14 @@
 	}
 
 	let tickTimer: ReturnType<typeof setInterval> | null = null;
-	let pollTimer: ReturnType<typeof setInterval> | null = null;
+	let pollTimer: ReturnType<typeof setTimeout> | null = null;
 
 	onMount(() => {
 		tickTimer = setInterval(() => {
 			nowMs = Date.now();
 		}, 500);
-		// Faster sync (2.5s) while a timer or live round is running; quiet background check (8s) otherwise so attendees see new rounds promptly.
 		const schedulePoll = () => {
-			const ms = hasTimer || round ? 2500 : 8000;
+			const ms = hasTimer || round ? 2000 : 5000;
 			pollTimer = setTimeout(async () => {
 				await pollLive();
 				schedulePoll();
@@ -276,503 +312,575 @@
 		if (tickTimer) clearInterval(tickTimer);
 		if (pollTimer) clearTimeout(pollTimer);
 	});
+
+	const showDock = $derived(!!round || (canManage && panel !== 'none'));
+	const showFloatingCornerTimer = $derived(hasTimer && !activeTimerVisibleInAgenda && !showDock);
 </script>
 
-{#snippet timerControls()}
-	{#if hasTimer}
-		<div class="live-timer-pill" class:is-warn={timerWarning} class:is-expired={timerExpired} class:is-present={inPresent}>
-			<div class="live-timer-main">
-				<span class="live-clock">{formatCountdown(liveRemainingSec)}</span>
-				{#if timerExpired}
-					<span class="live-expired-tag">TIME’S UP</span>
-				{:else if timer.label}
-					<span class="live-timer-label">{timer.label}</span>
+<!-- Floating bottom-right timer pill ONLY when a timer is active AND scrolled away from its agenda item -->
+{#if showFloatingCornerTimer}
+	<div class="float-timer-corner" class:is-warn={timerWarning} class:is-expired={timerExpired}>
+		<div class="float-timer-main">
+			<span class="float-clock">{formatCountdown(liveRemainingSec)}</span>
+			{#if timerExpired}
+				<span class="float-expired-tag">TIME’S UP</span>
+			{:else if timer.label}
+				<span class="float-label">{timer.label}</span>
+			{/if}
+		</div>
+		{#if canManage}
+			<div class="float-btns">
+				{#if timer.running}
+					<button type="button" class="live-mini-btn" disabled={busy} onclick={pauseTimer} title="Pause">⏸</button>
+				{:else if liveRemainingSec > 0}
+					<button type="button" class="live-mini-btn" disabled={busy} onclick={resumeTimer} title="Resume">▶</button>
 				{/if}
+				<button type="button" class="live-mini-btn" disabled={busy} onclick={addMinute} title="Add 1 minute">+1m</button>
+				<button type="button" class="live-mini-btn" disabled={busy} onclick={clearTimer} aria-label="Stop timer">×</button>
 			</div>
-			{#if canManage}
-				<div class="live-timer-btns">
-					{#if timer.running}
-						<button type="button" class="live-mini-btn" disabled={busy} onclick={() => postLive({ action: 'timer_pause' })}>Pause</button>
-					{:else if liveRemainingSec > 0}
-						<button type="button" class="live-mini-btn" disabled={busy} onclick={() => postLive({ action: 'timer_resume' })}>Resume</button>
+		{/if}
+		{#if timer.durationSec > 0}
+			<div class="float-bar" aria-hidden="true"><span style="width: {timerPct}%;"></span></div>
+		{/if}
+	</div>
+{/if}
+
+<!-- Bottom Live Room Dock (pops up in view for BOTH host and attendees — never lost at top of page) -->
+{#if showDock}
+	<div class="live-dock-wrap" class:is-present={inPresent} class:is-minimized={dockMinimized}>
+		<div class="live-dock">
+			{#if errMsg}
+				<p class="live-err" role="alert">{errMsg}</p>
+			{/if}
+
+			<!-- Host Launcher: Quick Vote or Collect Answers -->
+			{#if canManage && panel === 'round'}
+				<form class="dock-form" onsubmit={handleStartRound}>
+					<div class="dock-head">
+						<strong>Ask the room (pops up live on everyone’s screen)</strong>
+						<button type="button" class="live-mini-btn" onclick={() => (panel = 'none')}>Close</button>
+					</div>
+					<div class="dock-mode-grid" role="group" aria-label="Activity type">
+						<button type="button" class="dock-mode-card" class:active={roundKind === 'vote'} onclick={() => (roundKind = 'vote')}>
+							<span class="dock-mode-title">👍 Quick Vote</span>
+							<span class="dock-mode-desc">Everyone privately taps Agree, Tweak, or Concern. Reveal shows concerns first.</span>
+						</button>
+						<button type="button" class="dock-mode-card" class:active={roundKind === 'input'} onclick={() => (roundKind = 'input')}>
+							<span class="dock-mode-title">💬 Collect Answers</span>
+							<span class="dock-mode-desc">Everyone privately writes 1 short idea or blocker. Reveal lets everyone upvote top points.</span>
+						</button>
+					</div>
+					<input
+						type="text"
+						placeholder={roundKind === 'vote'
+							? 'What proposal are we voting on? (e.g. "Post each team’s weekly goal every Sunday?")'
+							: 'What question should everyone answer? (e.g. "Top blocker for contributing to Hive PRs?")'}
+						maxlength="240"
+						bind:value={roundPrompt}
+						required
+					/>
+					{#if timeboxes.length > 0 && !roundPrompt.trim()}
+						<div class="live-prefill-row">
+							<span class="hint">From agenda:</span>
+							{#each timeboxes.slice(0, 5) as tb (tb.id)}
+								<button type="button" class="live-prefill-chip" onclick={() => (roundPrompt = tb.label)}>{tb.label}</button>
+							{/each}
+						</div>
 					{/if}
-					<button type="button" class="live-mini-btn" disabled={busy} onclick={() => postLive({ action: 'timer_add', deltaSec: 60 })}>+1m</button>
-					<button type="button" class="live-mini-btn" disabled={busy} onclick={() => postLive({ action: 'timer_clear' })} aria-label="Clear timer">×</button>
-				</div>
-			{/if}
-			{#if timer.durationSec > 0}
-				<div class="live-timer-bar" aria-hidden="true">
-					<span style="width: {timerPct}%;"></span>
-				</div>
-			{/if}
-		</div>
-	{/if}
-{/snippet}
-
-<div class="live-wrap" class:live-present={inPresent}>
-	<!-- Optional launcher triggers (only shown to hosts/leads, and stay compact so default meetings remain clean) -->
-	{#if canManage || hasTimer}
-		<div class="live-strip">
-			{@render timerControls()}
-			{#if canManage}
-				<div class="live-launchers">
-					<button
-						type="button"
-						class="btn small ghost"
-						class:live-btn-active={panel === 'timer'}
-						onclick={() => (panel = panel === 'timer' ? 'none' : 'timer')}
-					>
-						{hasTimer ? 'Switch timer' : 'Timer'}
-					</button>
-					<button
-						type="button"
-						class="btn small ghost"
-						class:live-btn-active={panel === 'round'}
-						onclick={() => (panel = panel === 'round' ? 'none' : 'round')}
-					>
-						{round ? 'New round' : 'Vote / Input'}
-					</button>
-				</div>
-			{/if}
-		</div>
-	{/if}
-
-	{#if errMsg}
-		<p class="live-err" role="alert">{errMsg}</p>
-	{/if}
-
-	<!-- Optional Timer Drawer -->
-	{#if canManage && panel === 'timer'}
-		<div class="live-drawer">
-			<div class="live-drawer-head">
-				<strong>Optional countdown timer</strong>
-				<span class="hint">Visible to everyone on this meeting page</span>
-			</div>
-			{#if timeboxes.length > 0}
-				<div class="live-timeboxes">
-					<div class="live-sublabel">From this agenda ({totalPlannedMin} min total)</div>
-					<div class="live-tb-list">
-						{#each timeboxes as tb (tb.id)}
-							<button
-								type="button"
-								class="live-tb-chip"
-								disabled={busy}
-								onclick={() => startPresetTimer(tb.minutes, tb.label)}
-							>
-								<span class="live-tb-min">{tb.minutes}m</span>
-								<span class="live-tb-name">{tb.label}</span>
+					<div class="dock-foot">
+						<div class="live-timer-opt" role="group" aria-label="Optional timer">
+							<span class="hint">Optional timer:</span>
+							{#each [0, 2, 3, 5] as m}
+								<button
+									type="button"
+									class="live-mini-btn"
+									class:active={roundTimerMin === m}
+									onclick={() => (roundTimerMin = m)}
+								>{m === 0 ? 'None' : `${m}m`}</button>
+							{/each}
+						</div>
+						<div class="dock-actions">
+							<button type="button" class="btn small ghost" onclick={() => (panel = 'none')}>Cancel</button>
+							<button type="submit" class="btn small primary" disabled={busy}>
+								{roundKind === 'vote' ? 'Send Quick Vote to room' : 'Ask room for answers'}
 							</button>
+						</div>
+					</div>
+				</form>
+
+			<!-- Slash-command custom timer launcher -->
+			{:else if canManage && panel === 'timer'}
+				<form
+					class="dock-form"
+					onsubmit={(e) => {
+						e.preventDefault();
+						startTimer(Math.max(1, Math.min(180, Number(customMinutes) || 5)), timerLabelDraft);
+					}}
+				>
+					<div class="dock-head">
+						<strong>Start optional countdown timer</strong>
+						<button type="button" class="live-mini-btn" onclick={() => (panel = 'none')}>Close</button>
+					</div>
+					<div class="live-presets">
+						{#each [2, 3, 5, 10, 15] as mins}
+							<button type="button" class="btn small" disabled={busy} onclick={() => startTimer(mins, timerLabelDraft)}>{mins}m</button>
 						{/each}
 					</div>
-				</div>
-			{/if}
-			<div class="live-presets">
-				{#each [2, 3, 5, 10, 15] as mins}
-					<button
-						type="button"
-						class="btn small"
-						disabled={busy}
-						onclick={() => startPresetTimer(mins, timerLabelDraft)}
-					>{mins}m</button>
-				{/each}
-			</div>
-			<form
-				class="live-custom-timer"
-				onsubmit={(e) => {
-					e.preventDefault();
-					startPresetTimer(Math.max(1, Math.min(180, Number(customMinutes) || 5)), timerLabelDraft);
-				}}
-			>
-				<input
-					type="text"
-					placeholder="Optional topic label…"
-					maxlength="120"
-					bind:value={timerLabelDraft}
-				/>
-				<input
-					type="number"
-					min="1"
-					max="180"
-					class="live-min-input"
-					aria-label="Minutes"
-					bind:value={customMinutes}
-				/>
-				<span class="hint">min</span>
-				<button type="submit" class="btn small primary" disabled={busy}>Start</button>
-			</form>
-		</div>
-	{/if}
-
-	<!-- Optional Live Round Launcher (Silent Input or Simultaneous Thumb Vote) -->
-	{#if canManage && panel === 'round'}
-		<form class="live-drawer" onsubmit={handleStartRound}>
-			<div class="live-drawer-head">
-				<strong>Start an in-Hub live round</strong>
-				<span class="hint">Hidden until you reveal so nobody anchors on the first voice</span>
-			</div>
-			<div class="live-kind-row">
-				<div class="seg" role="group" aria-label="Round type">
-					<button type="button" class:active={roundKind === 'vote'} onclick={() => (roundKind = 'vote')}>👍 Thumb vote</button>
-					<button type="button" class:active={roundKind === 'input'} onclick={() => (roundKind = 'input')}>✍️ Silent input</button>
-				</div>
-				<div class="live-timer-opt" role="group" aria-label="Optional timer">
-					<span class="hint">Timer:</span>
-					{#each [0, 2, 3, 5] as m}
-						<button
-							type="button"
-							class="live-mini-btn"
-							class:active={roundTimerMin === m}
-							onclick={() => (roundTimerMin = m)}
-						>{m === 0 ? 'None' : `${m}m`}</button>
-					{/each}
-				</div>
-			</div>
-			<input
-				type="text"
-				placeholder={roundKind === 'vote' ? 'Proposal to vote on (e.g. "Weekly Sunday team-goals announcement?")' : 'Prompt for silent input (e.g. "Top concern or tweak to the Git/PR workflow?")'}
-				maxlength="240"
-				bind:value={roundPrompt}
-				required
-			/>
-			{#if timeboxes.length > 0}
-				<div class="live-prefill-row">
-					<span class="hint">Prefill:</span>
-					{#each timeboxes.slice(0, 5) as tb (tb.id)}
-						<button type="button" class="live-prefill-chip" onclick={() => (roundPrompt = tb.label)}>{tb.label}</button>
-					{/each}
-				</div>
-			{/if}
-			<div class="live-drawer-actions">
-				<button type="submit" class="btn small primary" disabled={busy}>
-					{roundKind === 'vote' ? 'Start thumb vote' : 'Start silent input'}
-				</button>
-				<button type="button" class="btn small ghost" onclick={() => (panel = 'none')}>Cancel</button>
-			</div>
-		</form>
-	{/if}
-
-	<!-- Active Live Round Card (visible to EVERY attendee on the meeting page & on the big TV) -->
-	{#if round}
-		<section class="live-round-card" aria-label={round.kind === 'vote' ? 'Live thumb vote' : 'Live silent input'}>
-			<header class="live-round-head">
-				<div class="live-round-title-group">
-					<span class="live-badge" class:is-vote={round.kind === 'vote'}>
-						{round.kind === 'vote' ? 'Thumb vote' : 'Silent input'}
-					</span>
-					<span class="live-status-pill" class:is-revealed={round.revealed}>
-						{#if round.revealed}
-							Revealed · {round.submittedCount}{rosterCount > 0 ? `/${rosterCount}` : ''}
-						{:else}
-							Hidden · {round.submittedCount}{rosterCount > 0 ? `/${rosterCount}` : ''} {round.kind === 'vote' ? 'voted' : 'submitted'}
-						{/if}
-					</span>
-				</div>
-				{#if canManage}
-					<div class="live-round-controls">
-						{#if !round.revealed}
-							<button
-								type="button"
-								class="btn small primary"
-								disabled={busy}
-								onclick={() => postLive({ action: 'round_reveal', roundId: round.id })}
-							>Reveal all</button>
-						{:else if onInsertNotes}
-							<button
-								type="button"
-								class="btn small"
-								onclick={() => insertActiveRoundIntoNotes(round)}
-							>{insertedRoundId === round.id ? 'Added to notes ✓' : 'Insert into notes'}</button>
-						{/if}
-						<button
-							type="button"
-							class="btn small ghost"
-							disabled={busy}
-							onclick={() => postLive({ action: 'round_close', roundId: round.id })}
-						>End round</button>
+					<div class="live-custom-timer">
+						<input type="text" placeholder="Optional topic label…" maxlength="120" bind:value={timerLabelDraft} />
+						<input type="number" min="1" max="180" class="live-min-input" aria-label="Minutes" bind:value={customMinutes} />
+						<span class="hint">min</span>
+						<button type="submit" class="btn small primary" disabled={busy}>Start</button>
 					</div>
-				{/if}
-			</header>
+				</form>
 
-			<p class="live-round-prompt">{round.prompt}</p>
-
-			<!-- Attendee Response Area (shown while round is open, hidden on Presentation TV so screen stays clean for the room) -->
-			{#if !round.closed && !inPresent}
-				{#if round.kind === 'vote'}
-					<div class="live-vote-pad">
-						<div class="live-vote-choices" role="group" aria-label="Your vote">
-							<button
-								type="button"
-								class="vote-pill vote-up"
-								class:selected={myVote === 'up'}
-								disabled={submitting}
-								onclick={() => pickVote('up')}
-							>👍 Agree</button>
-							<button
-								type="button"
-								class="vote-pill vote-sideways"
-								class:selected={myVote === 'sideways'}
-								disabled={submitting}
-								onclick={() => pickVote('sideways')}
-							>✋ Tweak</button>
-							<button
-								type="button"
-								class="vote-pill vote-down"
-								class:selected={myVote === 'down'}
-								disabled={submitting}
-								onclick={() => pickVote('down')}
-							>👎 Concern</button>
-						</div>
-						<form class="live-vote-note" onsubmit={submitEntry}>
-							<input
-								type="text"
-								maxlength="400"
-								placeholder="Optional 1-line tweak or concern (especially for ✋ / 👎)…"
-								bind:value={myBody}
-								oninput={() => (savedFlash = false)}
-							/>
-							<button type="submit" class="btn small" disabled={submitting || !myVote}>
-								{savedFlash ? 'Saved ✓' : 'Save note'}
-							</button>
-						</form>
+			<!-- Earlier rounds drawer -->
+			{:else if canManage && panel === 'history'}
+				<div class="dock-form">
+					<div class="dock-head">
+						<strong>Earlier rounds ({snap.recentRounds.length})</strong>
+						<button type="button" class="live-mini-btn" onclick={() => (panel = 'none')}>Close</button>
 					</div>
-				{:else}
-					<form class="live-input-pad" onsubmit={submitEntry}>
-						<textarea
-							rows="2"
-							maxlength="1000"
-							placeholder="Write your concrete take, tweak, or concern here (hidden until revealed)…"
-							bind:value={myBody}
-							oninput={() => (savedFlash = false)}
-						></textarea>
-						<div class="live-input-foot">
-							<span class="hint">{savedFlash ? 'Submitted — hidden until revealed (you can edit anytime).' : 'Stays inside the Hub — no Discord needed.'}</span>
-							<button type="submit" class="btn small primary" disabled={submitting || !myBody.trim()}>
-								{savedFlash ? 'Update' : 'Submit'}
-							</button>
-						</div>
-					</form>
-				{/if}
-			{/if}
-
-			<!-- Blind Waiting State (shown on Presentation TV before reveal) -->
-			{#if !round.revealed && inPresent}
-				<div class="live-blind-banner">
-					<span>Open this meeting on your phone or laptop in the Hub to {round.kind === 'vote' ? 'vote' : 'submit'} — answers stay hidden until Reveal.</span>
-				</div>
-			{/if}
-
-			<!-- Revealed Results -->
-			{#if round.revealed}
-				{#if round.kind === 'vote'}
-					{@const counts = round.counts ?? { up: 0, sideways: 0, down: 0 }}
-					{@const totalVotes = counts.up + counts.sideways + counts.down}
-					<div class="vote-tally">
-						<div class="vote-bar-row">
-							<span class="vote-stat vote-stat-up">👍 Agree <strong>{counts.up}</strong></span>
-							<span class="vote-stat vote-stat-sideways">✋ Tweak <strong>{counts.sideways}</strong></span>
-							<span class="vote-stat vote-stat-down">👎 Concern <strong>{counts.down}</strong></span>
-						</div>
-						{#if totalVotes > 0}
-							<div class="vote-meter" aria-hidden="true">
-								{#if counts.up > 0}<span class="meter-up" style="width: {(counts.up / totalVotes) * 100}%;"></span>{/if}
-								{#if counts.sideways > 0}<span class="meter-sideways" style="width: {(counts.sideways / totalVotes) * 100}%;"></span>{/if}
-								{#if counts.down > 0}<span class="meter-down" style="width: {(counts.down / totalVotes) * 100}%;"></span>{/if}
-							</div>
-						{/if}
-					</div>
-					{#if round.entries.length > 0}
-						{@const speakFirst = round.entries.filter((e) => e.vote === 'down' || e.vote === 'sideways')}
-						{@const agrees = round.entries.filter((e) => e.vote === 'up')}
-						{#if speakFirst.length > 0}
-							<ul class="live-entries">
-								{#each speakFirst as e (e.id)}
-									<li class="live-entry" class:entry-down={e.vote === 'down'} class:entry-sideways={e.vote === 'sideways'}>
-										<span class="entry-icon" aria-hidden="true">{e.vote === 'down' ? '👎' : '✋'}</span>
-										<div class="entry-copy">
-											<strong>{e.name}</strong>
-											{#if e.body.trim()}<span>{e.body}</span>{:else}<span class="hint">{e.vote === 'down' ? 'Concern' : 'Has a tweak'}</span>{/if}
-										</div>
-									</li>
-								{/each}
-							</ul>
-						{/if}
-						{#if agrees.length > 0}
-							<p class="agree-list">
-								<strong>👍 Agree ({agrees.length}):</strong>
-								{#each agrees as e, i (e.id)}{#if i > 0}{', '}{/if}{e.name}{#if e.body.trim()}{' '}({e.body.trim()}){/if}{/each}
-							</p>
-						{/if}
+					{#if snap.recentRounds.length === 0}
+						<p class="hint" style="margin: 0;">No earlier votes or answers in this meeting yet.</p>
 					{:else}
-						<p class="hint" style="margin: 0;">No votes submitted yet.</p>
-					{/if}
-				{:else}
-					{#if round.entries.length > 0}
-						<ul class="live-entries">
-							{#each round.entries as e (e.id)}
-								<li class="live-entry">
+						<ul class="live-history-list">
+							{#each snap.recentRounds as hr (hr.id)}
+								<li>
+									<span class="live-history-main">
+										<span class="live-badge small" class:is-vote={hr.kind === 'vote'}>{hr.kind === 'vote' ? 'Quick Vote' : 'Answers'}</span>
+										<span>{hr.prompt}</span>
+										{#if hr.counts}
+											<span class="hint">👍 {hr.counts.up} · ✋ {hr.counts.sideways} · 👎 {hr.counts.down}</span>
+										{:else}
+											<span class="hint">{hr.submittedCount} answers</span>
+										{/if}
+									</span>
 									<button
 										type="button"
-										class="upvote-btn"
-										class:upvoted={e.iUpvoted}
-										disabled={round.closed}
-										onclick={() => postLive({ action: 'entry_upvote', entryId: e.id })}
-										title="Upvote this point"
-									>
-										<span aria-hidden="true">▲</span>
-										<span>{e.upvotes}</span>
-									</button>
-									<div class="entry-copy">
-										<strong>{e.name}</strong>
-										<span>{e.body}</span>
-									</div>
+										class="live-mini-btn"
+										disabled={busy}
+										onclick={async () => {
+											const ok = await postLive({ action: 'round_reopen', roundId: hr.id });
+											if (ok) panel = 'none';
+										}}
+									>Reopen</button>
 								</li>
 							{/each}
 						</ul>
-					{:else}
-						<p class="hint" style="margin: 0;">No responses submitted yet.</p>
 					{/if}
-				{/if}
-			{/if}
-		</section>
-	{/if}
+				</div>
 
-	<!-- Compact history of earlier rounds in this meeting (only if any exist & not presenting) -->
-	{#if snap.recentRounds.length > 0 && !inPresent}
-		<details class="live-history">
-			<summary>Earlier rounds ({snap.recentRounds.length})</summary>
-			<ul class="live-history-list">
-				{#each snap.recentRounds as hr (hr.id)}
-					<li>
-						<span class="live-history-main">
-							<span class="live-badge small" class:is-vote={hr.kind === 'vote'}>{hr.kind === 'vote' ? 'Vote' : 'Input'}</span>
-							<span>{hr.prompt}</span>
-							{#if hr.counts}
-								<span class="hint">👍 {hr.counts.up} · ✋ {hr.counts.sideways} · 👎 {hr.counts.down}</span>
-							{:else}
-								<span class="hint">{hr.submittedCount} responses</span>
+			<!-- Active Live Round (Quick Vote or Collect Answers) -->
+			{:else if round}
+				<section class="dock-round" aria-label={round.kind === 'vote' ? 'Live Quick Vote' : 'Live Collect Answers'}>
+					<header class="live-round-head">
+						<div class="live-round-title-group">
+							<span class="live-badge" class:is-vote={round.kind === 'vote'}>
+								{round.kind === 'vote' ? '👍 Quick Vote' : '💬 Collect Answers'}
+							</span>
+							<span class="live-status-pill" class:is-revealed={round.revealed}>
+								{#if round.revealed}
+									Revealed · {round.submittedCount}{rosterCount > 0 ? `/${rosterCount}` : ''}
+								{:else}
+									Hidden · {round.submittedCount}{rosterCount > 0 ? `/${rosterCount}` : ''} {round.kind === 'vote' ? 'voted' : 'answered'}
+								{/if}
+							</span>
+							{#if hasTimer}
+								<span class="dock-inline-clock" class:is-warn={timerWarning} class:is-expired={timerExpired}>
+									{timerExpired ? "00:00 TIME'S UP" : formatCountdown(liveRemainingSec)}
+								</span>
 							{/if}
-						</span>
-						{#if canManage}
-							<button type="button" class="live-mini-btn" disabled={busy} onclick={() => postLive({ action: 'round_reopen', roundId: hr.id })}>Open</button>
+						</div>
+						<div class="live-round-controls">
+							{#if canManage}
+								{#if !round.revealed}
+									<button
+										type="button"
+										class="btn small primary"
+										disabled={busy}
+										onclick={() => postLive({ action: 'round_reveal', roundId: round.id })}
+									>Reveal all</button>
+								{:else if onInsertNotes}
+									<button
+										type="button"
+										class="btn small"
+										onclick={() => insertActiveRoundIntoNotes(round)}
+									>{insertedRoundId === round.id ? 'Saved to notes ✓' : 'Save to notes'}</button>
+								{/if}
+								<button
+									type="button"
+									class="btn small ghost"
+									disabled={busy}
+									onclick={() => postLive({ action: 'round_close', roundId: round.id })}
+								>Done</button>
+							{/if}
+							<button
+								type="button"
+								class="live-mini-btn"
+								title={dockMinimized ? 'Expand' : 'Minimize'}
+								onclick={() => (dockMinimized = !dockMinimized)}
+							>{dockMinimized ? '▲' : '▾'}</button>
+						</div>
+					</header>
+
+					<p class="live-round-prompt">{round.prompt}</p>
+
+					{#if !dockMinimized}
+						<!-- Attendee Response Pad (shown on phones/laptops; hidden in Presentation mode so projector stays private) -->
+						{#if !round.closed && !inPresent}
+							{#if round.kind === 'vote'}
+								<div class="live-vote-pad">
+									<div class="live-vote-choices" role="group" aria-label="Your vote">
+										<button
+											type="button"
+											class="vote-pill vote-up"
+											class:selected={myVote === 'up'}
+											disabled={submitting}
+											onclick={() => pickVote('up')}
+										>👍 Agree</button>
+										<button
+											type="button"
+											class="vote-pill vote-sideways"
+											class:selected={myVote === 'sideways'}
+											disabled={submitting}
+											onclick={() => pickVote('sideways')}
+										>✋ Tweak</button>
+										<button
+											type="button"
+											class="vote-pill vote-down"
+											class:selected={myVote === 'down'}
+											disabled={submitting}
+											onclick={() => pickVote('down')}
+										>👎 Concern</button>
+									</div>
+									<form class="live-vote-note" onsubmit={submitEntry}>
+										<input
+											type="text"
+											maxlength="400"
+											placeholder="Optional 1-line tweak or concern (especially if you tapped ✋ or 👎)…"
+											bind:value={myBody}
+											oninput={() => (savedFlash = false)}
+										/>
+										<button type="submit" class="btn small" disabled={submitting || !myVote}>
+											{savedFlash ? 'Saved ✓' : 'Save'}
+										</button>
+									</form>
+								</div>
+							{:else}
+								<form class="live-input-pad" onsubmit={submitEntry}>
+									<textarea
+										rows="2"
+										maxlength="1000"
+										placeholder="Type your 1-sentence answer here (stays hidden from others until revealed)…"
+										bind:value={myBody}
+										oninput={() => (savedFlash = false)}
+									></textarea>
+									<div class="live-input-foot">
+										<span class="hint">{savedFlash ? '✓ Sent (hidden until revealed — you can still edit).' : 'Hidden until host clicks Reveal.'}</span>
+										<button type="submit" class="btn small primary" disabled={submitting || !myBody.trim()}>
+											{savedFlash ? 'Update' : 'Send answer'}
+										</button>
+									</div>
+								</form>
+							{/if}
 						{/if}
-					</li>
-				{/each}
-			</ul>
-		</details>
-	{/if}
-</div>
+
+						<!-- Projector / Presentation waiting hint before reveal -->
+						{#if !round.revealed && inPresent}
+							<div class="live-blind-banner">
+								{#if round.kind === 'vote'}
+									Everyone: open this meeting page on your phone or laptop and tap <strong>👍 Agree</strong>, <strong>✋ Tweak</strong>, or <strong>👎 Concern</strong>. Votes stay hidden until <strong>Reveal all</strong>.
+								{:else}
+									Everyone: open this meeting page on your phone or laptop and type 1 short answer. Answers stay hidden until <strong>Reveal all</strong>, then everyone can upvote top points.
+								{/if}
+							</div>
+						{/if}
+
+						<!-- Revealed Results -->
+						{#if round.revealed}
+							<div class="dock-results-scroll">
+								{#if round.kind === 'vote'}
+									{@const counts = round.counts ?? { up: 0, sideways: 0, down: 0 }}
+									{@const totalVotes = counts.up + counts.sideways + counts.down}
+									<div class="vote-tally">
+										<div class="vote-bar-row">
+											<span class="vote-stat vote-stat-up">👍 Agree <strong>{counts.up}</strong></span>
+											<span class="vote-stat vote-stat-sideways">✋ Tweak <strong>{counts.sideways}</strong></span>
+											<span class="vote-stat vote-stat-down">👎 Concern <strong>{counts.down}</strong></span>
+										</div>
+										{#if totalVotes > 0}
+											<div class="vote-meter" aria-hidden="true">
+												{#if counts.up > 0}<span class="meter-up" style="width: {(counts.up / totalVotes) * 100}%;"></span>{/if}
+												{#if counts.sideways > 0}<span class="meter-sideways" style="width: {(counts.sideways / totalVotes) * 100}%;"></span>{/if}
+												{#if counts.down > 0}<span class="meter-down" style="width: {(counts.down / totalVotes) * 100}%;"></span>{/if}
+											</div>
+										{/if}
+									</div>
+									{#if round.entries.length > 0}
+										{@const speakFirst = round.entries.filter((e) => e.vote === 'down' || e.vote === 'sideways')}
+										{@const agrees = round.entries.filter((e) => e.vote === 'up')}
+										{#if speakFirst.length > 0}
+											<ul class="live-entries">
+												{#each speakFirst as e (e.id)}
+													<li class="live-entry" class:entry-down={e.vote === 'down'} class:entry-sideways={e.vote === 'sideways'}>
+														<span class="entry-icon" aria-hidden="true">{e.vote === 'down' ? '👎' : '✋'}</span>
+														<div class="entry-copy">
+															<strong>{e.name}</strong>
+															{#if e.body.trim()}<span>{e.body}</span>{:else}<span class="hint">{e.vote === 'down' ? 'Concern' : 'Has a tweak'}</span>{/if}
+														</div>
+													</li>
+												{/each}
+											</ul>
+										{/if}
+										{#if agrees.length > 0}
+											<p class="agree-list">
+												<strong>👍 Agree ({agrees.length}):</strong>
+												{#each agrees as e, i (e.id)}{#if i > 0}{', '}{/if}{e.name}{#if e.body.trim()}{' '}({e.body.trim()}){/if}{/each}
+											</p>
+										{/if}
+									{:else}
+										<p class="hint" style="margin: 0;">No votes submitted yet.</p>
+									{/if}
+								{:else}
+									{#if round.entries.length > 0}
+										<p class="hint" style="margin: 0;">Tap ▲ on the points you want to discuss first — highest-voted rise to the top.</p>
+										<ul class="live-entries">
+											{#each round.entries as e (e.id)}
+												<li class="live-entry">
+													<button
+														type="button"
+														class="upvote-btn"
+														class:upvoted={e.iUpvoted}
+														disabled={round.closed}
+														onclick={() => postLive({ action: 'entry_upvote', entryId: e.id })}
+														title="Upvote this point"
+													>
+														<span aria-hidden="true">▲</span>
+														<span>{e.upvotes}</span>
+													</button>
+													<div class="entry-copy">
+														<strong>{e.name}</strong>
+														<span>{e.body}</span>
+													</div>
+												</li>
+											{/each}
+										</ul>
+									{:else}
+										<p class="hint" style="margin: 0;">No answers submitted yet.</p>
+									{/if}
+								{/if}
+							</div>
+						{/if}
+					{/if}
+				</section>
+			{/if}
+		</div>
+	</div>
+{/if}
 
 <style>
-	.live-wrap {
+	/* Compact floating bottom-right corner timer (ONLY shown when ticking agenda item is scrolled out of view) */
+	.float-timer-corner {
+		position: fixed;
+		right: 20px;
+		bottom: 20px;
+		z-index: 260;
+		overflow: hidden;
+		display: inline-flex;
+		align-items: center;
+		gap: 10px;
+		max-width: min(380px, calc(100vw - 32px));
+		padding: 8px 12px 10px;
+		border-radius: 12px;
+		border: 1px solid color-mix(in srgb, var(--blue, #60a5fa) 55%, var(--line));
+		background: color-mix(in srgb, var(--surface) 95%, var(--bg));
+		box-shadow: 0 14px 36px -10px rgb(0 0 0 / 0.78);
+		-webkit-backdrop-filter: blur(12px);
+		backdrop-filter: blur(12px);
+	}
+	.float-timer-corner.is-warn {
+		border-color: color-mix(in srgb, #f59e0b 65%, var(--line));
+		background: color-mix(in srgb, #f59e0b 14%, var(--surface));
+	}
+	.float-timer-corner.is-expired {
+		border-color: color-mix(in srgb, var(--accent) 75%, var(--line));
+		background: color-mix(in srgb, var(--accent) 18%, var(--surface));
+	}
+	.float-timer-main {
+		display: inline-flex;
+		align-items: baseline;
+		gap: 8px;
+		min-width: 0;
+	}
+	.float-clock {
+		font: 750 1.05rem/1 var(--mono);
+		font-variant-numeric: tabular-nums;
+		color: var(--fg);
+	}
+	.float-timer-corner.is-warn .float-clock {
+		color: #fbbf24;
+	}
+	.float-timer-corner.is-expired .float-clock {
+		color: #fda4af;
+	}
+	.float-label {
+		font-size: 0.82rem;
+		color: var(--muted);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.float-expired-tag {
+		font: 800 0.72rem/1 var(--sans);
+		letter-spacing: 0.06em;
+		color: #fda4af;
+	}
+	.float-btns {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		flex: none;
+	}
+	.float-bar {
+		position: absolute;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		height: 3px;
+		background: color-mix(in srgb, var(--fg) 10%, transparent);
+	}
+	.float-bar span {
+		display: block;
+		height: 100%;
+		background: var(--blue, #60a5fa);
+		transition: width 0.45s linear;
+	}
+	.float-timer-corner.is-warn .float-bar span {
+		background: #f59e0b;
+	}
+	.float-timer-corner.is-expired .float-bar span {
+		background: var(--accent);
+	}
+
+	/* Live Bottom Room Dock */
+	.live-dock-wrap {
+		position: fixed;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		z-index: 270;
+		padding: 0 16px 14px;
+		pointer-events: none;
+		display: flex;
+		justify-content: center;
+	}
+	.live-dock {
+		pointer-events: auto;
+		width: min(820px, 100%);
+		padding: 14px 18px;
+		border-radius: 14px;
+		border: 1px solid color-mix(in srgb, var(--blue, #60a5fa) 42%, var(--line-strong));
+		background: color-mix(in srgb, var(--surface) 96%, var(--bg));
+		box-shadow: 0 20px 54px -14px rgb(0 0 0 / 0.85);
+		-webkit-backdrop-filter: blur(14px);
+		backdrop-filter: blur(14px);
 		display: flex;
 		flex-direction: column;
 		gap: 10px;
 	}
-	.live-strip {
+	.live-dock-wrap.is-present .live-dock {
+		width: min(980px, 100%);
+		padding: 16px 22px;
+	}
+	.dock-form,
+	.dock-round {
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+	}
+	.dock-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px;
+	}
+	.dock-mode-grid {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 8px;
+	}
+	@media (max-width: 600px) {
+		.dock-mode-grid {
+			grid-template-columns: 1fr;
+		}
+	}
+	.dock-mode-card {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 3px;
+		padding: 10px 12px;
+		border-radius: 10px;
+		border: 1px solid var(--line);
+		background: color-mix(in srgb, var(--surface-2) 70%, var(--bg));
+		color: var(--fg);
+		text-align: left;
+		cursor: pointer;
+		transition: border-color 0.14s ease, background-color 0.14s ease;
+	}
+	.dock-mode-card:hover {
+		border-color: var(--line-strong);
+		background: var(--raised);
+	}
+	.dock-mode-card.active {
+		border-color: var(--blue, #60a5fa);
+		background: color-mix(in srgb, var(--blue, #60a5fa) 14%, var(--surface));
+	}
+	.dock-mode-title {
+		font: 700 0.88rem/1.2 var(--sans);
+	}
+	.dock-mode-desc {
+		font: 400 0.77rem/1.35 var(--sans);
+		color: var(--muted);
+		text-wrap: balance;
+	}
+	.dock-foot {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
 		gap: 8px 12px;
 	}
-	.live-launchers {
+	.dock-actions {
 		display: inline-flex;
 		align-items: center;
-		gap: 6px;
-		margin-left: auto;
+		gap: 8px;
 	}
-	.live-btn-active {
-		background: var(--surface-2);
-		border-color: var(--line-strong);
-		color: var(--fg);
-	}
-	.live-timer-pill {
-		position: relative;
-		overflow: hidden;
-		display: inline-flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 8px 12px;
-		padding: 6px 12px 9px;
-		border-radius: 10px;
-		border: 1px solid var(--line-strong);
-		background: color-mix(in srgb, var(--surface-2) 85%, var(--bg));
-	}
-	.live-timer-pill.is-present {
-		padding: 10px 16px 13px;
-		border-radius: 12px;
-	}
-	.live-timer-pill.is-warn {
-		border-color: color-mix(in srgb, #f59e0b 55%, var(--line));
-		background: color-mix(in srgb, #f59e0b 12%, var(--surface));
-	}
-	.live-timer-pill.is-expired {
-		border-color: color-mix(in srgb, var(--accent) 65%, var(--line));
-		background: color-mix(in srgb, var(--accent) 16%, var(--surface));
-	}
-	.live-timer-main {
-		display: inline-flex;
-		align-items: baseline;
+	.dock-results-scroll {
+		display: flex;
+		flex-direction: column;
 		gap: 10px;
-		min-width: 0;
+		max-height: min(44vh, 360px);
+		overflow-y: auto;
+		padding-right: 2px;
 	}
-	.live-clock {
-		font: 750 1.08rem/1 var(--mono);
+	.dock-inline-clock {
+		font: 750 0.84rem/1 var(--mono);
 		font-variant-numeric: tabular-nums;
-		letter-spacing: -0.02em;
+		padding: 3px 8px;
+		border-radius: 999px;
+		background: var(--surface-2);
+		border: 1px solid var(--line);
 		color: var(--fg);
 	}
-	.live-timer-pill.is-present .live-clock {
-		font-size: 1.55rem;
-	}
-	.live-timer-pill.is-warn .live-clock {
+	.dock-inline-clock.is-warn {
 		color: #fbbf24;
+		border-color: color-mix(in srgb, #f59e0b 55%, var(--line));
 	}
-	.live-timer-pill.is-expired .live-clock {
-		color: #f87171;
-	}
-	.live-timer-label {
-		font-size: 0.86rem;
-		color: var(--muted);
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		max-width: 28ch;
-	}
-	.live-timer-pill.is-present .live-timer-label {
-		font-size: 1rem;
-		max-width: 40ch;
-	}
-	.live-expired-tag {
-		font-size: 0.72rem;
-		font-weight: 800;
-		letter-spacing: 0.08em;
-		color: #f87171;
-	}
-	.live-timer-btns {
-		display: inline-flex;
-		align-items: center;
-		gap: 4px;
-	}
-	.live-timer-bar {
-		position: absolute;
-		left: 0;
-		right: 0;
-		bottom: 0;
-		height: 3px;
-		background: color-mix(in srgb, var(--line) 60%, transparent);
-	}
-	.live-timer-bar span {
-		display: block;
-		height: 100%;
-		background: var(--blue, #60a5fa);
-		transition: width 0.45s linear;
-	}
-	.live-timer-pill.is-warn .live-timer-bar span {
-		background: #f59e0b;
-	}
-	.live-timer-pill.is-expired .live-timer-bar span {
-		background: var(--accent);
+	.dock-inline-clock.is-expired {
+		color: #fda4af;
+		border-color: color-mix(in srgb, var(--accent) 65%, var(--line));
 	}
 	.live-mini-btn {
 		height: 24px;
@@ -789,66 +897,6 @@
 		color: var(--fg);
 		background: var(--raised);
 		border-color: var(--line-strong);
-	}
-	.live-drawer {
-		display: flex;
-		flex-direction: column;
-		gap: 10px;
-		padding: 12px 14px;
-		border-radius: 10px;
-		border: 1px solid var(--line-strong);
-		background: color-mix(in srgb, var(--surface-2) 70%, var(--bg));
-	}
-	.live-drawer-head {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: baseline;
-		justify-content: space-between;
-		gap: 4px 12px;
-	}
-	.live-sublabel {
-		font-size: 0.75rem;
-		font-weight: 700;
-		letter-spacing: 0.04em;
-		text-transform: uppercase;
-		color: var(--muted);
-		margin-bottom: 6px;
-	}
-	.live-tb-list {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 6px;
-	}
-	.live-tb-chip {
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-		max-width: 100%;
-		padding: 5px 10px;
-		border-radius: 8px;
-		border: 1px solid var(--line);
-		background: var(--surface);
-		color: var(--fg);
-		font: 500 0.82rem/1.25 var(--sans);
-		cursor: pointer;
-		text-align: left;
-	}
-	.live-tb-chip:hover:not(:disabled) {
-		border-color: var(--blue, #60a5fa);
-		background: var(--raised);
-	}
-	.live-tb-min {
-		flex: none;
-		padding: 1px 6px;
-		border-radius: 999px;
-		background: color-mix(in srgb, var(--blue, #60a5fa) 18%, var(--surface-2));
-		color: var(--blue, #60a5fa);
-		font: 700 0.75rem/1.3 var(--mono);
-	}
-	.live-tb-name {
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
 	}
 	.live-presets {
 		display: flex;
@@ -867,13 +915,6 @@
 	.live-min-input {
 		width: 72px;
 	}
-	.live-kind-row {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: 8px 12px;
-	}
 	.live-timer-opt {
 		display: inline-flex;
 		align-items: center;
@@ -890,7 +931,7 @@
 		padding: 3px 8px;
 		border-radius: 999px;
 		border: 1px solid var(--line);
-		background: var(--surface);
+		background: var(--surface-2);
 		color: var(--muted);
 		font-size: 0.76rem;
 		cursor: pointer;
@@ -903,30 +944,10 @@
 		color: var(--fg);
 		border-color: var(--line-strong);
 	}
-	.live-drawer-actions {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-	}
 	.live-err {
 		margin: 0;
 		font-size: 0.85rem;
 		color: #f87171;
-	}
-
-	/* Active live round card */
-	.live-round-card {
-		display: flex;
-		flex-direction: column;
-		gap: 10px;
-		padding: 14px 16px;
-		border-radius: 12px;
-		border: 1px solid color-mix(in srgb, var(--blue, #60a5fa) 36%, var(--line));
-		background: color-mix(in srgb, var(--surface-2) 82%, var(--bg));
-	}
-	.live-present .live-round-card {
-		padding: 18px 22px;
-		gap: 14px;
 	}
 	.live-round-head {
 		display: flex;
@@ -945,13 +966,13 @@
 	.live-badge {
 		display: inline-flex;
 		align-items: center;
-		height: 22px;
+		height: 23px;
 		padding: 0 9px;
 		border-radius: 999px;
 		background: color-mix(in srgb, var(--blue, #60a5fa) 18%, var(--surface));
 		border: 1px solid color-mix(in srgb, var(--blue, #60a5fa) 40%, var(--line));
 		color: var(--blue, #60a5fa);
-		font-size: 0.74rem;
+		font-size: 0.75rem;
 		font-weight: 700;
 	}
 	.live-badge.is-vote {
@@ -980,8 +1001,8 @@
 		text-wrap: balance;
 		color: var(--fg);
 	}
-	.live-present .live-round-prompt {
-		font-size: 1.3rem;
+	.live-dock-wrap.is-present .live-round-prompt {
+		font-size: 1.25rem;
 	}
 	.live-vote-pad,
 	.live-input-pad {
@@ -996,14 +1017,14 @@
 	}
 	.vote-pill {
 		flex: 1 1 110px;
-		padding: 9px 14px;
+		padding: 10px 14px;
 		border-radius: 10px;
 		border: 1px solid var(--line-strong);
-		background: var(--surface);
+		background: var(--surface-2);
 		color: var(--fg);
 		font: 650 0.92rem/1.2 var(--sans);
 		cursor: pointer;
-		transition: background-color 0.14s ease, border-color 0.14s ease, transform 0.12s ease;
+		transition: background-color 0.14s ease, border-color 0.14s ease;
 	}
 	.vote-pill:hover:not(:disabled) {
 		background: var(--raised);
@@ -1041,11 +1062,16 @@
 	}
 	.live-blind-banner {
 		padding: 10px 14px;
-		border-radius: 8px;
-		background: color-mix(in srgb, var(--surface) 75%, transparent);
+		border-radius: 9px;
+		background: color-mix(in srgb, var(--surface-2) 75%, transparent);
 		border: 1px dashed var(--line-strong);
 		color: var(--muted);
 		font-size: 0.92rem;
+		line-height: 1.45;
+		text-wrap: balance;
+	}
+	.live-blind-banner strong {
+		color: var(--fg);
 	}
 	.vote-tally {
 		display: flex;
@@ -1056,9 +1082,9 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 12px 18px;
-		font-size: 0.94rem;
+		font-size: 0.96rem;
 	}
-	.live-present .vote-bar-row {
+	.live-dock-wrap.is-present .vote-bar-row {
 		font-size: 1.15rem;
 	}
 	.vote-stat-up strong { color: var(--good, #34d399); }
@@ -1069,7 +1095,7 @@
 		height: 8px;
 		border-radius: 999px;
 		overflow: hidden;
-		background: var(--surface);
+		background: var(--surface-2);
 	}
 	.meter-up { background: var(--good, #34d399); }
 	.meter-sideways { background: #f59e0b; }
@@ -1088,7 +1114,7 @@
 		gap: 10px;
 		padding: 9px 12px;
 		border-radius: 9px;
-		background: var(--surface);
+		background: var(--surface-2);
 		border: 1px solid var(--line);
 	}
 	.live-entry.entry-down {
@@ -1110,7 +1136,7 @@
 		font-size: 0.94rem;
 		line-height: 1.45;
 	}
-	.live-present .entry-copy {
+	.live-dock-wrap.is-present .entry-copy {
 		font-size: 1.05rem;
 	}
 	.upvote-btn {
@@ -1123,7 +1149,7 @@
 		padding: 4px 6px;
 		border-radius: 8px;
 		border: 1px solid var(--line);
-		background: var(--surface-2);
+		background: var(--surface);
 		color: var(--muted);
 		font: 700 0.76rem/1.1 var(--mono);
 		cursor: pointer;
@@ -1140,21 +1166,15 @@
 		line-height: 1.5;
 		color: var(--muted);
 	}
-	.live-history {
-		font-size: 0.85rem;
-		color: var(--muted);
-	}
-	.live-history summary {
-		cursor: pointer;
-		user-select: none;
-	}
 	.live-history-list {
 		list-style: none;
 		padding: 0;
-		margin: 8px 0 0;
+		margin: 0;
 		display: flex;
 		flex-direction: column;
 		gap: 6px;
+		max-height: 240px;
+		overflow-y: auto;
 	}
 	.live-history-list li {
 		display: flex;
