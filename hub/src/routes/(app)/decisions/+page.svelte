@@ -105,8 +105,8 @@
 			</Field>
 		</div>
 
-		<Field label="Your opening reason (recorded with your 👍 Agree vote, optional)">
-			<input type="text" name="vote_reason" maxlength="500" placeholder="Why you support this decision…" />
+		<Field label="Your reasoning (required — recorded with your opening 👍 Agree vote)">
+			<input type="text" name="vote_reason" maxlength="500" required placeholder="Briefly explain why you support this decision…" />
 		</Field>
 
 		{#if data.isPresident}

@@ -270,15 +270,15 @@ export async function createDecision(
 	const newId = Number(res.meta.last_row_id);
 
 	// If created directly from the UI (not from a meeting round whose individual votes are copied separately),
-	// record the proposer's opening 👍 Agree vote so the vote ledger starts transparently.
-	if (!sourceRoundId && input.creatorVoteReason !== undefined) {
+	// record the proposer's opening 👍 Agree vote only when reasoning is provided.
+	if (!sourceRoundId && input.creatorVoteReason !== undefined && input.creatorVoteReason.trim()) {
 		await run(
 			db,
 			`INSERT OR IGNORE INTO club_decision_votes (decision_id, member_id, vote, reason, voted_at)
 			 VALUES (?, ?, 'agree', ?, ?)`,
 			newId,
 			v.id,
-			input.creatorVoteReason.trim().slice(0, 500),
+			input.creatorVoteReason.trim().slice(0, 600),
 			now
 		);
 		await syncVoteSummary(db, newId);
@@ -317,6 +317,9 @@ export async function castDecisionVote(
 	if (!vote) throw new Error('Pick Agree, Tweak, or Disagree');
 
 	const cleanReason = reason.trim().slice(0, 600);
+	if (!cleanReason) {
+		throw new Error('Please explain your reasoning before recording your vote');
+	}
 	const now = nowIso();
 	await run(
 		db,

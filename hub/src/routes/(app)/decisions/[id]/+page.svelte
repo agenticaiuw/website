@@ -200,8 +200,8 @@
 				<Field label="Why overturn the old decision?">
 					<textarea name="rationale" rows="2" maxlength="4000" placeholder="What changed or broke with the previous decision?"></textarea>
 				</Field>
-				<Field label="Your vote reason (optional)">
-					<input type="text" name="vote_reason" maxlength="500" placeholder="Reason recorded next to your 👍 Agree vote…" />
+				<Field label="Your reasoning (required — recorded with your opening 👍 Agree vote)">
+					<input type="text" name="vote_reason" maxlength="500" required placeholder="Briefly explain why we should replace the old rule…" />
 				</Field>
 				{#if data.isPresident}
 					<label class="dec-pres-check">
@@ -269,10 +269,11 @@
 							type="text"
 							name="reason"
 							maxlength="600"
-							placeholder={voteChoice === 'agree' ? 'Optional reason why you agree…' : 'Explain your tweak or reason for disagreeing…'}
+							required
+							placeholder={voteChoice === 'agree' ? 'Required: briefly explain why you agree…' : 'Required: explain your tweak or why you disagree…'}
 							bind:value={voteReason}
 						/>
-						<button type="submit" class="btn small primary">
+						<button type="submit" class="btn small primary" disabled={!voteReason.trim()}>
 							{data.myVote ? 'Update vote' : 'Record vote'}
 						</button>
 					</div>

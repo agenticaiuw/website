@@ -113,7 +113,8 @@ test('thumb vote stays strictly blind until revealed, then sorts concerns first 
 	const db = setupDb();
 	const t0 = Date.parse('2026-12-06T22:10:00.000Z');
 	const roundId = await startMeetingRound(db, 86, 1, 'vote', 'Sunday weekly team-goal post?', 120, t0);
-	await submitRoundEntry(db, 86, roundId, 1, 'up', '');
+	await assert.rejects(() => submitRoundEntry(db, 86, roundId, 1, 'up', ''), /reasoning/i);
+	await submitRoundEntry(db, 86, roundId, 1, 'up', 'Keeps all teams visible every week');
 	await submitRoundEntry(db, 86, roundId, 2, 'down', 'Need a 2-sentence cap');
 	await submitRoundEntry(db, 86, roundId, 3, 'sideways', 'Post by 7 PM');
 

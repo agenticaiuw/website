@@ -62,6 +62,7 @@
 	// Attendee submission state for the active round.
 	let myVote = $state<LiveVoteChoice>('');
 	let myBody = $state('');
+	let voteReasonInput = $state<HTMLInputElement | null>(null);
 	let lastSyncedRoundId = $state(0);
 	let submitting = $state(false);
 	let savedFlash = $state(false);
@@ -257,9 +258,16 @@
 	async function submitEntry(e?: Event) {
 		e?.preventDefault();
 		if (!round || round.closed || submitting) return;
-		if (round.kind === 'vote' && !myVote) {
-			errMsg = 'Tap 👍 Agree, ✋ Tweak, or 👎 Concern first.';
-			return;
+		if (round.kind === 'vote') {
+			if (!myVote) {
+				errMsg = 'Tap 👍 Agree, ✋ Tweak, or 👎 Concern first.';
+				return;
+			}
+			if (!myBody.trim()) {
+				errMsg = 'Write a short reason for your vote before submitting.';
+				voteReasonInput?.focus();
+				return;
+			}
 		}
 		if (round.kind === 'input' && !myBody.trim()) {
 			errMsg = 'Write a short answer first.';
@@ -283,7 +291,8 @@
 	function pickVote(choice: LiveVoteChoice) {
 		myVote = choice;
 		savedFlash = false;
-		void submitEntry();
+		errMsg = '';
+		voteReasonInput?.focus();
 	}
 
 	async function promoteActiveRoundToDecision(r: LiveRoundState) {
@@ -603,14 +612,16 @@
 									</div>
 									<form class="live-vote-note" onsubmit={submitEntry}>
 										<input
+											bind:this={voteReasonInput}
 											type="text"
 											maxlength="400"
-											placeholder="Optional 1-line tweak or concern (especially if you tapped ✋ or 👎)…"
+											required
+											placeholder="Required: briefly explain why you agree, what you’d tweak, or your concern…"
 											bind:value={myBody}
 											oninput={() => (savedFlash = false)}
 										/>
-										<button type="submit" class="btn small" disabled={submitting || !myVote}>
-											{savedFlash ? 'Saved ✓' : 'Save'}
+										<button type="submit" class="btn small primary" disabled={submitting || !myVote || !myBody.trim()}>
+											{savedFlash ? 'Saved ✓' : 'Submit vote'}
 										</button>
 									</form>
 								</div>
@@ -637,7 +648,7 @@
 						{#if !round.revealed && inPresent}
 							<div class="live-blind-banner">
 								{#if round.kind === 'vote'}
-									Everyone: open this meeting page on your phone or laptop and tap <strong>👍 Agree</strong>, <strong>✋ Tweak</strong>, or <strong>👎 Concern</strong>. Votes stay hidden until <strong>Reveal all</strong>.
+									Everyone: open this meeting page on your phone or laptop, pick <strong>👍 Agree</strong>, <strong>✋ Tweak</strong>, or <strong>👎 Concern</strong>, and write a brief reason. Votes stay hidden until <strong>Reveal all</strong>.
 								{:else}
 									Everyone: open this meeting page on your phone or laptop and type 1 short answer. Answers stay hidden until <strong>Reveal all</strong>, then everyone can upvote top points.
 								{/if}

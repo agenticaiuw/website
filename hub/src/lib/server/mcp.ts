@@ -1988,15 +1988,15 @@ const TOOLS: ToolEntry[] = [
 	},
 	{
 		name: 'vote_decision',
-		description: 'Record or update your Agree, Tweak, or Disagree vote and reason on a Decision.',
+		description: 'Record or update your Agree, Tweak, or Disagree vote on a Decision (written reasoning is required).',
 		inputSchema: {
 			type: 'object',
 			properties: {
 				id: { type: 'integer', description: 'Decision ID' },
 				vote: { type: 'string', enum: ['agree', 'tweak', 'disagree'] },
-				reason: { type: 'string', description: 'Reason why you agree, want a tweak, or disagree' }
+				reason: { type: 'string', description: 'Required reasoning explaining why you agree, want a tweak, or disagree' }
 			},
-			required: ['id', 'vote']
+			required: ['id', 'vote', 'reason']
 		},
 		run: async (env, v, args) => {
 			const did = n(args.id);

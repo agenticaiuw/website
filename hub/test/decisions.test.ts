@@ -96,6 +96,9 @@ test('majority vote confirms and overturns decisions while recording who agreed/
 	});
 	assert.equal(created.status, 'proposed');
 
+	// Empty reasoning is rejected — nobody can just click yes/no without explaining why
+	await assert.rejects(() => castDecisionVote(db, arun, created.id, 'disagree', '   '), /reasoning/i);
+
 	// Arun disagrees with a reason -> 1 agree vs 1 disagree (50%, NOT strict majority!)
 	await castDecisionVote(db, arun, created.id, 'disagree', 'Sunday 7 PM is too tight');
 	await assert.rejects(() => confirmDecision(db, joslyn, created.id), /majority vote/i);
@@ -142,7 +145,7 @@ test('promoting a revealed meeting Quick Vote copies every member vote & reason 
 	const evan = makeViewer({ id: 1, name: 'Evan', role: 'exec', title: 'Founder and President', is_owner: 1 });
 	const roundId = await startMeetingRound(db, 86, 1, 'vote', 'Feature branches + team-lead PR review for Hive');
 	await submitRoundEntry(db, 86, roundId, 1, 'up', 'Keeps main green');
-	await submitRoundEntry(db, 86, roundId, 2, 'up', '');
+	await submitRoundEntry(db, 86, roundId, 2, 'up', 'Clear review ownership');
 	await submitRoundEntry(db, 86, roundId, 3, 'sideways', 'Need CI lint check too');
 	await revealMeetingRound(db, 86, roundId);
 

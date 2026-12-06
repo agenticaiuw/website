@@ -339,6 +339,7 @@ export async function submitRoundEntry(
 	if (round.kind === 'vote') {
 		if (!['up', 'sideways', 'down'].includes(vote)) throw new Error('Pick a vote option.');
 		const cleanBody = body.trim().slice(0, 400);
+		if (!cleanBody) throw new Error('Explain your reasoning for this vote.');
 		await run(
 			db,
 			`INSERT INTO meeting_round_entries (round_id, member_id, vote, body)
