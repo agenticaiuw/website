@@ -5,7 +5,7 @@
 	import KbLayoutEditor from '$lib/components/KbLayoutEditor.svelte';
 	import PageHead from '$lib/components/PageHead.svelte';
 	import { formatTimestamp } from '$lib/dates';
-	import { canRunBusiness, isExec } from '$lib/perm';
+	import { isExec } from '$lib/perm';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form?: ActionData } = $props();
@@ -51,23 +51,6 @@
 {/if}
 
 {#if !editingLayout}
-<!-- The website's own text, for the people who may change it: each line opens that piece for editing. -->
-{#if data.websiteVars?.length && canRunBusiness(data.viewer)}
-	<section class="card kb-area" aria-label="Website text">
-		<div class="kb-area-head">
-			<h2 class="section-title">Website text</h2>
-			<a class="link-btn small" href="/site/history">History</a>
-		</div>
-		<ul class="kb-list">
-			{#each data.websiteVars as v (v.key)}
-				<li>
-					<a href={v.editHref}>{v.title}</a>
-					<span class="hint">{v.fields} · on {v.pageTitle}</span>
-				</li>
-			{/each}
-		</ul>
-	</section>
-{/if}
 {#if data.archive.length}
 	<details class="card disclose kb-area" id="archive" open={page.url.hash === '#archive'}>
 		<summary>File archive</summary>
@@ -119,7 +102,6 @@
 <style>
 	.kb-area, .kb-new { margin-bottom: 16px; max-width: 46rem; }
 	.kb-area-desc { margin: -4px 0 12px; }
-	.kb-area-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 	.kb-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 	.kb-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-width: 0; }
 	.kb-list a { font-weight: 600; overflow-wrap: anywhere; }

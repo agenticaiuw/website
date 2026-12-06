@@ -243,6 +243,9 @@
 			{/if}
 			{#if autosaveError}<p role="alert">{autosaveError}</p>{/if}
 			{#if restoredNotice}<p class="hint">Restored your unsaved draft from this browser.</p>{/if}
+			{#if p.slug === 'what-we-are'}
+				<div><a class="web-badge" href="https://agenticaiuw.com/#who-heading" target="_blank" rel="noopener noreferrer">On website ↗</a></div>
+			{/if}
 			<Field label={data.team ? `${data.team.name} document (.md)` : 'Page text (Markdown)'} hint="# Heading, - bullet, **bold**, [link](https://…)">
 				<textarea placeholder={data.team ? `Write ${data.team.name}’s official team doc in Markdown — architecture, workflows, onboarding, and team notes.` : undefined} name="body" maxlength={100000} value={currentText} oninput={(e) => onTextInput(e.currentTarget.value)}></textarea>
 			</Field>
@@ -275,19 +278,19 @@
 	</form>
 {/snippet}
 
-{#snippet blocks(open: boolean)}
+{#snippet blocks(open: boolean, embedded: boolean)}
 	{#if data.teamWebsite}
-		<TeamWebsiteCard entry={data.teamWebsite} {here} sources={data.sources} canSeeHistory={data.canSeeWebsiteHistory} result={form?.teamWebsite ?? null} {open} guard={open ? confirmDiscard : undefined} />
+		<TeamWebsiteCard entry={data.teamWebsite} {here} sources={data.sources} live={data.live} canSeeHistory={data.canSeeWebsiteHistory} result={form?.teamWebsite ?? null} {open} {embedded} guard={open ? confirmDiscard : undefined} />
 	{/if}
 	{#each data.fields as field (field.section.key)}
-		<KnowledgeFields sources={data.sources} {field} {here} live={data.live} result={form?.sectionKey === field.section.key ? form : null} {open} guard={open ? confirmDiscard : undefined} />
+		<KnowledgeFields sources={data.sources} {field} {here} live={data.live} result={form?.sectionKey === field.section.key ? form : null} {open} {embedded} guard={open ? confirmDiscard : undefined} />
 	{/each}
 {/snippet}
 
 {#if editing}
 	<div class="kb-edit">
 	{#if canEdit && textFirst}{@render textEditor(false)}{/if}
-	{@render blocks(true)}
+	{@render blocks(true, false)}
 	{#if canEdit && !textFirst}
 		<details class="card disclose kb-fold">
 			<summary>Page text (Markdown)</summary>
@@ -334,15 +337,19 @@
 		</form>
 	{/if}
 	</div>
-{:else if shown?.body.trim() || data.team || (!data.fields.length && !data.social)}
+{:else if shown?.body.trim() || data.team || data.fields.length || data.teamWebsite || !data.social}
 	<article class="card handbook">
 		{#if shown?.body.trim()}
+			{#if p.slug === 'what-we-are'}
+				<div class="kb-web-row"><a class="web-badge" href="https://agenticaiuw.com/#who-heading" target="_blank" rel="noopener noreferrer">On website ↗</a></div>
+			{/if}
 			<Markdown text={fillLive(shown.body, data.live)} />
-		{:else if data.team}
+		{:else if data.team && !data.teamWebsite?.exists}
 			<Empty>No team document written yet.{#if canEdit} Use “Edit” above to write {data.team.name}’s official Markdown doc.{/if}</Empty>
-		{:else}
+		{:else if !data.fields.length && !data.teamWebsite?.exists}
 			<Empty>Nothing here yet.</Empty>
 		{/if}
+		{@render blocks(false, true)}
 	</article>
 {/if}
 
@@ -357,7 +364,6 @@
 		</div>
 	</section>
 {/if}
-{#if !editing}{@render blocks(false)}{/if}
 {#if data.social && !editing}<KnowledgeSocial data={data.social} />{/if}
 
 {#if !editing}<Backlinks items={data.backlinks} />{/if}
@@ -377,5 +383,8 @@
 	.kb-form-row a { font-weight: 600; }
 	.kb-more { margin-top: 16px; max-width: 46rem; }
 	.kb-fold { margin-top: 16px; }
+	.kb-web-row { margin-bottom: 12px; }
+	.web-badge { display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: 999px; background: color-mix(in srgb, var(--good) 14%, var(--surface-2)); border: 1px solid color-mix(in srgb, var(--good) 32%, var(--line)); color: var(--good); font-size: 11.5px; font-weight: 600; text-decoration: none; white-space: nowrap; }
+	.web-badge:hover { background: color-mix(in srgb, var(--good) 22%, var(--surface-2)); text-decoration: none; }
 	.row { display: flex; gap: 8px; flex-wrap: wrap; }
 </style>

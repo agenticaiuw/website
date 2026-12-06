@@ -10,8 +10,8 @@
 	type Entry = Awaited<ReturnType<typeof publicFields>>[number];
 	type Result = Awaited<ReturnType<typeof savePublicFields>>['data'];
 	type Data = Record<string, unknown>;
-	/** `open`: the page is being edited, so this block's fields are open too. `guard` can stop a save (unsaved text elsewhere on the page). */
-	let {field, here, live, result, sources, open = false, guard, action}: {field:Entry; here:string; sources:Sources; live:Live; result?:Result|null; open?:boolean; guard?:(e: Event) => void; action?:string} = $props();
+	/** `open`: the page is being edited, so this block's fields are open too. `embedded`: sits inside the unified KB page card instead of its own floating box. */
+	let {field, here, live, result, sources, open = false, embedded = false, guard, action}: {field:Entry; here:string; sources:Sources; live:Live; result?:Result|null; open?:boolean; embedded?:boolean; guard?:(e: Event) => void; action?:string} = $props();
 	const section = $derived(field.section);
 	const editing = $derived(!!field.editor && (open || page.url.searchParams.get('field') === section.key || !!result));
 	const publicUrl = $derived(SITE + (section.key === 'project' ? '/hive/' : PAGE_HREF[section.page] ?? '/'));
@@ -65,16 +65,18 @@
 	</dl>
 {/snippet}
 
-<section class="card topic-field" id={section.key}>
+<section class={embedded ? 'topic-field topic-embedded' : 'card topic-field'} id={section.key}>
 	<header>
-		<h2>{section.key === 'reasons' ? fillLive(String(field.display.heading || section.title), live) : section.title}</h2>
+		<div class="field-title-row">
+			<h2>{section.key === 'reasons' ? fillLive(String(field.display.heading || section.title), live) : section.title}</h2>
+			<a class="web-badge" href={publicUrl} target="_blank" rel="noopener noreferrer">On website ↗</a>
+		</div>
 		{#if field.editor && !editing}
 			<div class="controls">
 				<a class="hint" href="/site/{section.key}/history">History</a>
 			</div>
 		{/if}
 	</header>
-	<p class="hint">Published on <a href={publicUrl}>the website ↗</a></p>
 	{#if editing && field.editor}
 		<form method="post" action={action ?? `${here}?/publicFields`} class="stack" data-native-submit use:siteForm onsubmit={guard}>
 			<input type="hidden" name="data" /><input type="hidden" name="base" value={field.editor.base} />
@@ -133,10 +135,15 @@
 
 <style>
 	.topic-field {max-width: 46rem; margin-top: 1rem; overflow-wrap: anywhere}
-	header, .controls, .entries li {display: flex; align-items: baseline; gap: .65rem}
+	.topic-embedded {max-width: none; margin-top: 1.5rem; padding-top: 1.35rem; border-top: 1px solid var(--line)}
+	.topic-embedded:first-child {margin-top: 0; padding-top: 0; border-top: 0}
+	header, .controls, .entries li, .field-title-row {display: flex; align-items: center; gap: .6rem}
 	header, .entries li {justify-content: space-between}
-	header {flex-wrap: wrap}
+	header, .field-title-row {flex-wrap: wrap}
 	h2, h3 {margin: 0}
+	.topic-embedded h2 {font-size: 1.12rem}
+	.web-badge {display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: 999px; background: color-mix(in srgb, var(--good) 14%, var(--surface-2)); border: 1px solid color-mix(in srgb, var(--good) 32%, var(--line)); color: var(--good); font-size: 11.5px; font-weight: 600; text-decoration: none; white-space: nowrap}
+	.web-badge:hover {background: color-mix(in srgb, var(--good) 22%, var(--surface-2)); text-decoration: none}
 	.entries {list-style: none; padding: 0; margin: 0}
 	.entries li {padding: .85rem 0; border-top: 1px solid var(--line); align-items: start}
 	.entries li > div {min-width: 0}
