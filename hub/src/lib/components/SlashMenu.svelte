@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
+	import type { DecisionTargetOption } from '$lib/decisions';
 	import type { HubLinkItem } from '../../routes/(app)/hub-links/+server';
 	import MemberSelect from './MemberSelect.svelte';
 	import WhenInput from './WhenInput.svelte';
@@ -9,12 +10,14 @@
 
 	let {
 		global: isGlobal = false, open = false, query = '', meetingId = 0, meetingTitle = '', currentLine = '', teamId = 0,
-		canCreateAction = false, actionPeople = [], defaultDue = '', mode = 'before',
-		onInsert, onClose, onActionCreated, onStartVote, onStartInput, onStartTimer
+		canCreateAction = false, actionPeople = [], defaultDue = '', decisionOptions = [], defaultDecisionTarget = 'club', mode = 'before',
+		onInsert, onClose, onActionCreated, onCreateDecision, onStartVote, onStartInput, onStartTimer
 	}: {
 		global?: boolean; open?: boolean; query?: string; meetingId?: number; meetingTitle?: string; currentLine?: string; teamId?: number;
-		canCreateAction?: boolean; actionPeople?: { id: number; name: string }[]; defaultDue?: string; mode?: 'before' | 'during';
+		canCreateAction?: boolean; actionPeople?: { id: number; name: string }[]; defaultDue?: string;
+		decisionOptions?: DecisionTargetOption[]; defaultDecisionTarget?: string; mode?: 'before' | 'during';
 		onInsert?: (text: string) => void; onClose?: () => void; onActionCreated?: () => void;
+		onCreateDecision?: (title: string, rule: string, target: string) => Promise<number | null>;
 		onStartVote?: (prompt: string) => void; onStartInput?: (prompt: string) => void; onStartTimer?: (label: string) => void;
 	} = $props();
 
@@ -84,7 +87,7 @@
 		task: 'Task', board: 'Unassigned', meeting: 'Meeting', update: 'Update', email: 'Email', contact: 'Outreach', file: 'File'
 	};
 
-	let activeIdx = $state(0), subView = $state<'menu' | 'action' | 'board' | 'carry' | 'ai' | 'meetings'>('menu');
+	let activeIdx = $state(0), subView = $state<'menu' | 'action' | 'board' | 'record-decision' | 'live-decision' | 'carry' | 'ai' | 'meetings'>('menu');
 	let menuQuery = $state(''), remoteItems = $state<HubLinkItem[]>([]), loadingLinks = $state(false), semanticRanFor = $state('');
 	let fetchTimer: ReturnType<typeof setTimeout> | null = null, uploadingFile = $state(false);
 	let paletteEl = $state<HTMLDivElement | null>(null), listEl = $state<HTMLDivElement | null>(null), menuInputEl = $state<HTMLInputElement | null>(null), uploadInputEl = $state<HTMLInputElement | null>(null);
@@ -104,6 +107,9 @@
 	let taskTitle = $state(''), taskAssignee = $state(''), taskDue = $state(''), taskSaving = $state(false), taskError = $state('');
 	let taskTitleEl = $state<HTMLInputElement | null>(null);
 
+	let decTitle = $state(''), decRule = $state(''), decTarget = $state('club'), decSaving = $state(false), decError = $state('');
+	let decTitleEl = $state<HTMLInputElement | null>(null);
+
 	let carryText = $state(''), multiSearch = $state(''), multiSelected = $state<Record<string, HubLinkItem>>({}), carrySaving = $state(false), carryError = $state('');
 	let carryInputEl = $state<HTMLInputElement | null>(null), multiSearchEl = $state<HTMLInputElement | null>(null);
 	const multiSelectedList = $derived(Object.values(multiSelected));
@@ -116,6 +122,15 @@
 	function openTaskForm(kind: 'action' | 'board') {
 		subView = kind; taskTitle = ''; taskAssignee = kind === 'action' ? String(actionPeople[0]?.id ?? '') : ''; taskDue = fallbackDue(); taskError = '';
 		tick().then(() => taskTitleEl?.focus({ preventScroll: true }));
+	}
+
+	function openDecisionForm(kind: 'record-decision' | 'live-decision', prefill = '') {
+		subView = kind;
+		decTitle = prefill.trim().slice(0, 200);
+		decRule = '';
+		decTarget = defaultDecisionTarget || decisionOptions[0]?.value || 'club';
+		decError = '';
+		tick().then(() => decTitleEl?.focus({ preventScroll: true }));
 	}
 
 	async function handleUploadFiles(files: FileList | null) {
@@ -152,7 +167,9 @@
 			{ id: 'ai', label: 'Ask Badge…', hint: 'Run Hub actions or ask questions', badge: 'Badge', keywords: ['badge', 'ai', 'mcp', 'assistant', 'run'], run: () => { subView = 'ai'; aiPrompt = aiStatus = aiReply = aiError = ''; aiSteps = []; tick().then(() => aiInputEl?.focus({ preventScroll: true })); } }
 		];
 		if (meetingId > 0) {
-			if (onStartVote) list.push({ id: 'live-vote', label: 'Decision (vote & confirm)', hint: 'Embed a Proposed Decision right here', badge: 'Decision', keywords: ['decision', 'vote', 'proposal', 'rule', 'confirm', 'embed'], run: () => (emitClose(), onStartVote(line)) });
+			if (onCreateDecision) list.push({ id: 'live-vote', label: 'Decision (vote & confirm)', hint: 'Embed a live decision vote right here', badge: 'Vote', keywords: ['decision', 'vote', 'proposal', 'rule', 'confirm', 'embed'], run: () => openDecisionForm('live-decision', line) });
+			else if (onStartVote) list.push({ id: 'live-vote', label: 'Decision (vote & confirm)', hint: 'Embed a live decision vote right here', badge: 'Vote', keywords: ['decision', 'vote', 'proposal', 'rule', 'confirm', 'embed'], run: () => (emitClose(), onStartVote(line)) });
+			if (canCreateAction && decisionOptions.length) list.push({ id: 'record-decision', label: 'Record decision', hint: 'Save decision to team & insert block', badge: 'Decision', keywords: ['decision', 'decided', 'record', 'rule', 'team', 'scope'], run: () => openDecisionForm('record-decision', line) });
 			if (onStartInput) list.push({ id: 'live-input', label: 'Embed Ask (question)', hint: 'Hidden answers until Reveal', badge: 'Embed', keywords: ['ask', 'question', 'answers', 'silent', 'input', 'embed'], run: () => (emitClose(), onStartInput(line)) });
 			if (onStartTimer) list.push({ id: 'live-timer', label: 'Start countdown timer', hint: 'Synced timer for everyone', badge: 'Live', keywords: ['timer', 'countdown', 'clock', 'timebox'], run: () => (emitClose(), onStartTimer(line)) });
 			list.push({ id: 'carry', label: "Add to other meetings' agendas", hint: 'Copy this item to other meetings', badge: 'Meeting', keywords: ['meeting', 'agenda', 'send', 'carry', 'forward', 'next'], run: () => { subView = 'carry'; carryText = line; multiSearch = ''; multiSelected = {}; carryError = ''; fetchLinks('', 'meeting'); tick().then(() => carryInputEl?.focus({ preventScroll: true })); } });
@@ -163,7 +180,7 @@
 			fmt('bullet', 'Bullet point', '- ', '- ', ['bullet', 'list']),
 			fmt('check', 'Checklist item', '- [ ] ', '- [ ] ', ['check', 'checklist', 'checkbox']),
 			fmt('note', 'Blue note', '> ', '> ', ['note', 'blue', 'quote']),
-			...(!onStartVote ? [fmt('decision', 'Decision', '> **Decision:**', '> **Decision:** ', ['decision', 'decided'])] : []),
+			fmt('decision', 'Decision block', '> Decision: (text only)', '> **Decision:** ', ['decision', 'decided', 'block', 'note']),
 			fmt('proposal', 'Proposal', '**Proposal:**', '**Proposal:** ', ['proposal', 'plan']),
 			fmt('timebox', 'Timebox [5m]', 'Add duration tag', '[5m] ', ['timebox', 'timer', 'minutes']),
 			fmt('heading', 'Section heading', '### ', '### ', ['heading', 'h3', 'section']),
@@ -255,6 +272,31 @@
 				}
 			}
 		} catch { aiError = 'Could not reach Badge.'; } finally { aiRunning = false; aiStatus = ''; }
+	}
+
+	async function submitDecision(e: SubmitEvent, kind: 'record-decision' | 'live-decision') {
+		e.preventDefault();
+		if (decSaving) return;
+		const title = decTitle.trim();
+		if (!title) return void (decError = 'Enter a decision.');
+		decSaving = true; decError = '';
+		try {
+			if (kind === 'live-decision' && onCreateDecision) {
+				const createdId = await onCreateDecision(title, decRule.trim(), decTarget);
+				if (!createdId) return void (decError = 'Could not create live decision.');
+				emitClose();
+				return;
+			}
+			const res = await fetch(`/meetings/${meetingId}/live`, {
+				method: 'POST',
+				headers: { 'content-type': 'application/json', accept: 'application/json' },
+				body: JSON.stringify({ action: 'decision_record', title, rule: decRule.trim(), target: decTarget })
+			});
+			const data = (await res.json().catch(() => null)) as { id?: number; href?: string; title?: string; error?: string } | null;
+			if (!res.ok || !data?.href) return void (decError = data?.error || 'Could not record decision.');
+			emitInsert(`> [**Decision:**](${data.href}) ${data.title || title}`);
+			setTimeout(() => onActionCreated?.(), 250);
+		} catch { decError = 'Could not save decision.'; } finally { decSaving = false; }
 	}
 
 	async function submitTask(e: SubmitEvent, kind: 'action' | 'board') {
@@ -362,6 +404,31 @@
 				<div class="slash-form-actions">
 					<button class="btn small primary" disabled={aiRunning || !aiPrompt.trim()}>{aiRunning ? 'Running…' : aiReply ? 'Run again' : 'Run'}</button>
 					{#if aiReply}<button type="button" class="btn small" onclick={() => emitInsert(aiReply)}>Insert</button>{/if}
+					<button type="button" class="btn small ghost" onclick={() => (subView = 'menu')}>Back</button>
+				</div>
+			</form>
+		{:else if subView === 'record-decision' || subView === 'live-decision'}
+			<form class="slash-form" onsubmit={(e) => submitDecision(e, subView === 'live-decision' ? 'live-decision' : 'record-decision')}>
+				<div class="slash-head"><span class="slash-head-label">{subView === 'live-decision' ? 'Live decision (vote)' : 'Record decision'}</span><button type="button" class="link-btn small" onclick={emitClose}>Cancel</button></div>
+				{#if decError}<p class="bad" style="margin:0;font-size:.85rem;">{decError}</p>{/if}
+				<div class="slash-form-grid slash-form-grid-2">
+					<input bind:this={decTitleEl} bind:value={decTitle} placeholder="Decision…" maxlength={200} required aria-label="Decision" />
+					{#if decisionOptions.length}
+						<select bind:value={decTarget} aria-label="Team">
+							{#each decisionOptions as opt (opt.value)}
+								<option value={opt.value}>{opt.label}</option>
+							{/each}
+						</select>
+					{/if}
+				</div>
+				{#if subView === 'live-decision'}
+					<input bind:value={decRule} placeholder="Optional details…" maxlength={400} aria-label="Optional details" />
+				{/if}
+				<div class="slash-form-actions">
+					<button type="submit" class="btn small primary" disabled={decSaving || !decTitle.trim()}>{decSaving ? 'Saving…' : subView === 'live-decision' ? 'Embed vote' : 'Save & insert'}</button>
+					{#if subView === 'record-decision'}
+						<button type="button" class="btn small" onclick={() => emitInsert(`> **Decision:** ${decTitle.trim() ? `${decTitle.trim()}` : ''}`)}>Text only</button>
+					{/if}
 					<button type="button" class="btn small ghost" onclick={() => (subView = 'menu')}>Back</button>
 				</div>
 			</form>

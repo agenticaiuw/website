@@ -9,6 +9,7 @@
 	import TaskList from '@tiptap/extension-task-list';
 	import StarterKit from '@tiptap/starter-kit';
 	import { renderInline, sanitizeDocHtml, toEditorHtml } from '$lib/doc-html';
+	import type { DecisionTargetOption } from '$lib/decisions';
 	import { cleanItemTitle, extractItemTimeboxMinutes, formatCountdown } from '$lib/meetings';
 	import InlineAgendaBlock, { type LiveBlockStore } from './InlineAgendaBlock.svelte';
 	import SlashMenu from './SlashMenu.svelte';
@@ -22,6 +23,8 @@
 		canCreateAction?: boolean;
 		actionPeople?: { id: number; name: string }[];
 		defaultDue?: string;
+		decisionOptions?: DecisionTargetOption[];
+		defaultDecisionTarget?: string;
 		inPresent?: boolean;
 		presentSize?: number;
 		readOnly?: boolean;
@@ -42,7 +45,7 @@
 
 	let {
 		value = '', mode = 'before', meetingId = 0, meetingTitle = '', teamId = 0, canCreateAction = false,
-		actionPeople = [], defaultDue = '', inPresent = false, presentSize = 1.3, readOnly = false,
+		actionPeople = [], defaultDue = '', decisionOptions = [], defaultDecisionTarget = 'club', inPresent = false, presentSize = 1.3, readOnly = false,
 		showToolbar = true, compact = false, placeholder = '', enableItemLive = false, liveBlockStore,
 		onRemoveBlock, onChange, onSaveNow, onActionCreated, onStartVote, onStartInput, onStartTimer,
 		onActiveItemVisibilityChange
@@ -297,7 +300,11 @@
 		if (inserted === '- ') return (focusPos !== undefined && focused().run(), toggleListSmart(ed, 'bulletList'));
 		if (inserted === '- [ ] ') return void focused().toggleTaskList().run();
 		if (inserted === '> ') return void focused().toggleBlockquote().run();
-		if (inserted === '> **Decision:** ') return void focused().setBlockquote().insertContent('<strong>Decision:</strong> ').run();
+		if (inserted.startsWith('> ')) {
+			const rest = inserted.slice(2);
+			focused().setBlockquote().insertContent(rest ? renderInline(rest) : '').run();
+			return emitCurrent(ed, true);
+		}
 		if (inserted === '### ') return void focused().toggleHeading({ level: 3 }).run();
 		if (inserted === '\n---\n') return void focused().setHorizontalRule().run();
 
@@ -697,7 +704,7 @@
 	{/if}
 </div>
 
-<SlashMenu open={slashOpen} query={slashQuery} {meetingId} {meetingTitle} currentLine={slashLine} {teamId} {canCreateAction} {actionPeople} {defaultDue} mode={mode === 'doc' ? 'before' : mode} onInsert={insertFromSlash} onClose={closeSlash} {onActionCreated} {onStartVote} {onStartInput} {onStartTimer} />
+<SlashMenu open={slashOpen} query={slashQuery} {meetingId} {meetingTitle} currentLine={slashLine} {teamId} {canCreateAction} {actionPeople} {defaultDue} decisionOptions={decisionOptions.length ? decisionOptions : (liveBlockStore?.decisionOptions ?? [])} defaultDecisionTarget={liveBlockStore?.defaultDecisionTarget || defaultDecisionTarget} mode={mode === 'doc' ? 'before' : mode} onInsert={insertFromSlash} onClose={closeSlash} {onActionCreated} onCreateDecision={enableItemLive && canManageLive && liveBlockStore?.onCreateDecision ? async (title, rule, target) => { const id = await liveBlockStore.onCreateDecision!(title, rule, target); if (id) insertAgendaBlock('decision', id); return id; } : undefined} {onStartInput} {onStartTimer} />
 
 <style>
 	.gdoc-wrap { display: flex; flex-direction: column; gap: 10px; }
