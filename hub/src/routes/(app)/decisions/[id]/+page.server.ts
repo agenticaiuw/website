@@ -1,5 +1,5 @@
 import { error, fail, redirect } from '@sveltejs/kit';
-import { canCreateAnyDecision, canManageDecision, canVoteOnDecision, computeVoteStats, isActiveDecision, isPastDecision, isPresident, normalizeScope } from '$lib/decisions';
+import { canCreateAnyDecision, canManageDecision, canVoteOnDecision, computeVoteStats, decodeDecisionTarget, isActiveDecision, isPastDecision, isPresident, normalizeScope } from '$lib/decisions';
 import { isExec } from '$lib/perm';
 import { backlinksFor } from '$lib/server/knowledge';
 import { all } from '$lib/server/db';
@@ -87,14 +87,14 @@ export const actions: Actions = {
 	edit: async ({ params, request, locals: { env, viewer: v } }) => {
 		const did = id(params.id) ?? 0;
 		const form = await readForm(request);
-		const scope = normalizeScope(form.scope);
+		const parsed = str(form.target) ? decodeDecisionTarget(form.target) : { scope: normalizeScope(form.scope), teamId: id(form.team_id) };
 		return runAction(did, async () => {
 			await updateDecision(env.DB, v, did, {
 				title: str(form.title, 200),
 				rule: str(form.rule, 4000),
 				rationale: str(form.rationale, 4000),
-				scope,
-				teamId: scope === 'team' ? id(form.team_id) : null,
+				scope: parsed.scope,
+				teamId: parsed.scope === 'team' ? parsed.teamId : null,
 				ownerId: id(form.owner_id),
 				reviewOn: str(form.review_on, 20),
 				kbSlug: str(form.kb_slug, 160)

@@ -4,6 +4,7 @@
 	import { page } from '$app/state';
 	import { allPresent, attendanceAutosave, backdropClose, opensDialog } from '$lib/actions.js';
 	import AgendaDocEditor from '$lib/components/AgendaDocEditor.svelte';
+	import type { LiveBlockStore } from '$lib/components/InlineAgendaBlock.svelte';
 	import AttendanceHistory from '$lib/components/AttendanceHistory.svelte';
 	import Backlinks from '$lib/components/Backlinks.svelte';
 	import BoardTaskList from '$lib/components/BoardTaskList.svelte';
@@ -16,8 +17,9 @@
 	import TaskList from '$lib/components/TaskList.svelte';
 	import WhenInput from '$lib/components/WhenInput.svelte';
 	import { formatDate, formatTimeRange } from '$lib/dates';
-	import { formatVoteSummary, scopeLabel, statusLabel } from '$lib/decisions';
+	import { decisionTargetOptions, defaultMeetingDecisionTarget, encodeDecisionTarget, formatVoteSummary, scopeLabel, statusLabel } from '$lib/decisions';
 	import { attendanceLabel, meetingTeams, STATUSES, teamNames, titleMentionsTeam } from '$lib/meetings';
+	import { isExec } from '$lib/perm';
 	import { netIds } from '$lib/ui';
 	import type { PageData } from './$types';
 
@@ -39,9 +41,19 @@
 	] as const;
 	type View = (typeof TABS)[number][0];
 	let view = $derived<View>(data.selectedView);
-	let presenting = $state(false), presentSize = $state(1.3), agendaRef = $state<MeetingAgenda | null>(null);
+	let presenting = $state(false), presentSize = $state(1.3), agendaRef = $state<MeetingAgenda | null>(null), summaryEditor = $state<AgendaDocEditor | null>(null);
 	let agendaMode = $state<'before' | 'during'>('before'), saveStatus = $state<'idle' | 'saving' | 'saved' | 'error'>('idle'), savedAt = $state('');
 	let callOpen = $state(false), callPeers = $state<CallPeerSummary[]>([]), callCount = $state(0);
+	let liveBlockStore = $state<LiveBlockStore>({
+		meetingId: 0,
+		snap: { serverNow: '', canManage: false, timer: { label: '', durationSec: 0, endsAt: '', remainingSec: 0, running: false, expired: false }, activeRound: null, roundsById: {}, decisionsById: {}, recentRounds: [] },
+		liveTimer: null, liveRemainingSec: 0, inPresent: false, rosterCount: 0, attendees: []
+	});
+	const decisionOptions = $derived(decisionTargetOptions(data.decisionTeams, isExec(v)));
+	const defaultDecisionTarget = $derived.by(() => {
+		const def = defaultMeetingDecisionTarget(m);
+		return encodeDecisionTarget(def.scope, def.teamId);
+	});
 	const scopeText = $derived(m.all_leads ? 'All Leads' : m.kind === 'event' ? 'Club event' : teamNames(m));
 	const showTeamMeta = $derived(!!scopeText && !titleMentionsTeam(m.title, scopeText, !!m.all_leads));
 
@@ -227,7 +239,7 @@
 			{#key m.id}
 				<div class:grid-2={hasAside && !presenting} class:wide-left={hasAside && !presenting}>
 					<div class="stack">
-						<MeetingAgenda bind:this={agendaRef} bind:presenting bind:mode={agendaMode} bind:saveStatus bind:savedAt {presentSize} {m} content={data.content} revisions={data.summary} updates={data.updates} started={data.started} ended={data.ended} zone={data.zone} viewerId={v.id} canEditUpdates={data.editable} mayWriteUpdate={data.mayUpdate} requestsUpdates={data.requestsUpdates} {roster} {actionPeople} defaultDue={data.defaultDue} liveState={data.liveState} />
+						<MeetingAgenda bind:this={agendaRef} bind:presenting bind:mode={agendaMode} bind:saveStatus bind:savedAt bind:liveBlockStore {decisionOptions} {defaultDecisionTarget} {presentSize} {m} content={data.content} revisions={data.summary} updates={data.updates} started={data.started} ended={data.ended} zone={data.zone} viewerId={v.id} canEditUpdates={data.editable} mayWriteUpdate={data.mayUpdate} requestsUpdates={data.requestsUpdates} {roster} {actionPeople} defaultDue={data.defaultDue} liveState={data.liveState} />
 					</div>
 					{#if hasAside && !presenting}
 						<aside class="stack">
@@ -246,7 +258,7 @@
 						{:else if summaryStatus === 'saved'}<span class="hint">Saved</span>
 						{:else if summaryStatus === 'error'}<span class="hint" style="color:var(--danger)">Save failed</span>{/if}
 					</div>
-					<AgendaDocEditor value={summaryText} meetingId={m.id} placeholder="Write meeting summary…" compact onChange={handleSummaryChange} onSaveNow={() => void persistSummary(summaryText)} />
+					<AgendaDocEditor bind:this={summaryEditor} value={summaryText} meetingId={m.id} meetingTitle={m.title} teamId={m.team_id} canCreateAction={data.editable} {actionPeople} defaultDue={data.defaultDue} placeholder="Write meeting summary…" compact enableItemLive={!!data.liveState} {liveBlockStore} onStartVote={(prompt) => summaryEditor?.openInlineComposer('decision', prompt)} onStartInput={(prompt) => summaryEditor?.openInlineComposer('ask', prompt)} onChange={handleSummaryChange} onSaveNow={() => void persistSummary(summaryText)} />
 				</section>
 			{:else if !presenting}
 				<div><button type="button" class="btn small ghost" onclick={() => (summaryOpen = true)}>+ Add summary</button></div>

@@ -1,6 +1,6 @@
 import { todayIn } from '../dates.ts';
 import {
-	canManageDecision, canSeeDecision, canVoteOnDecision, computeVoteStats, isPastDecision, isPresident,
+	canManageDecision, canSeeDecision, canVoteOnDecision, computeVoteStats, defaultMeetingDecisionTarget, isPastDecision, isPresident,
 	normalizeDecisionVote, normalizeScope, normalizeStatus, scopeLabel,
 	type DecisionRow, type DecisionScope, type DecisionStatus, type DecisionVoteChoice, type DecisionVoteRow, type DecisionVoteStats
 } from '../decisions.ts';
@@ -273,8 +273,9 @@ export async function promoteRoundToDecision(
 		.map((e) => ({ member_id: e.member_id, vote: normalizeDecisionVote(e.vote), reason: e.body.trim().slice(0, 600), voted_at: e.updated_at || nowIso() }))
 		.filter((x): x is { member_id: number; vote: DecisionVoteChoice; reason: string; voted_at: string } => !!x.vote);
 	const stats = computeVoteStats(mappedVotes);
-	const scope: DecisionScope = opts.scope ?? (meeting.all_leads ? 'club' : meeting.team_kind === 'exec' ? 'exec' : meeting.team_id ? 'team' : 'club');
-	const teamId = opts.scope ? (opts.teamId ?? null) : scope === 'team' ? meeting.team_id : null;
+	const fallback = defaultMeetingDecisionTarget(meeting);
+	const scope: DecisionScope = opts.scope ?? fallback.scope;
+	const teamId = opts.scope ? (opts.teamId ?? null) : fallback.teamId;
 	const canAuto = (stats.hasMajority && canManageDecision(v, { scope, team_id: teamId })) || (isPresident(v) && !!opts.presidentOverride);
 	const created = await createDecision(db, v, {
 		title: (opts.title?.trim() || round.prompt).slice(0, 200), rule: (opts.rule?.trim() || '').slice(0, 4000),
@@ -304,7 +305,7 @@ export async function meetingDecisionBlocks(db: D1Database, v: Viewer, meetingId
 		const votes = await listDecisionVotes(db, d.id);
 		const mine = votes.find((r) => r.member_id === v.id) ?? null;
 		out[d.id] = {
-			id: d.id, title: d.title, rule: d.rule, scope: d.scope, scopeLabel: scopeLabel(d),
+			id: d.id, title: d.title, rule: d.rule, scope: d.scope, teamId: d.team_id, scopeLabel: scopeLabel(d),
 			status: d.status, decidedHow: d.decided_how, ownerName: d.owner_name ?? '',
 			stats: computeVoteStats(votes), myVote: mine ? { vote: mine.vote, reason: mine.reason } : null,
 			votes: votes.map((r) => ({ id: r.id, memberId: r.member_id, name: r.member_name, vote: r.vote, reason: r.reason })),

@@ -200,8 +200,8 @@
 		</nav>
 
 		{#if tab === 'docs'}
-			{@const lastMeeting = (data.recent ?? []).slice(0, 1)}
-			{@const hasRail = comingUp.length > 0 || lastMeeting.length > 0 || openTasks.length > 0 || data.decisions.length > 0}
+			{@const recentMeetings = (data.recent ?? []).slice(0, 3)}
+			{@const hasRail = comingUp.length > 0 || recentMeetings.length > 0 || openTasks.length > 0 || data.decisions.length > 0}
 			<div class:grid-2={hasRail} class:wide-left={hasRail}>
 				<div class="stack">
 					{#if data.about?.page?.body || (!team.archived && (data.about?.pageEditable || (data.about?.canEditWebsite && data.about?.page)))}
@@ -277,10 +277,10 @@
 				{#if hasRail}
 					<aside class="tp-rail">
 						{#if comingUp.length > 0}<section><h2 class="section-title">Upcoming</h2><MeetingList meetings={comingUp} today={data.today} hideTeam stripTeam={team.name} /></section>{/if}
-						{#if lastMeeting.length > 0}
+						{#if recentMeetings.length > 0}
 							<section>
-								<div class="tp-head"><h2 class="section-title">Last meeting</h2><a class="link-btn small" href="{data.root}?tab=meetings">All →</a></div>
-								<MeetingList meetings={lastMeeting} today={data.today} hideTeam stripTeam={team.name} />
+								<div class="tp-head"><h2 class="section-title">Recent meetings</h2><a class="link-btn small" href="{data.root}?tab=meetings">All →</a></div>
+								<MeetingList meetings={recentMeetings} today={data.today} hideTeam stripTeam={team.name} />
 							</section>
 						{/if}
 						{#each openTasks as part (part.label)}

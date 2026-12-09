@@ -58,7 +58,7 @@
 	let itemSlots = $state<ItemSlot[]>([]), openSlotKey = $state<string | null>(null), slotCustomMin = $state(5);
 
 	let inlineComposer = $state<'none' | 'ask' | 'decision'>('none');
-	let composerTitle = $state(''), composerRule = $state(''), composerBusy = $state(false), composerErr = $state('');
+	let composerTitle = $state(''), composerRule = $state(''), composerTarget = $state(''), composerBusy = $state(false), composerErr = $state('');
 	let composerInputEl = $state<HTMLInputElement | null>(null);
 	let savedInsertPos = $state<number | null>(null), savedSelectionPos = $state<number | null>(null), lastCursorAfterPos = $state<number | null>(null);
 
@@ -105,6 +105,7 @@
 		inlineComposer = kind;
 		composerTitle = prefill.trim().slice(0, 200);
 		composerRule = composerErr = '';
+		composerTarget = liveBlockStore?.defaultDecisionTarget || liveBlockStore?.decisionOptions?.[0]?.value || 'club';
 		tick().then(() => composerInputEl?.focus({ preventScroll: true }));
 	}
 
@@ -124,7 +125,7 @@
 				inlineComposer === 'ask' && liveBlockStore?.onCreateAsk
 					? await liveBlockStore.onCreateAsk(composerTitle.trim())
 					: inlineComposer === 'decision' && liveBlockStore?.onCreateDecision
-						? await liveBlockStore.onCreateDecision(composerTitle.trim(), composerRule.trim())
+						? await liveBlockStore.onCreateDecision(composerTitle.trim(), composerRule.trim(), composerTarget)
 						: null;
 			if (createdId && inlineComposer !== 'none') {
 				insertAgendaBlock(inlineComposer, createdId);
@@ -562,8 +563,15 @@
 
 {#snippet composerForm()}
 	<form class="inline-composer" onsubmit={submitInlineComposer}>
-		<input bind:this={composerInputEl} type="text" maxlength="200" required placeholder={inlineComposer === 'ask' ? 'Question to embed at cursor…' : 'Proposed decision title…'} bind:value={composerTitle} />
-		{#if inlineComposer === 'decision'}<input type="text" maxlength="400" placeholder="Optional exact rule wording…" bind:value={composerRule} />{/if}
+		<input bind:this={composerInputEl} type="text" maxlength="200" required placeholder={inlineComposer === 'ask' ? 'Question to embed at cursor…' : 'Decision title…'} bind:value={composerTitle} />
+		{#if inlineComposer === 'decision' && liveBlockStore?.decisionOptions?.length}
+			<select class="inline-composer-scope" aria-label="Team" bind:value={composerTarget}>
+				{#each liveBlockStore.decisionOptions as opt (opt.value)}
+					<option value={opt.value}>{opt.label}</option>
+				{/each}
+			</select>
+		{/if}
+		{#if inlineComposer === 'decision'}<input type="text" maxlength="400" placeholder="Optional details…" bind:value={composerRule} />{/if}
 		<button type="submit" class="btn small primary" disabled={composerBusy || !composerTitle.trim()}>{composerBusy ? 'Adding…' : inlineComposer === 'ask' ? 'Embed ask' : 'Embed decision'}</button>
 		<button type="button" class="btn small ghost" onclick={() => ((inlineComposer = 'none'), (savedInsertPos = null))}>Cancel</button>
 		{#if composerErr}<span class="gdoc-upload-err">{composerErr}</span>{/if}
@@ -683,6 +691,7 @@
 	.inline-composer-sticky { position: fixed; top: 66px; left: 50%; transform: translateX(-50%); width: min(760px, calc(100vw - 32px)); z-index: 10040; }
 	.inline-composer { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; padding: 8px 10px; border-radius: 9px; border: 1px solid color-mix(in srgb, var(--blue, #60a5fa) 45%, var(--line-strong)); background: color-mix(in srgb, var(--surface) 96%, var(--bg)); box-shadow: 0 10px 28px -10px rgb(0 0 0 / 0.75); }
 	.inline-composer input { flex: 1 1 200px; min-width: 0; height: 30px; padding: 0 9px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font-size: 0.86rem; }
+	.inline-composer-scope { width: auto; flex: 0 0 auto; min-height: 30px; height: 30px; padding: 0 28px 0 9px; border-radius: 6px; border: 1px solid var(--line); background-color: var(--bg); color: var(--fg); font-size: 0.84rem; }
 	.gdoc-stage { position: relative; }
 	.gdoc-surface { min-height: 120px; padding: 4px 2px; cursor: text; }
 	.gdoc-has-item-live .gdoc-surface :global(.gdoc-prose > ul[data-type='taskList'] > li > div > p:first-child) { padding-right: 104px; }

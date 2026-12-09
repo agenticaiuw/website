@@ -9,7 +9,7 @@
 	let mode = $state<'search' | 'ai'>('search');
 	let query = $state('');
 	let items = $state<HubLinkItem[]>([]);
-	let activeIdx = $state(-1);
+	let activeIdx = $state(0);
 	let loading = $state(false);
 	let semanticRanFor = $state('');
 	let fetchTimer: ReturnType<typeof setTimeout> | null = null;
@@ -19,6 +19,16 @@
 	let aiSteps = $state<{ tool: string; ok: boolean; summary: string }[]>([]);
 	let aiError = $state('');
 	let inputEl: HTMLInputElement | null = $state(null);
+	let listEl: HTMLDivElement | null = $state(null);
+	let lastPtr = { x: -1, y: -1 };
+	const resetPtr = () => { lastPtr = { x: -1, y: -1 }; };
+	function onItemMove(e: PointerEvent, i: number) {
+		if (lastPtr.x < 0) { lastPtr = { x: e.clientX, y: e.clientY }; return; }
+		if (Math.abs(e.clientX - lastPtr.x) < 2 && Math.abs(e.clientY - lastPtr.y) < 2) return;
+		lastPtr = { x: e.clientX, y: e.clientY };
+		activeIdx = i;
+	}
+	const scrollActive = () => tick().then(() => listEl?.children[activeIdx]?.scrollIntoView({ block: 'nearest' }));
 
 	const LABELS: Record<HubLinkItem['kind'], string> = {
 		page: 'Page', person: 'Person', team: 'Team', subteam: 'Subteam', kb: 'Document',
@@ -40,7 +50,9 @@
 			const res = await fetch(`/hub-links?q=${encodeURIComponent(q)}&kind=all${semantic ? '&semantic=1' : ''}`, { headers: { accept: 'application/json' } });
 			if (res.ok) {
 				items = ((await res.json()) as { items?: HubLinkItem[] }).items ?? [];
-				if (semantic) { semanticRanFor = q; activeIdx = items.length ? 0 : -1; }
+				if (semantic) semanticRanFor = q;
+				activeIdx = 0;
+				resetPtr();
 			}
 		} catch {} finally { loading = false; }
 	}
@@ -81,7 +93,8 @@
 
 	$effect(() => {
 		if (!open) return;
-		activeIdx = -1;
+		activeIdx = 0;
+		resetPtr();
 		tick().then(() => inputEl?.focus());
 		if (mode === 'search' && !query.trim() && !items.length) runSearch('', false);
 	});
@@ -89,22 +102,21 @@
 	$effect(() => {
 		if (!open || mode !== 'search') return;
 		const q = query.trim();
-		activeIdx = -1;
+		activeIdx = 0;
+		resetPtr();
 		if (fetchTimer) clearTimeout(fetchTimer);
 		fetchTimer = setTimeout(() => runSearch(q, false), 90);
 	});
 
 	function onKeydown(e: KeyboardEvent) {
 		if (e.key === 'Escape') { e.preventDefault(); return close(); }
-		if (e.key === 'Tab') { e.preventDefault(); mode = mode === 'search' ? 'ai' : 'search'; activeIdx = -1; tick().then(() => inputEl?.focus()); return; }
+		if (e.key === 'Tab') { e.preventDefault(); mode = mode === 'search' ? 'ai' : 'search'; activeIdx = 0; resetPtr(); tick().then(() => inputEl?.focus()); return; }
 		if (mode === 'ai') { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); runAi(); } return; }
-		if (e.key === 'ArrowDown' && rows.length) { e.preventDefault(); activeIdx = activeIdx < 0 ? 0 : (activeIdx + 1) % rows.length; }
-		else if (e.key === 'ArrowUp' && rows.length) { e.preventDefault(); activeIdx = activeIdx <= 0 ? rows.length - 1 : activeIdx - 1; }
+		if (e.key === 'ArrowDown' && rows.length) { e.preventDefault(); resetPtr(); activeIdx = (activeIdx + 1) % rows.length; scrollActive(); }
+		else if (e.key === 'ArrowUp' && rows.length) { e.preventDefault(); resetPtr(); activeIdx = (activeIdx - 1 + rows.length) % rows.length; scrollActive(); }
 		else if (e.key === 'Enter') {
 			e.preventDefault();
-			const q = query.trim();
-			if (activeIdx < 0 && q.length >= 2 && semanticRanFor !== q) return void runSearch(q, true);
-			const chosen = activeIdx >= 0 ? rows[activeIdx] : rows[0];
+			const chosen = rows[activeIdx] ?? rows[0];
 			if (chosen) activate(chosen);
 		}
 	}
@@ -122,7 +134,7 @@
 		<div class="cmdk-modal" role="dialog" aria-modal="true" aria-label="Search Hub or ask Badge">
 			<div class="cmdk-top">
 				<div class="seg cmdk-tabs" role="tablist">
-					<button type="button" class:active={mode === 'search'} onclick={() => { mode = 'search'; activeIdx = -1; tick().then(() => inputEl?.focus()); }}>Search</button>
+					<button type="button" class:active={mode === 'search'} onclick={() => { mode = 'search'; activeIdx = 0; resetPtr(); tick().then(() => inputEl?.focus()); }}>Search</button>
 					<button type="button" class:active={mode === 'ai'} onclick={() => { mode = 'ai'; tick().then(() => inputEl?.focus()); }}>
 						<img src="/badge.svg" alt="" width="16" height="15" style="vertical-align:-2px;margin-right:4px" />Ask Badge
 					</button>
@@ -131,17 +143,17 @@
 			</div>
 
 			<div class="cmdk-input-row">
-				<input bind:this={inputEl} bind:value={query} placeholder={mode === 'ai' ? 'Ask Badge… (Tab for Search)' : 'Search Hub… (Enter for semantic · Tab for Badge)'} onkeydown={onKeydown} />
+				<input bind:this={inputEl} bind:value={query} placeholder={mode === 'ai' ? 'Ask Badge… (Tab for Search)' : 'Search Hub… (Tab for Badge)'} onkeydown={onKeydown} />
 				{#if mode === 'ai'}<button type="button" class="btn small primary" disabled={aiRunning || !query.trim()} onclick={() => runAi()}>{aiRunning ? 'Running…' : 'Ask'}</button>{/if}
 			</div>
 
 			{#if mode === 'search'}
-				<div class="cmdk-list" role="listbox">
+				<div class="cmdk-list" role="listbox" bind:this={listEl}>
 					{#if !rows.length}
 						<p class="cmdk-empty">{loading ? 'Searching…' : 'No matches.'}</p>
 					{:else}
 						{#each rows as row, i}
-							<button type="button" class="cmdk-item" class:active={i === activeIdx} role="option" aria-selected={i === activeIdx} onmouseenter={() => (activeIdx = i)} onclick={() => activate(row)}>
+							<button type="button" class="cmdk-item" class:active={i === activeIdx} role="option" aria-selected={i === activeIdx} onpointermove={(e) => onItemMove(e, i)} onclick={() => activate(row)}>
 								<div class="cmdk-item-main">
 									<span class="cmdk-item-title">{row.type === 'item' ? row.item.title : `Semantic search for “${row.q}”`}</span>
 									<span class="cmdk-item-sub">{row.type === 'item' ? row.item.subtitle : 'Search by meaning across the Hub'}</span>
@@ -183,7 +195,7 @@
 	.cmdk-input-row input { flex: 1 1 auto; min-width: 0; border: 0; background: transparent; font-size: 1rem; padding: 4px 2px; outline: none; box-shadow: none; }
 	.cmdk-list { max-height: 420px; overflow-y: auto; padding: 6px; display: flex; flex-direction: column; }
 	.cmdk-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; text-align: left; padding: 9px 12px; border: 0; border-radius: 9px; background: transparent; color: var(--fg); cursor: pointer; }
-	.cmdk-item.active, .cmdk-item:hover { background: color-mix(in srgb,var(--blue,#60a5fa) 16%,var(--raised)); }
+	.cmdk-item.active { background: color-mix(in srgb,var(--blue,#60a5fa) 16%,var(--raised)); }
 	.cmdk-item-main { display: flex; flex-direction: column; min-width: 0; }
 	.cmdk-item-title, .cmdk-item-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 	.cmdk-item-title { font-weight: 600; font-size: .92rem; }

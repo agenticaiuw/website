@@ -4,23 +4,22 @@
 	import MemberSelect from '$lib/components/MemberSelect.svelte';
 	import WhenInput from '$lib/components/WhenInput.svelte';
 	import { formatDate } from '$lib/dates';
-	import { decidedHowLabel, isActiveDecision, scopeLabel, statusLabel, voteLabel, type DecisionScope, type DecisionVoteChoice } from '$lib/decisions';
+	import { decidedHowLabel, decisionTargetOptions, encodeDecisionTarget, isActiveDecision, scopeLabel, statusLabel, voteLabel, type DecisionVoteChoice } from '$lib/decisions';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 	const d = $derived(data.decision);
 	const stats = $derived(data.stats);
+	const targetOptions = $derived(decisionTargetOptions(data.teams, data.isExec));
 
 	let editing = $state(false);
 	let showOverturn = $state(false);
-	let editScope = $state<DecisionScope>('club');
-	let editTeamId = $state('');
+	let editTarget = $state('club');
 	let voteChoice = $state<DecisionVoteChoice>('agree');
 	let voteReason = $state('');
 
 	$effect(() => {
-		editScope = d.scope;
-		editTeamId = d.team_id ? String(d.team_id) : '';
+		editTarget = encodeDecisionTarget(d.scope, d.team_id);
 		voteChoice = data.myVote?.vote ?? 'agree';
 		voteReason = data.myVote?.reason ?? '';
 	});
@@ -39,31 +38,25 @@
 {#if editing && (data.canManage || data.isPresident)}
 	<form method="post" action="?/edit" class="card stack dd-edit" data-sveltekit-reload>
 		<Field label="Decision"><input type="text" name="title" maxlength="200" required value={d.title} /></Field>
+		<div class="dd-grid">
+			<Field label="Team / scope">
+				<select name="target" bind:value={editTarget}>
+					{#each targetOptions as opt (opt.value)}
+						<option value={opt.value}>{opt.label}</option>
+					{/each}
+				</select>
+			</Field>
+			<Field label="Owner"><MemberSelect name="owner_id" members={data.people} selected={d.owner_id} /></Field>
+		</div>
 		<Field label="Details"><textarea name="rule" rows="3" maxlength="4000" value={hasExtraRule ? d.rule : ''}></textarea></Field>
 		<details class="disclose">
 			<summary>More options</summary>
 			<div class="stack">
 				<Field label="Context"><textarea name="rationale" rows="2" maxlength="4000" value={d.rationale}></textarea></Field>
 				<div class="dd-grid">
-					<Field label="Scope">
-						<select name="scope" bind:value={editScope}>
-							<option value="club">Club-wide</option>
-							<option value="all_leads">All Leads</option>
-							{#if data.isExec}<option value="exec">Exec Board</option>{/if}
-							<option value="team">Team</option>
-						</select>
-					</Field>
-					{#if editScope === 'team'}
-						<Field label="Team">
-							<select name="team_id" bind:value={editTeamId} required>
-								{#each data.teams as t (t.id)}<option value={String(t.id)}>{t.name}</option>{/each}
-							</select>
-						</Field>
-					{/if}
-					<Field label="Owner"><MemberSelect name="owner_id" members={data.people} selected={d.owner_id} /></Field>
 					<Field label="Review date"><WhenInput kind="date" name="review_on" value={d.review_on} label="Review date" /></Field>
+					<Field label="Knowledge base slug"><input type="text" name="kb_slug" maxlength="160" value={d.kb_slug} /></Field>
 				</div>
-				<Field label="Knowledge base slug"><input type="text" name="kb_slug" maxlength="160" value={d.kb_slug} /></Field>
 			</div>
 		</details>
 		<div class="dd-row">
@@ -101,7 +94,7 @@
 			{/if}
 		</div>
 		<dl class="meta-list">
-			<dt>Scope</dt><dd>{scopeLabel(d)}</dd>
+			<dt>Team</dt><dd>{scopeLabel(d)}</dd>
 			{#if d.decided_how}<dt>Method</dt><dd>{decidedHowLabel(d.decided_how)}</dd>{/if}
 			{#if d.owner_name}<dt>Owner</dt><dd><a href="/people/{d.owner_id}">{d.owner_name}</a></dd>{/if}
 			{#if d.decided_on}<dt>Date</dt><dd>{formatDate(d.decided_on, data.today)}</dd>{/if}

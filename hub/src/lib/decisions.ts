@@ -113,6 +113,36 @@ export function computeVoteStats(votes: Pick<DecisionVoteRow, 'vote'>[]): Decisi
 export const scopeLabel = (d: Pick<DecisionRow, 'scope' | 'team_name'>) =>
 	d.scope === 'club' ? 'Club-wide' : d.scope === 'all_leads' ? 'All Leads' : d.scope === 'exec' ? 'Exec Board' : d.team_name || 'Team';
 
+export type DecisionTargetOption = { value: string; label: string };
+
+export const encodeDecisionTarget = (scope: DecisionScope, teamId?: number | null): string =>
+	scope === 'team' && teamId ? `team:${teamId}` : scope === 'team' ? 'club' : scope;
+
+export function decodeDecisionTarget(raw: unknown): { scope: DecisionScope; teamId: number | null } {
+	const s = String(raw ?? '').trim().toLowerCase();
+	if (s.startsWith('team:')) {
+		const tid = Number(s.slice(5));
+		return Number.isInteger(tid) && tid > 0 ? { scope: 'team', teamId: tid } : { scope: 'club', teamId: null };
+	}
+	return { scope: normalizeScope(s), teamId: null };
+}
+
+export function decisionTargetOptions(teams: { id: number; name: string; kind: string }[], viewerIsExec: boolean): DecisionTargetOption[] {
+	return [
+		{ value: 'club', label: 'Club-wide' },
+		{ value: 'all_leads', label: 'All Leads' },
+		...(viewerIsExec ? [{ value: 'exec', label: 'Exec Board' }] : []),
+		...teams.filter((t) => t.kind !== 'exec').map((t) => ({ value: `team:${t.id}`, label: t.name }))
+	];
+}
+
+export function defaultMeetingDecisionTarget(m: { all_leads?: number | boolean; kind?: string; team_id?: number | null; team_kind?: string | null }): { scope: DecisionScope; teamId: number | null } {
+	if (m.all_leads) return { scope: 'all_leads', teamId: null };
+	if (m.team_kind === 'exec') return { scope: 'exec', teamId: null };
+	if (m.kind !== 'event' && m.team_id) return { scope: 'team', teamId: m.team_id };
+	return { scope: 'club', teamId: null };
+}
+
 export const statusLabel = (s: DecisionStatus) =>
 	s === 'active' ? 'Yes' : s === 'rejected' ? 'No' : s === 'proposed' ? 'Proposed' : s === 'superseded' ? 'Superseded' : 'Retired';
 

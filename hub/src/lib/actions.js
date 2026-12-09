@@ -285,11 +285,12 @@ function combo({ input, wrap, options, pick }) {
 	for (const [k, v] of [['role', 'combobox'], ['aria-autocomplete', 'list'], ['aria-expanded', 'false'], ['aria-controls', listId]]) input.setAttribute(k, v);
 	wrap.append(list);
 
-	let shown = [], active = -1, typed = false;
-	const highlight = () => {
+	let shown = [], active = -1, typed = false, ptrX = -1, ptrY = -1;
+	const resetPtr = () => { ptrX = ptrY = -1; };
+	const highlight = (scroll = true) => {
 		[...list.children].forEach((li, i) => li.setAttribute('aria-selected', String(i === active)));
 		const li = list.children[active];
-		if (li) { input.setAttribute('aria-activedescendant', li.id); li.scrollIntoView({ block: 'nearest' }); }
+		if (li) { input.setAttribute('aria-activedescendant', li.id); if (scroll) li.scrollIntoView({ block: 'nearest' }); }
 		else input.removeAttribute('aria-activedescendant');
 	};
 	const close = () => {
@@ -312,6 +313,12 @@ function combo({ input, wrap, options, pick }) {
 				const li = mk('li', { id: `${listId}-${i}`, textContent: o.text });
 				li.setAttribute('role', 'option');
 				if (o.blank) li.classList.add('combo-blank');
+				li.addEventListener('pointermove', (e) => {
+					if (ptrX < 0) { ptrX = e.clientX; ptrY = e.clientY; return; }
+					if (Math.abs(e.clientX - ptrX) < 2 && Math.abs(e.clientY - ptrY) < 2) return;
+					ptrX = e.clientX; ptrY = e.clientY;
+					if (active !== i) { active = i; highlight(false); }
+				});
 				li.addEventListener('mousedown', (e) => e.preventDefault());
 				li.addEventListener('click', () => choose(i));
 				return li;
@@ -319,6 +326,7 @@ function combo({ input, wrap, options, pick }) {
 		);
 		if (!shown.length) list.append(mk('li', { className: 'combo-none', textContent: q ? 'No one matches' : 'No one left to add' }));
 		active = shown.length ? 0 : -1;
+		resetPtr();
 		list.hidden = false;
 		input.setAttribute('aria-expanded', 'true');
 		highlight();
@@ -331,6 +339,7 @@ function combo({ input, wrap, options, pick }) {
 			e.preventDefault();
 			if (list.hidden) return render();
 			if (!shown.length) return;
+			resetPtr();
 			active = (active + (e.key === 'ArrowDown' ? 1 : -1) + shown.length) % shown.length;
 			highlight();
 		} else if (e.key === 'Enter' && !list.hidden) { e.preventDefault(); choose(active); }

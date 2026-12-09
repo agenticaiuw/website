@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { formatCountdown, type LiveDecisionBlock, type LiveRoundState, type LiveTimerState, type MeetingLiveSnapshot } from '$lib/meetings';
-	import { decidedHowLabel, statusLabel, voteLabel } from '$lib/decisions';
+	import { decidedHowLabel, encodeDecisionTarget, statusLabel, voteLabel, type DecisionTargetOption } from '$lib/decisions';
 
 	export type LiveAttendee = { id: number; name: string; status?: string | null };
 	export type LiveBlockStore = {
@@ -11,9 +11,11 @@
 		inPresent: boolean;
 		rosterCount: number;
 		attendees: LiveAttendee[];
+		decisionOptions?: DecisionTargetOption[];
+		defaultDecisionTarget?: string;
 		onPost?: (payload: Record<string, unknown>) => Promise<boolean>;
 		onCreateAsk?: (prompt: string) => Promise<number | null>;
-		onCreateDecision?: (title: string, rule: string) => Promise<number | null>;
+		onCreateDecision?: (title: string, rule: string, target?: string) => Promise<number | null>;
 		onStartTimer?: (minutes: number, label: string) => void;
 		onPauseTimer?: () => void;
 		onResumeTimer?: () => void;
@@ -199,7 +201,21 @@
 			<span class="ab-tag" class:good={dec.status === 'active'} class:warn={dec.status === 'proposed'} class:bad={dec.status === 'rejected'}>
 				{statusLabel(dec.status)}
 			</span>
-			<span class="muted">{dec.scopeLabel}</span>
+			{#if (dec.canManage || dec.isPresident) && store.decisionOptions?.length}
+				<select
+					class="ab-scope"
+					aria-label="Assigned team"
+					disabled={busy}
+					value={encodeDecisionTarget(dec.scope as 'club' | 'all_leads' | 'exec' | 'team', dec.teamId)}
+					onchange={(e) => runAction({ action: 'decision_update_scope', decisionId: dec.id, target: e.currentTarget.value })}
+				>
+					{#each store.decisionOptions as opt (opt.value)}
+						<option value={opt.value}>{opt.label}</option>
+					{/each}
+				</select>
+			{:else}
+				<span class="muted">{dec.scopeLabel}</span>
+			{/if}
 			{#if dec.stats.total > 0}<span class="muted" style="font-variant-numeric:tabular-nums">{dec.stats.agree} Yes · {dec.stats.tweak} Refine · {dec.stats.disagree} No</span>{/if}
 			<div class="ab-acts">
 				{@render timerCtl()}
@@ -276,6 +292,8 @@
 	.ab-btn.good { background: var(--good-surface); border-color: var(--good); color: var(--good); }
 	.ab-btn.bad { background: var(--danger-surface); border-color: var(--danger-border); color: var(--danger); }
 	.ab-btn:disabled { opacity: 0.45; cursor: default; }
+	.ab-scope { width: auto; min-height: 0; padding: 2px 24px 2px 8px; border-radius: 6px; border: 1px solid var(--line); background-color: var(--surface); color: var(--muted); font-size: 0.76rem; box-shadow: none; }
+	.ab-scope:hover, .ab-scope:focus { color: var(--fg); border-color: var(--line-strong); }
 	.ab-x { border: 0; background: transparent; color: var(--muted); font-size: 1rem; cursor: pointer; padding: 2px 5px; }
 	.ab-lnk { font-size: 0.78rem; color: var(--muted); text-decoration: none; }
 	.ab-err { margin: 0; font-size: 0.82rem; color: var(--danger); }

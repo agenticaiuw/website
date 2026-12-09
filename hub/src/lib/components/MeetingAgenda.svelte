@@ -2,6 +2,7 @@
 	import { onMount, tick, type Snippet } from 'svelte';
 	import { invalidateAll } from '$app/navigation';
 	import { extractEmbeddedBlocks, isRichHtml, sanitizeDocHtml, toEditorHtml } from '$lib/doc-html';
+	import type { DecisionTargetOption } from '$lib/decisions';
 	import { formatCountdown, type Content, type LiveTimerState, type MeetingLiveSnapshot, type Revision } from '$lib/meetings';
 	import type { MeetingRow } from '$lib/types';
 	import AgendaDocEditor from './AgendaDocEditor.svelte';
@@ -17,6 +18,7 @@
 		actionPeople?: { id: number; name: string }[];
 		defaultDue?: string; liveState?: MeetingLiveSnapshot; presenting?: boolean; presentSize?: number;
 		mode?: 'before' | 'during'; saveStatus?: 'idle' | 'saving' | 'saved' | 'error'; savedAt?: string;
+		decisionOptions?: DecisionTargetOption[]; defaultDecisionTarget?: string; liveBlockStore?: LiveBlockStore;
 		children?: Snippet;
 	};
 
@@ -25,6 +27,11 @@
 		viewerId = 0, canEditUpdates = false, mayWriteUpdate = false, requestsUpdates = false,
 		roster = [], actionPeople = [], defaultDue = '', liveState, presenting = $bindable(false), presentSize = 1.3,
 		mode = $bindable<'before' | 'during'>('before'), saveStatus = $bindable<'idle' | 'saving' | 'saved' | 'error'>('idle'), savedAt = $bindable(''),
+		decisionOptions = [], defaultDecisionTarget = 'club', liveBlockStore = $bindable<LiveBlockStore>({
+			meetingId: 0,
+			snap: { serverNow: '', canManage: false, timer: { label: '', durationSec: 0, endsAt: '', remainingSec: 0, running: false, expired: false }, activeRound: null, roundsById: {}, decisionsById: {}, recentRounds: [] },
+			liveTimer: null, liveRemainingSec: 0, inPresent: false, rosterCount: 0, attendees: []
+		}),
 		children
 	}: Props = $props();
 
@@ -79,19 +86,14 @@
 	const updatesTimerExpired = $derived(hasUpdatesTimer && liveRemainingSec === 0 && !!(liveTimerState?.expired || liveTimerState?.running));
 	const updatesTimerWarn = $derived(hasUpdatesTimer && liveRemainingSec > 0 && liveRemainingSec <= 30 && !!liveTimerState?.running);
 
-	let liveBlockStore = $state<LiveBlockStore>({
-		meetingId: 0,
-		snap: { serverNow: '', canManage: false, timer: { label: '', durationSec: 0, endsAt: '', remainingSec: 0, running: false, expired: false }, activeRound: null, roundsById: {}, decisionsById: {}, recentRounds: [] },
-		liveTimer: null, liveRemainingSec: 0, inPresent: false, rosterCount: 0, attendees: []
-	});
-
 	$effect(() => {
 		Object.assign(liveBlockStore, {
 			meetingId: m.id, liveTimer: liveTimerState, liveRemainingSec, inPresent: presenting,
 			rosterCount: attendingRoster.length, attendees: liveRoster,
+			decisionOptions, defaultDecisionTarget,
 			onPost: (p: Record<string, unknown>) => (liveBar ? liveBar.postAction(p) : Promise.resolve(false)),
 			onCreateAsk: (prompt: string) => (liveBar ? liveBar.createEmbeddedBlock({ action: 'ask_create', prompt }) : Promise.resolve(null)),
-			onCreateDecision: (title: string, rule: string) => (liveBar ? liveBar.createEmbeddedBlock({ action: 'decision_create', title, rule }) : Promise.resolve(null)),
+			onCreateDecision: (title: string, rule: string, target?: string) => (liveBar ? liveBar.createEmbeddedBlock({ action: 'decision_create', title, rule, target }) : Promise.resolve(null)),
 			onStartTimer: (mins: number, label: string) => liveBar?.startTimer(mins, label),
 			onPauseTimer: () => liveBar?.pauseTimer(), onResumeTimer: () => liveBar?.resumeTimer(),
 			onAddMinute: () => liveBar?.addMinute(), onClearTimer: () => liveBar?.clearTimer()

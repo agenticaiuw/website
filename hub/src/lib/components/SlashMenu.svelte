@@ -84,10 +84,19 @@
 		task: 'Task', board: 'Unassigned', meeting: 'Meeting', update: 'Update', email: 'Email', contact: 'Outreach', file: 'File'
 	};
 
-	let activeIdx = $state(-1), subView = $state<'menu' | 'action' | 'board' | 'carry' | 'ai' | 'meetings'>('menu');
+	let activeIdx = $state(0), subView = $state<'menu' | 'action' | 'board' | 'carry' | 'ai' | 'meetings'>('menu');
 	let menuQuery = $state(''), remoteItems = $state<HubLinkItem[]>([]), loadingLinks = $state(false), semanticRanFor = $state('');
 	let fetchTimer: ReturnType<typeof setTimeout> | null = null, uploadingFile = $state(false);
-	let paletteEl = $state<HTMLDivElement | null>(null), menuInputEl = $state<HTMLInputElement | null>(null), uploadInputEl = $state<HTMLInputElement | null>(null);
+	let paletteEl = $state<HTMLDivElement | null>(null), listEl = $state<HTMLDivElement | null>(null), menuInputEl = $state<HTMLInputElement | null>(null), uploadInputEl = $state<HTMLInputElement | null>(null);
+	let lastPtr = { x: -1, y: -1 };
+	const resetPtr = () => { lastPtr = { x: -1, y: -1 }; };
+	function onItemMove(e: PointerEvent, i: number) {
+		if (lastPtr.x < 0) { lastPtr = { x: e.clientX, y: e.clientY }; return; }
+		if (Math.abs(e.clientX - lastPtr.x) < 2 && Math.abs(e.clientY - lastPtr.y) < 2) return;
+		lastPtr = { x: e.clientX, y: e.clientY };
+		activeIdx = i;
+	}
+	const scrollActive = () => tick().then(() => listEl?.children[activeIdx]?.scrollIntoView({ block: 'nearest' }));
 
 	let aiPrompt = $state(''), aiRunning = $state(false), aiStatus = $state(''), aiReply = $state(''), aiError = $state('');
 	let aiSteps = $state<{ tool: string; ok: boolean; summary: string }[]>([]), aiInputEl = $state<HTMLInputElement | null>(null);
@@ -131,7 +140,7 @@
 			const res = await fetch(`/hub-links?q=${encodeURIComponent(q)}&kind=${encodeURIComponent(kind)}${semantic ? '&semantic=1' : ''}`, { headers: { accept: 'application/json' } });
 			if (res.ok) {
 				remoteItems = ((await res.json()) as { items?: HubLinkItem[] }).items ?? [];
-				if (semantic) ((semanticRanFor = `${kind}:${q}`), (activeIdx = -1));
+				if (semantic) ((semanticRanFor = `${kind}:${q}`), (activeIdx = 0), resetPtr());
 			}
 		} catch {} finally { loadingLinks = false; }
 	}
@@ -193,8 +202,8 @@
 	});
 
 	$effect(() => {
-		if (!isOpen) { subView = 'menu'; menuQuery = ''; activeIdx = -1; remoteItems = []; semanticRanFor = ''; return; }
-		subView = 'menu'; menuQuery = query.trim(); activeIdx = -1;
+		if (!isOpen) { subView = 'menu'; menuQuery = ''; activeIdx = 0; resetPtr(); remoteItems = []; semanticRanFor = ''; return; }
+		subView = 'menu'; menuQuery = query.trim(); activeIdx = 0; resetPtr();
 		tick().then(() => menuInputEl?.focus({ preventScroll: true }));
 	});
 
@@ -203,7 +212,8 @@
 		if (fetchTimer) clearTimeout(fetchTimer);
 		if (subView === 'menu') {
 			const q = menuQuery.trim();
-			activeIdx = -1;
+			activeIdx = 0;
+			resetPtr();
 			if (q.length >= 1) fetchTimer = setTimeout(() => fetchLinks(q, 'all'), 90);
 			else ((remoteItems = []), (semanticRanFor = ''));
 		} else if (subView === 'carry' || subView === 'meetings') {
@@ -300,14 +310,14 @@
 	function handleListKey(e: KeyboardEvent) {
 		if (e.key === 'Escape' || (e.key === 'Backspace' && !menuQuery)) return (e.preventDefault(), emitClose());
 		if (e.key === ' ' && !menuQuery) return (e.preventDefault(), emitInsert('/ '));
-		if (e.key === 'ArrowDown' && combinedOptions.length) return (e.preventDefault(), (activeIdx = activeIdx < 0 ? 0 : (activeIdx + 1) % combinedOptions.length));
-		if (e.key === 'ArrowUp' && combinedOptions.length) return (e.preventDefault(), (activeIdx = activeIdx <= 0 ? combinedOptions.length - 1 : activeIdx - 1));
+		if (e.key === 'ArrowDown' && combinedOptions.length) return (e.preventDefault(), resetPtr(), (activeIdx = (activeIdx + 1) % combinedOptions.length), scrollActive());
+		if (e.key === 'ArrowUp' && combinedOptions.length) return (e.preventDefault(), resetPtr(), (activeIdx = (activeIdx - 1 + combinedOptions.length) % combinedOptions.length), scrollActive());
 		if (e.key === 'Tab' && combinedOptions.length) return (e.preventDefault(), selectOption(combinedOptions[Math.max(0, activeIdx)]));
 		if (e.key === 'Enter') {
 			e.preventDefault();
-			if (activeIdx >= 0 && combinedOptions[activeIdx]) return selectOption(combinedOptions[activeIdx]);
+			const target = combinedOptions[activeIdx] ?? combinedOptions[0];
+			if (target) return selectOption(target);
 			const q = menuQuery.trim();
-			if (q && filteredBuiltins.length) return filteredBuiltins[0].run();
 			if (q.length >= 2 && semanticRanFor !== `all:${q}`) fetchLinks(q, 'all', true);
 		}
 	}
@@ -325,12 +335,12 @@
 				<input bind:this={menuInputEl} bind:value={menuQuery} class="slash-search-input" type="text" placeholder="Search commands, tasks, people, pages…" aria-label="Search slash commands" autocomplete="off" onkeydown={handleListKey} />
 				<button type="button" class="link-btn small" onclick={emitClose}>Esc</button>
 			</div>
-			<div class="slash-list" role="listbox">
+			<div class="slash-list" role="listbox" bind:this={listEl}>
 				{#if !combinedOptions.length}
 					<p class="slash-empty">{loadingLinks ? 'Searching…' : 'No matching commands or Hub items.'}</p>
 				{:else}
 					{#each combinedOptions as opt, i}
-						<button type="button" class="slash-item" class:active={i === activeIdx} role="option" aria-selected={i === activeIdx} onmouseenter={() => (activeIdx = i)} onmousedown={(e) => (e.preventDefault(), e.stopPropagation(), selectOption(opt))}>
+						<button type="button" class="slash-item" class:active={i === activeIdx} role="option" aria-selected={i === activeIdx} onpointermove={(e) => onItemMove(e, i)} onmousedown={(e) => (e.preventDefault(), e.stopPropagation(), selectOption(opt))}>
 							<div class="slash-item-main">
 								<span class="slash-item-title">{opt.type === 'cmd' ? opt.cmd.label : opt.type === 'semantic' ? `Semantic search for “${opt.q}”` : opt.item.title}</span>
 								<span class="slash-item-hint">{opt.type === 'cmd' ? opt.cmd.hint : opt.type === 'semantic' ? 'Press Enter to search with AI' : opt.item.subtitle}</span>
@@ -409,7 +419,7 @@
 	.slash-head-label { font-size: 0.78rem; font-weight: 600; color: var(--muted); }
 	.slash-list { max-height: 280px; overflow-y: auto; display: flex; flex-direction: column; padding: 4px; }
 	.slash-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; text-align: left; padding: 8px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--fg); cursor: pointer; }
-	.slash-item.active, .slash-item:hover { background: color-mix(in srgb, var(--blue, #60a5fa) 16%, var(--raised)); }
+	.slash-item.active { background: color-mix(in srgb, var(--blue, #60a5fa) 16%, var(--raised)); }
 	.slash-item-main { display: flex; flex-direction: column; min-width: 0; }
 	.slash-item-title { font-weight: 600; font-size: 0.9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 	.slash-item-hint { font-size: 0.78rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

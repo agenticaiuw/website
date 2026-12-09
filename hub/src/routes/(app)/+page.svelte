@@ -133,6 +133,10 @@
 	<aside>
 		<h2 class="section-title">Coming up</h2>
 		<MeetingList meetings={data.upcoming} {today} updateDue={data.updateDue} />
+		{#if data.recentMeetings.length > 0}
+			<h2 class="section-title" style="margin-top: 22px;">Recent meetings</h2>
+			<MeetingList meetings={data.recentMeetings} {today} />
+		{/if}
 		{#if data.activeDecisions.length > 0}
 			<div class="rail-row">
 				<h2 class="section-title" style="margin: 0;">Decisions <span class="count">{data.activeDecisions.length}</span></h2>
@@ -143,10 +147,6 @@
 					<li><a href="/decisions/{d.id}"><span>{d.title}</span><span class="dec-sub"><span class="pill" class:done={d.status === 'active'} class:overdue={d.status === 'rejected'}>{statusLabel(d.status)}</span><span class="hint">{scopeLabel(d)}</span></span></a></li>
 				{/each}
 			</ul>
-		{/if}
-		{#if data.recentMeetings.length > 0}
-			<h2 class="section-title" style="margin-top: 22px;">Recent meetings</h2>
-			<MeetingList meetings={data.recentMeetings} {today} />
 		{/if}
 		<p class="hours-line" style="margin-top: 18px;">
 			{#if v.available_hours == null}Weekly hours not set.{:else}Available <b>{v.available_hours} h</b>/wk.{/if}

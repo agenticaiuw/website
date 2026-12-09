@@ -131,7 +131,7 @@ export type LiveRoundEntry = { id: number; memberId: number; name: string; vote:
 export type LiveRoundState = { id: number; kind: 'input' | 'vote'; prompt: string; revealed: boolean; closed: boolean; createdAt: string; submittedCount: number; submittedMemberIds?: number[]; myEntry: { vote: LiveVoteChoice; body: string } | null; entries: LiveRoundEntry[]; counts?: { up: number; sideways: number; down: number } };
 export type LiveTimerState = { label: string; durationSec: number; endsAt: string; remainingSec: number; running: boolean; expired: boolean };
 export type LiveDecisionBlock = {
-	id: number; title: string; rule: string; scope: string; scopeLabel: string; status: 'proposed' | 'active' | 'superseded' | 'retired' | 'rejected';
+	id: number; title: string; rule: string; scope: string; teamId: number | null; scopeLabel: string; status: 'proposed' | 'active' | 'superseded' | 'retired' | 'rejected';
 	decidedHow: string; ownerName: string; stats: { agree: number; tweak: number; disagree: number; total: number; hasMajority: boolean; summary: string };
 	myVote: { vote: 'agree' | 'tweak' | 'disagree'; reason: string } | null;
 	votes: Array<{ id: number; memberId: number; name: string; vote: 'agree' | 'tweak' | 'disagree'; reason: string }>;

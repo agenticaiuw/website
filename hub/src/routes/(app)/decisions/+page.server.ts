@@ -1,6 +1,7 @@
 import { fail, redirect } from '@sveltejs/kit';
 import {
 	canCreateAnyDecision,
+	decodeDecisionTarget,
 	isActiveDecision,
 	isPastDecision,
 	isPresident,
@@ -82,8 +83,9 @@ export const actions: Actions = {
 		if (!title) return fail(400, { error: 'Enter a short title for the decision.' });
 		const rule = str(form.rule, 4000);
 		const rationale = str(form.rationale, 4000);
-		const scope = normalizeScope(form.scope);
-		const teamId = scope === 'team' ? id(form.team_id) : null;
+		const parsed = str(form.target) ? decodeDecisionTarget(form.target) : { scope: normalizeScope(form.scope), teamId: id(form.team_id) };
+		const scope = parsed.scope;
+		const teamId = scope === 'team' ? parsed.teamId : null;
 		const ownerId = id(form.owner_id) || v.id;
 		const reviewOn = str(form.review_on, 20);
 		const presidentImmediate = str(form.president_immediate) === '1' && isPresident(v);

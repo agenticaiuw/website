@@ -1,11 +1,11 @@
 import { error, json, redirect } from '@sveltejs/kit';
 import { isDate } from '$lib/dates';
-import { normalizeScope, type DecisionScope } from '$lib/decisions';
+import { decodeDecisionTarget, defaultMeetingDecisionTarget, normalizeScope, type DecisionScope } from '$lib/decisions';
 import { extractEmbeddedBlocks, isRichHtml, preserveEmbeddedBlocks, sanitizeDocHtml } from '$lib/doc-html';
 import { meetingTeams, type Agenda, type Attachment } from '$lib/meetings';
 import { canEditMeeting, isExec } from '$lib/perm';
 import { all, first, nowIso, run } from '$lib/server/db';
-import { castDecisionVote, confirmDecision, createDecision, meetingDecisionBlocks, promoteRoundToDecision, rejectDecision, retireOrVetoDecision } from '$lib/server/decisions';
+import { castDecisionVote, confirmDecision, createDecision, meetingDecisionBlocks, promoteRoundToDecision, rejectDecision, retireOrVetoDecision, updateDecision } from '$lib/server/decisions';
 import { id, list, readForm, str, withNotice } from '$lib/server/form';
 import {
 	adjustMeetingTimer, agendaWrites, attachmentFiles, canWrite, clearMeetingTimer, closeMeetingRound, createEmbeddedAsk,
@@ -19,14 +19,14 @@ import type { MeetingRow, Viewer } from '$lib/types';
 import type { RequestHandler } from './$types';
 
 const canManageLive = (v: Viewer, m: MeetingRow) => canEditMeeting(v, m) || v.id === m.host_id || v.id === m.cohost_id || v.leadOf.size > 0;
-const MANAGER_ONLY = new Set(['timer_start', 'timer_pause', 'timer_resume', 'timer_add', 'timer_clear', 'round_start', 'round_reveal', 'round_close', 'round_reopen', 'round_promote_decision', 'ask_create', 'decision_create', 'decision_confirm', 'decision_reject', 'decision_retire']);
+const MANAGER_ONLY = new Set(['timer_start', 'timer_pause', 'timer_resume', 'timer_add', 'timer_clear', 'round_start', 'round_reveal', 'round_close', 'round_reopen', 'round_promote_decision', 'ask_create', 'decision_create', 'decision_confirm', 'decision_reject', 'decision_retire', 'decision_update_scope']);
 const noStore = { headers: { 'cache-control': 'no-store' } };
 const parseIds = (v: unknown) => str(v, 20_000).split(',').map(Number).filter((n) => Number.isInteger(n) && n > 0);
 
 async function livePayload(db: D1Database, v: Viewer, m: MeetingRow, extraAgenda = '', extra?: Record<string, unknown>) {
 	const [snap, decisionsById, updates, attRows] = await Promise.all([
 		getMeetingLiveSnapshot(db, m.id, v.id, canManageLive(v, m)),
-		meetingDecisionBlocks(db, v, m.id, extraAgenda || m.agenda),
+		meetingDecisionBlocks(db, v, m.id, `${m.agenda}\n${m.summary ?? ''}\n${extraAgenda}`),
 		all<{ member_id: number; name: string; body: string; updated_at: string }>(db, 'SELECT u.member_id, mb.name, u.body, u.updated_at FROM meeting_updates u JOIN members mb ON mb.id = u.member_id WHERE u.meeting_id = ? ORDER BY u.updated_at', m.id).catch(() => []),
 		all<{ member_id: number; status: string }>(db, 'SELECT member_id, status FROM attendance WHERE meeting_id = ?', m.id).catch(() => [])
 	]);
@@ -104,10 +104,21 @@ export const POST: RequestHandler = async ({ params, request, locals: { env, vie
 					return livePayload(db, v, m, '', { createdId });
 				}
 				case 'decision_create': {
-					const rawScope = typeof body?.scope === 'string' && body.scope.trim() ? normalizeScope(body.scope) : null;
-					const scope: DecisionScope = rawScope ?? (m.all_leads ? 'club' : m.team_id ? 'team' : 'club');
-					const created = await createDecision(db, v, { title: String(body?.title ?? ''), rule: String(body?.rule ?? ''), scope, teamId: scope === 'team' ? (Number(body?.teamId ?? 0) || m.team_id || null) : null, status: 'proposed', sourceMeetingId: m.id }, env.TIMEZONE);
-					return livePayload(db, v, m, `${m.agenda} data-hub-block="decision" data-id="${created.id}"`, { createdId: created.id });
+					const parsed = typeof body?.target === 'string' && body.target.trim()
+						? decodeDecisionTarget(body.target)
+						: typeof body?.scope === 'string' && body.scope.trim()
+							? { scope: normalizeScope(body.scope), teamId: Number(body?.teamId ?? 0) || null }
+							: defaultMeetingDecisionTarget(m);
+					const teamId = parsed.scope === 'team' ? (parsed.teamId || m.team_id || null) : null;
+					const created = await createDecision(db, v, { title: String(body?.title ?? ''), rule: String(body?.rule ?? ''), scope: parsed.scope, teamId, status: 'proposed', sourceMeetingId: m.id }, env.TIMEZONE);
+					return livePayload(db, v, m, `data-hub-block="decision" data-id="${created.id}"`, { createdId: created.id });
+				}
+				case 'decision_update_scope': {
+					const parsed = typeof body?.target === 'string' && body.target.trim()
+						? decodeDecisionTarget(body.target)
+						: { scope: normalizeScope(body?.scope), teamId: Number(body?.teamId ?? 0) || null };
+					await updateDecision(db, v, Number(body?.decisionId ?? 0), { scope: parsed.scope, teamId: parsed.teamId });
+					break;
 				}
 				case 'decision_vote': await castDecisionVote(db, v, Number(body?.decisionId ?? 0), String(body?.vote ?? ''), String(body?.reason ?? '')); break;
 				case 'decision_confirm': await confirmDecision(db, v, Number(body?.decisionId ?? 0), env.TIMEZONE); break;

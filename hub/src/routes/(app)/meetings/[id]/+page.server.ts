@@ -40,7 +40,7 @@ export const load: PageServerLoad = async ({ params, url, locals: { env, viewer:
 	const m = await requireMeeting(env, v, params.id);
 	const db = env.DB, zone = env.TIMEZONE, today = todayIn(zone), editable = canEditMeeting(v, m);
 	const canManageLive = editable || v.id === m.host_id || v.id === m.cohost_id || v.leadOf.size > 0;
-	const [rosterRows, actions, people, toRemind, content, attendance, summary, series, updates, pastSeries, readableKb, callPresence, liveState, ratifiedDecisions, decisionsById] = await Promise.all([
+	const [rosterRows, actions, people, toRemind, content, attendance, summary, series, updates, pastSeries, readableKb, callPresence, liveState, ratifiedDecisions, decisionsById, decisionTeams] = await Promise.all([
 		rosterFor(db, m),
 		all<TaskRow>(db, `${TASK_SELECT} WHERE t.meeting_id = ? ORDER BY t.status = 'open' DESC, t.due_date, a.name`, m.id),
 		editable ? activeMembers(db) : Promise.resolve([] as Member[]),
@@ -59,7 +59,8 @@ export const load: PageServerLoad = async ({ params, url, locals: { env, viewer:
 			: Promise.resolve({ count: 0, peers: [] }),
 		getMeetingLiveSnapshot(db, m.id, v.id, canManageLive),
 		decisionsFromMeeting(db, v, m.id),
-		meetingDecisionBlocks(db, v, m.id, m.agenda)
+		meetingDecisionBlocks(db, v, m.id, `${m.agenda}\n${m.summary ?? ''}`),
+		all<{ id: number; name: string; kind: string }>(db, `SELECT id, name, kind FROM teams WHERE archived = 0 ${isExec(v) ? '' : "AND kind = 'project'"} ORDER BY kind = 'exec' DESC, name COLLATE NOCASE`)
 	]);
 	const kbPages = await Promise.all(readableKb.map(async (p) => ({ slug: p.slug, title: p.title, area: p.area, editable: await canEditKb(db, v, p) })));
 	const remindAt = reminderTimes(m, MEETING_SOON_HOURS, zone), remindKeyNow = remindKey(m);
@@ -76,7 +77,7 @@ export const load: PageServerLoad = async ({ params, url, locals: { env, viewer:
 		others: m.all_leads ? [] : roster(people.filter((p) => !roster_.some((r) => r.id === p.id))),
 		toRemind: toRemind.length, reminded: m.reminded_day_for === remindKeyNow || m.reminded_soon_for === remindKeyNow,
 		remindAhead, content, pastSeries, kbPages, callPeers: callPresence.peers, liveState: { ...liveState, decisionsById },
-		ratifiedDecisions, autoJoin: url.searchParams.get('join') === '1',
+		ratifiedDecisions, decisionTeams, autoJoin: url.searchParams.get('join') === '1',
 		attendance: {
 			history: attendance.history.map(({ id, title, date }) => ({ id, title, date })),
 			rows: attendance.rows, expected: attendance.expected, kind: m.kind,

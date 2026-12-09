@@ -5,23 +5,18 @@
 	import PageHead from '$lib/components/PageHead.svelte';
 	import WhenInput from '$lib/components/WhenInput.svelte';
 	import { formatDate } from '$lib/dates';
-	import { formatVoteSummary, isPastDecision, isReviewDue, scopeLabel, statusLabel, type DecisionScope } from '$lib/decisions';
+	import { decisionTargetOptions, formatVoteSummary, isPastDecision, isReviewDue, scopeLabel, statusLabel, type DecisionScope } from '$lib/decisions';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 	let showCreate = $state(false);
-	let draftScope = $state<DecisionScope>('club');
-	let draftTeamId = $state('');
+	let draftTarget = $state('club');
+	const targetOptions = $derived(decisionTargetOptions(data.teams, data.isExec));
 
 	$effect(() => {
 		if (data.openNew) showCreate = true;
-		if (data.prefillTeam) {
-			draftScope = 'team';
-			draftTeamId = String(data.prefillTeam);
-		} else if (!data.isExec && data.leadTeamIds.length > 0 && !draftTeamId) {
-			draftScope = 'team';
-			draftTeamId = String(data.leadTeamIds[0]);
-		}
+		if (data.prefillTeam) draftTarget = `team:${data.prefillTeam}`;
+		else if (!data.isExec && data.leadTeamIds.length > 0 && draftTarget === 'club') draftTarget = `team:${data.leadTeamIds[0]}`;
 	});
 
 	function tabHref(status: string, scope = data.scopeFilter, team = data.teamFilter) {
@@ -58,22 +53,13 @@
 		<Field label="Decision"><input type="text" name="title" maxlength="200" required placeholder="What are we deciding?" /></Field>
 		<Field label="Your reason"><input type="text" name="vote_reason" maxlength="500" required placeholder="Why?" /></Field>
 		<div class="dec-grid">
-			<Field label="Scope">
-				<select name="scope" bind:value={draftScope}>
-					<option value="club">Club-wide</option>
-					<option value="all_leads">All Leads</option>
-					{#if data.isExec}<option value="exec">Exec Board</option>{/if}
-					<option value="team">Team</option>
+			<Field label="Team / scope">
+				<select name="target" bind:value={draftTarget}>
+					{#each targetOptions as opt (opt.value)}
+						<option value={opt.value}>{opt.label}</option>
+					{/each}
 				</select>
 			</Field>
-			{#if draftScope === 'team'}
-				<Field label="Team">
-					<select name="team_id" bind:value={draftTeamId} required>
-						<option value="">Choose team…</option>
-						{#each data.teams as t (t.id)}<option value={String(t.id)}>{t.name}</option>{/each}
-					</select>
-				</Field>
-			{/if}
 			<Field label="Owner"><MemberSelect name="owner_id" members={data.people} selected={data.viewer.id} /></Field>
 		</div>
 		<details class="disclose">

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
-import { computeVoteStats, formatVoteSummary, isPresident, normalizeDecisionVote, voteLabel } from '../src/lib/decisions.ts';
+import { computeVoteStats, decodeDecisionTarget, defaultMeetingDecisionTarget, encodeDecisionTarget, formatVoteSummary, isPresident, normalizeDecisionVote, voteLabel } from '../src/lib/decisions.ts';
 import {
 	castDecisionVote,
 	confirmDecision,
@@ -199,4 +199,17 @@ test('decided No decisions remain in Active decisions, not Past', async () => {
 	const vetoed = await rejectDecision(db, evan, d2.id);
 	assert.equal(vetoed.status, 'rejected');
 	assert.equal(vetoed.decided_how, 'president_reject');
+});
+
+test('decision target encoding/decoding and meeting defaults assign All-Lead meetings to All Leads', () => {
+	assert.deepEqual(defaultMeetingDecisionTarget({ all_leads: 1, team_id: 1, team_kind: 'exec' }), { scope: 'all_leads', teamId: null });
+	assert.deepEqual(defaultMeetingDecisionTarget({ all_leads: 0, team_id: 1, team_kind: 'exec' }), { scope: 'exec', teamId: null });
+	assert.deepEqual(defaultMeetingDecisionTarget({ all_leads: 0, team_id: 2, team_kind: 'project', kind: 'meeting' }), { scope: 'team', teamId: 2 });
+	assert.deepEqual(defaultMeetingDecisionTarget({ all_leads: 0, team_id: 1, kind: 'event' }), { scope: 'club', teamId: null });
+
+	assert.equal(encodeDecisionTarget('all_leads', null), 'all_leads');
+	assert.equal(encodeDecisionTarget('team', 2), 'team:2');
+	assert.deepEqual(decodeDecisionTarget('all_leads'), { scope: 'all_leads', teamId: null });
+	assert.deepEqual(decodeDecisionTarget('team:2'), { scope: 'team', teamId: 2 });
+	assert.deepEqual(decodeDecisionTarget('exec'), { scope: 'exec', teamId: null });
 });
