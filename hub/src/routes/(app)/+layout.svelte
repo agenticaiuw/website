@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount, type Snippet } from 'svelte';
-	import { afterNavigate, goto, invalidateAll, replaceState } from '$app/navigation';
-	import { page } from '$app/state';
+	import { afterNavigate, beforeNavigate, goto, invalidateAll, replaceState } from '$app/navigation';
+	import { page, updated } from '$app/state';
 	import CommandPalette from '$lib/components/CommandPalette.svelte';
 	import SlashMenu from '$lib/components/SlashMenu.svelte';
 	import { canRunBusiness, isExec } from '$lib/perm';
@@ -100,6 +100,10 @@
 		if (noticeTimer) clearTimeout(noticeTimer);
 		if (next.ok || next.err) noticeTimer = setTimeout(() => (notices = { ok: '', err: '', key: notices.key }), 5000);
 	}
+
+	beforeNavigate(({ willUnload, to }) => {
+		if (updated.current && !willUnload && to?.url) location.href = to.url.href;
+	});
 
 	afterNavigate(({ type }) => {
 		openMenu = 'none';

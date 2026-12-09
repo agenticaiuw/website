@@ -60,7 +60,10 @@ export const actions: Actions = {
 		const response = id(form.needs_response);
 		if (response && !(await readSurveyResponse(env.DB,v,response))) error(404, 'Response not found');
 		const assignees = list(form.assignee).map(Number).filter((n) => Number.isInteger(n) && n > 0);
-		// The teams ticked, in form order. Each person's task goes under the first one they're on.
+		// Explicit Team dropdown (`task_team`) takes priority; falls back to team chips ticked in PeoplePicker.
+		const explicitTeamRaw = str(form.task_team);
+		const explicitNone = explicitTeamRaw === 'none';
+		const explicitTeamId = explicitNone ? null : id(explicitTeamRaw);
 		const picked = [...new Set(list(form.team).map(Number))].filter((n) => Number.isInteger(n) && n > 0);
 		// A lead who ticked people one by one files them under a team they lead.
 		const led = isExec(v) ? [] : [...v.leadOf];
@@ -105,8 +108,12 @@ export const actions: Actions = {
 				assignees: canAssign(v) ? assignees : [v.id],
 				due: row.due,
 				dueTime: row.time,
-				teamId: picked[0] ?? null,
-				teamOf: (a) => isExec(v) ? picked.find(on(a)) ?? picked[0] ?? null : picked.find(on(a)) ?? (a === v.id ? null : led.find(on(a)) ?? null),
+				teamId: explicitNone ? null : explicitTeamId ?? picked[0] ?? null,
+				teamOf: explicitNone
+					? () => null
+					: explicitTeamId
+						? () => explicitTeamId
+						: (a) => isExec(v) ? picked.find(on(a)) ?? picked[0] ?? null : picked.find(on(a)) ?? (a === v.id ? null : led.find(on(a)) ?? null),
 				survey, response,
 				meetingId: null,
 				urgent: str(form.urgent) === '1',

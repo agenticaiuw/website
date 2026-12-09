@@ -17,7 +17,19 @@
 		if (data.survey && !rows[0].title) rows[0].title = `Complete the ${data.surveyTitle}`;
 	});
 	let unassignedTeam = $state(false);
+	let taskTeam = $state('');
+	let pickedTeamCount = $state(0);
+	$effect(() => {
+		if (!taskTeam && data.preTeam) taskTeam = String(data.preTeam);
+	});
 	const teamOptions = $derived(canAssign(v) ? data.pickTeams : data.ownTeams);
+
+	function onPeopleSync(e: Event) {
+		const el = e.currentTarget as HTMLElement;
+		const checked = [...el.querySelectorAll<HTMLInputElement>('.picker-teams input[type=checkbox]:checked')].map((i) => i.value).filter((x) => /^\d+$/.test(x));
+		pickedTeamCount = checked.length;
+		if (checked.length === 1 && (!taskTeam || taskTeam === 'none')) taskTeam = checked[0];
+	}
 </script>
 
 <PageHead eyebrow="Tasks" title={data.survey ? `Assign ${data.surveyTitle}` : data.responseId ? 'Assign follow-up task' : 'New task'} />
@@ -59,18 +71,28 @@
 		</Field>
 	{:else}
 		{#if canAssign(v)}
-			<PeoplePicker
-				label="Assign to"
-				teams={data.pickTeams}
-				pickedTeams={new Set(data.preTeam ? [data.preTeam] : [])}
-				people={data.people}
-				picked={data.picked}
-				teamsOf={data.teamsOf}
-				personName="assignee"
-			/>
+			<div class="wide" onchange={onPeopleSync}>
+				<PeoplePicker
+					label="Assign to"
+					teams={data.pickTeams}
+					pickedTeams={new Set(data.preTeam ? [data.preTeam] : [])}
+					people={data.people}
+					picked={data.picked}
+					teamsOf={data.teamsOf}
+					personName="assignee"
+				/>
+			</div>
 		{:else}
 			<input type="hidden" name="assignee" value={String(v.id)} />
-			<Field label="Team"><select name="team"><option value="">No team</option>{#each data.ownTeams as t}<option value={String(t.id)} selected={t.id === data.preTeam}>{t.name}</option>{/each}</select></Field>
+		{/if}
+		{#if !data.survey}
+			<Field label="Team">
+				<select name="task_team" bind:value={taskTeam} required={pickedTeamCount === 0}>
+					<option value="">{pickedTeamCount > 0 ? 'Match selected team(s)' : 'Choose team…'}</option>
+					{#each teamOptions as t}<option value={String(t.id)}>{t.name}</option>{/each}
+					<option value="none">No team (personal / club-wide)</option>
+				</select>
+			</Field>
 		{/if}
 		<fieldset class="field"><legend class="label">Repeats</legend><div class="seg full">{#each TASK_REPEATS as [val, text]}<label><input type="radio" name="repeat" value={val} checked={val === '0'} /><span>{text}</span></label>{/each}</div></fieldset>
 		<label class="field until"><span class="label">Until</span><WhenInput kind="date" name="repeat_until" value="" label="Repeat until" /></label>

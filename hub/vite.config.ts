@@ -16,7 +16,8 @@ export default defineConfig({
 			}),
 			// The public website posts its newsletter signup here. hooks.server.ts still refuses
 			// cross-site posts to every other address.
-			csrf: { trustedOrigins: ['https://agenticaiuw.com', 'https://www.agenticaiuw.com'] }
+			csrf: { trustedOrigins: ['https://agenticaiuw.com', 'https://www.agenticaiuw.com'] },
+			version: { pollInterval: 30_000 }
 		})
 	]
 });
