@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
-import { computeVoteStats, isPresident } from '../src/lib/decisions.ts';
+import { computeVoteStats, formatVoteSummary, isPresident, normalizeDecisionVote, voteLabel } from '../src/lib/decisions.ts';
 import {
 	castDecisionVote,
 	confirmDecision,
@@ -152,7 +152,7 @@ test('promoting a revealed meeting Quick Vote copies every member vote & reason 
 	const promoted = await promoteRoundToDecision(db, evan, 86, roundId);
 	assert.equal(promoted.status, 'active');
 	assert.equal(promoted.hasMajority, true);
-	assert.equal(promoted.voteSummary, '👍 2 · ✋ 1 · 👎 0');
+	assert.equal(promoted.voteSummary, '2 Support · 1 Refine · 0 Oppose');
 
 	const votes = await listDecisionVotes(db, promoted.id);
 	assert.equal(votes.length, 3);
@@ -160,4 +160,15 @@ test('promoting a revealed meeting Quick Vote copies every member vote & reason 
 	assert.equal(stats.agree, 2);
 	assert.equal(stats.tweak, 1);
 	assert.equal(votes.find((v) => v.member_name === 'Arun')?.reason, 'Need CI lint check too');
+});
+
+test('vote normalization, labels, and legacy emoji summary formatting use Support / Refine / Oppose', () => {
+	assert.equal(normalizeDecisionVote('support'), 'agree');
+	assert.equal(normalizeDecisionVote('refine'), 'tweak');
+	assert.equal(normalizeDecisionVote('oppose'), 'disagree');
+	assert.equal(voteLabel('agree'), 'Support');
+	assert.equal(voteLabel('tweak'), 'Refine');
+	assert.equal(voteLabel('disagree'), 'Oppose');
+	assert.equal(formatVoteSummary('👍 3 · ✋ 1 · 👎 2'), '3 Support · 1 Refine · 2 Oppose');
+	assert.equal(formatVoteSummary('3 Support · 1 Refine · 2 Oppose'), '3 Support · 1 Refine · 2 Oppose');
 });

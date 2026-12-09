@@ -187,7 +187,7 @@
 						{#if data.isPresident}
 							Creates a replacement proposal for majority vote, or check below to overturn immediately as President.
 						{:else}
-							Creates a new proposal linked to this decision. Once a majority votes 👍 Agree, confirming it automatically marks Decision #{d.id} as Superseded.
+							Creates a new proposal linked to this decision. Once a majority votes Support, confirming it automatically marks Decision #{d.id} as Superseded.
 						{/if}
 					</p>
 				</div>
@@ -200,7 +200,7 @@
 				<Field label="Why overturn the old decision?">
 					<textarea name="rationale" rows="2" maxlength="4000" placeholder="What changed or broke with the previous decision?"></textarea>
 				</Field>
-				<Field label="Your reasoning (required — recorded with your opening 👍 Agree vote)">
+				<Field label="Your reasoning (required — recorded with your opening Support vote)">
 					<input type="text" name="vote_reason" maxlength="500" required placeholder="Briefly explain why we should replace the old rule…" />
 				</Field>
 				{#if data.isPresident}
@@ -223,19 +223,19 @@
 					<h2 class="section-title" style="margin: 0;">Votes &amp; reasons</h2>
 					<p class="hint" style="margin: 3px 0 0;">
 						{#if stats.total === 0}
-							No votes recorded yet. Majority (&gt;50% 👍 Agree) confirms or overturns.
+							No votes recorded yet. Majority (&gt;50% Support) confirms or overturns.
 						{:else if stats.hasMajority}
-							<strong>Majority reached</strong> ({stats.agree}/{stats.total} agreed — {Math.round((stats.agree / stats.total) * 100)}%).
+							<strong>Majority reached</strong> ({stats.agree}/{stats.total} support — {Math.round((stats.agree / stats.total) * 100)}%).
 						{:else}
-							No majority yet ({stats.agree}/{stats.total} agreed — need more than 50% 👍 Agree).
+							No majority yet ({stats.agree}/{stats.total} support — need more than 50% Support).
 						{/if}
 					</p>
 				</div>
 				{#if stats.total > 0}
 					<div class="vote-summary-nums">
-						<span class="vs-up">👍 {stats.agree}</span>
-						<span class="vs-mid">✋ {stats.tweak}</span>
-						<span class="vs-down">👎 {stats.disagree}</span>
+						<span class="vs-up">Support {stats.agree}</span>
+						<span class="vs-mid">Refine {stats.tweak}</span>
+						<span class="vs-down">Oppose {stats.disagree}</span>
 					</div>
 				{/if}
 			</div>
@@ -253,15 +253,15 @@
 					<div class="vote-choices" role="radiogroup" aria-label="Your vote">
 						<label class="vc-opt vc-up" class:selected={voteChoice === 'agree'}>
 							<input type="radio" name="vote" value="agree" bind:group={voteChoice} />
-							<span>👍 Agree</span>
+							<span>Support</span>
 						</label>
 						<label class="vc-opt vc-mid" class:selected={voteChoice === 'tweak'}>
 							<input type="radio" name="vote" value="tweak" bind:group={voteChoice} />
-							<span>✋ Tweak</span>
+							<span>Refine</span>
 						</label>
 						<label class="vc-opt vc-down" class:selected={voteChoice === 'disagree'}>
 							<input type="radio" name="vote" value="disagree" bind:group={voteChoice} />
-							<span>👎 Disagree</span>
+							<span>Oppose</span>
 						</label>
 					</div>
 					<div class="vote-reason-row">
@@ -270,7 +270,11 @@
 							name="reason"
 							maxlength="600"
 							required
-							placeholder={voteChoice === 'agree' ? 'Required: briefly explain why you agree…' : 'Required: explain your tweak or why you disagree…'}
+							placeholder={voteChoice === 'agree'
+								? 'Required: why do you support this?'
+								: voteChoice === 'tweak'
+									? 'Required: what detail, nuance, or condition should be added?'
+									: 'Required: what is your objection or alternative?'}
 							bind:value={voteReason}
 						/>
 						<button type="submit" class="btn small primary" disabled={!voteReason.trim()}>
@@ -282,7 +286,7 @@
 
 			{#if disagrees.length > 0}
 				<div class="vote-group">
-					<h3 class="vg-title vg-down">👎 Disagreed ({disagrees.length})</h3>
+					<h3 class="vg-title vg-down">Opposed ({disagrees.length})</h3>
 					<ul class="vote-rows">
 						{#each disagrees as r (r.id)}
 							<li class="vote-row vr-down">
@@ -296,7 +300,7 @@
 
 			{#if tweaks.length > 0}
 				<div class="vote-group">
-					<h3 class="vg-title vg-mid">✋ Requested a tweak ({tweaks.length})</h3>
+					<h3 class="vg-title vg-mid">Suggested refinements ({tweaks.length})</h3>
 					<ul class="vote-rows">
 						{#each tweaks as r (r.id)}
 							<li class="vote-row vr-mid">
@@ -310,7 +314,7 @@
 
 			{#if agrees.length > 0}
 				<div class="vote-group">
-					<h3 class="vg-title vg-up">👍 Agreed ({agrees.length})</h3>
+					<h3 class="vg-title vg-up">Supported ({agrees.length})</h3>
 					<ul class="vote-rows">
 						{#each agrees as r (r.id)}
 							<li class="vote-row">
@@ -349,7 +353,7 @@
 					</form>
 				{:else}
 					<p class="hint" style="margin: 0;">
-						Needs a strict majority (&gt;50% 👍 Agree) to confirm and take effect.
+						Needs a strict majority (&gt;50% Support) to confirm and take effect.
 					</p>
 				{/if}
 

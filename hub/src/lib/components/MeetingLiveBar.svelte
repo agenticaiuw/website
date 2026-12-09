@@ -294,7 +294,7 @@
 		if (!round || round.closed || submitting) return;
 		if (round.kind === 'vote') {
 			if (!myVote) {
-				errMsg = 'Tap 👍 Agree, ✋ Tweak, or 👎 Concern first.';
+				errMsg = 'Pick Support, Refine, or Oppose first.';
 				return;
 			}
 			if (!myBody.trim()) {
@@ -443,11 +443,11 @@
 					</div>
 					<div class="dock-mode-grid" role="group" aria-label="Activity type">
 						<button type="button" class="dock-mode-card" class:active={roundKind === 'vote'} onclick={() => (roundKind = 'vote')}>
-							<span class="dock-mode-title">👍 Quick Vote</span>
-							<span class="dock-mode-desc">Everyone privately taps Agree, Tweak, or Concern. Reveal shows concerns first.</span>
+							<span class="dock-mode-title">Quick Vote</span>
+							<span class="dock-mode-desc">Everyone privately picks Support, Refine, or Oppose. Reveal shows objections and refinements first.</span>
 						</button>
 						<button type="button" class="dock-mode-card" class:active={roundKind === 'input'} onclick={() => (roundKind = 'input')}>
-							<span class="dock-mode-title">💬 Collect Answers</span>
+							<span class="dock-mode-title">Collect Answers</span>
 							<span class="dock-mode-desc">Everyone privately writes 1 short idea or blocker. Reveal lets everyone upvote top points.</span>
 						</button>
 					</div>
@@ -532,7 +532,7 @@
 										<span class="live-badge small" class:is-vote={hr.kind === 'vote'}>{hr.kind === 'vote' ? 'Quick Vote' : 'Answers'}</span>
 										<span>{hr.prompt}</span>
 										{#if hr.counts}
-											<span class="hint">👍 {hr.counts.up} · ✋ {hr.counts.sideways} · 👎 {hr.counts.down}</span>
+											<span class="hint">{hr.counts.up} Support · {hr.counts.sideways} Refine · {hr.counts.down} Oppose</span>
 										{:else}
 											<span class="hint">{hr.submittedCount} answers</span>
 										{/if}
@@ -558,7 +558,7 @@
 					<header class="live-round-head">
 						<div class="live-round-title-group">
 							<span class="live-badge" class:is-vote={round.kind === 'vote'}>
-								{round.kind === 'vote' ? '👍 Quick Vote' : '💬 Collect Answers'}
+								{round.kind === 'vote' ? 'Quick Vote' : 'Collect Answers'}
 							</span>
 							<span class="live-status-pill" class:is-revealed={round.revealed}>
 								{#if round.revealed}
@@ -636,21 +636,21 @@
 											class:selected={myVote === 'up'}
 											disabled={submitting}
 											onclick={() => pickVote('up')}
-										>👍 Agree</button>
+										>Support</button>
 										<button
 											type="button"
 											class="vote-pill vote-sideways"
 											class:selected={myVote === 'sideways'}
 											disabled={submitting}
 											onclick={() => pickVote('sideways')}
-										>✋ Tweak</button>
+										>Refine</button>
 										<button
 											type="button"
 											class="vote-pill vote-down"
 											class:selected={myVote === 'down'}
 											disabled={submitting}
 											onclick={() => pickVote('down')}
-										>👎 Concern</button>
+										>Oppose</button>
 									</div>
 									<form class="live-vote-note" onsubmit={submitEntry}>
 										<input
@@ -658,7 +658,11 @@
 											type="text"
 											maxlength="400"
 											required
-											placeholder="Required: briefly explain why you agree, what you’d tweak, or your concern…"
+											placeholder={myVote === 'sideways'
+												? 'Required: what detail, nuance, or condition should be added?'
+												: myVote === 'down'
+													? 'Required: what is your objection or alternative?'
+													: 'Required: briefly explain your reasoning…'}
 											bind:value={myBody}
 											oninput={() => (savedFlash = false)}
 										/>
@@ -690,7 +694,7 @@
 						{#if !round.revealed && inPresent}
 							<div class="live-blind-banner">
 								{#if round.kind === 'vote'}
-									Everyone: open this meeting page on your phone or laptop, pick <strong>👍 Agree</strong>, <strong>✋ Tweak</strong>, or <strong>👎 Concern</strong>, and write a brief reason. Votes stay hidden until <strong>Reveal all</strong>.
+									Everyone: open this meeting page on your phone or laptop, pick <strong>Support</strong>, <strong>Refine</strong>, or <strong>Oppose</strong>, and write a brief reason. Votes stay hidden until <strong>Reveal all</strong>.
 								{:else}
 									Everyone: open this meeting page on your phone or laptop and type 1 short answer. Answers stay hidden until <strong>Reveal all</strong>, then everyone can upvote top points.
 								{/if}
@@ -705,9 +709,9 @@
 									{@const totalVotes = counts.up + counts.sideways + counts.down}
 									<div class="vote-tally">
 										<div class="vote-bar-row">
-											<span class="vote-stat vote-stat-up">👍 Agree <strong>{counts.up}</strong></span>
-											<span class="vote-stat vote-stat-sideways">✋ Tweak <strong>{counts.sideways}</strong></span>
-											<span class="vote-stat vote-stat-down">👎 Concern <strong>{counts.down}</strong></span>
+											<span class="vote-stat vote-stat-up">Support <strong>{counts.up}</strong></span>
+											<span class="vote-stat vote-stat-sideways">Refine <strong>{counts.sideways}</strong></span>
+											<span class="vote-stat vote-stat-down">Oppose <strong>{counts.down}</strong></span>
 										</div>
 										{#if totalVotes > 0}
 											<div class="vote-meter" aria-hidden="true">
@@ -724,10 +728,10 @@
 											<ul class="live-entries">
 												{#each speakFirst as e (e.id)}
 													<li class="live-entry" class:entry-down={e.vote === 'down'} class:entry-sideways={e.vote === 'sideways'}>
-														<span class="entry-icon" aria-hidden="true">{e.vote === 'down' ? '👎' : '✋'}</span>
+														<span class="entry-tag" class:tag-down={e.vote === 'down'} class:tag-mid={e.vote === 'sideways'}>{e.vote === 'down' ? 'Oppose' : 'Refine'}</span>
 														<div class="entry-copy">
 															<strong>{e.name}</strong>
-															{#if e.body.trim()}<span>{e.body}</span>{:else}<span class="hint">{e.vote === 'down' ? 'Concern' : 'Has a tweak'}</span>{/if}
+															{#if e.body.trim()}<span>{e.body}</span>{:else}<span class="hint">{e.vote === 'down' ? 'Opposed' : 'Suggested refinement'}</span>{/if}
 														</div>
 													</li>
 												{/each}
@@ -735,7 +739,7 @@
 										{/if}
 										{#if agrees.length > 0}
 											<p class="agree-list">
-												<strong>👍 Agree ({agrees.length}):</strong>
+												<strong>Support ({agrees.length}):</strong>
 												{#each agrees as e, i (e.id)}{#if i > 0}{', '}{/if}{e.name}{#if e.body.trim()}{' '}({e.body.trim()}){/if}{/each}
 											</p>
 										{/if}
@@ -1223,10 +1227,23 @@
 	.live-entry.entry-sideways {
 		border-color: color-mix(in srgb, #f59e0b 40%, var(--line));
 	}
-	.entry-icon {
+	.entry-tag {
 		flex: none;
-		font-size: 1rem;
-		line-height: 1.4;
+		padding: 1px 7px;
+		border-radius: 999px;
+		font: 650 0.72rem/1.4 var(--sans);
+		border: 1px solid var(--line);
+		margin-top: 2px;
+	}
+	.entry-tag.tag-mid {
+		background: color-mix(in srgb, #f59e0b 14%, var(--surface));
+		border-color: color-mix(in srgb, #f59e0b 38%, var(--line));
+		color: #fbbf24;
+	}
+	.entry-tag.tag-down {
+		background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+		border-color: color-mix(in srgb, var(--accent) 42%, var(--line));
+		color: #f87171;
 	}
 	.entry-copy {
 		display: flex;

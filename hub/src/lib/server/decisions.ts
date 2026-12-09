@@ -316,7 +316,7 @@ export async function castDecisionVote(
 		throw new Error('Voting is closed on past decisions');
 	}
 	const vote = normalizeDecisionVote(rawVote) as DecisionVoteChoice | '';
-	if (!vote) throw new Error('Pick Agree, Tweak, or Disagree');
+	if (!vote) throw new Error('Pick Support, Refine, or Oppose');
 
 	const cleanReason = reason.trim().slice(0, 600);
 	if (!cleanReason) {

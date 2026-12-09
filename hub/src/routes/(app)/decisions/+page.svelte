@@ -4,7 +4,7 @@
 	import MemberSelect from '$lib/components/MemberSelect.svelte';
 	import PageHead from '$lib/components/PageHead.svelte';
 	import { formatDate } from '$lib/dates';
-	import { decidedHowLabel, isReviewDue, scopeLabel, statusLabel, type DecisionScope } from '$lib/decisions';
+	import { decidedHowLabel, formatVoteSummary, isReviewDue, scopeLabel, statusLabel, type DecisionScope } from '$lib/decisions';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -58,7 +58,7 @@
 				{#if data.isPresident}
 					Starts as Proposed for majority vote, or check below to enforce immediately as President.
 				{:else}
-					Starts as Proposed — opens for 👍 Agree / ✋ Tweak / 👎 Disagree votes with reasons, confirmed by majority vote.
+					Starts as Proposed — opens for Support / Refine / Oppose votes with reasons, confirmed by majority vote.
 				{/if}
 			</span>
 		</div>
@@ -105,7 +105,7 @@
 			</Field>
 		</div>
 
-		<Field label="Your reasoning (required — recorded with your opening 👍 Agree vote)">
+		<Field label="Your reasoning (required — recorded with your opening Support vote)">
 			<input type="text" name="vote_reason" maxlength="500" required placeholder="Briefly explain why you support this decision…" />
 		</Field>
 
@@ -178,9 +178,9 @@
 						<span class="dec-meta-pill warn">Review due</span>
 					{/if}
 					{#if totalVotes > 0}
-						<span class="dec-vote-pill">👍 {agree} · ✋ {tweak} · 👎 {disagree}</span>
+						<span class="dec-vote-pill">{agree} Support · {tweak} Refine · {disagree} Oppose</span>
 					{:else if d.vote_summary}
-						<span class="dec-vote-pill">{d.vote_summary}</span>
+						<span class="dec-vote-pill">{formatVoteSummary(d.vote_summary)}</span>
 					{/if}
 				</div>
 				<h2 class="dec-title">{d.title}</h2>

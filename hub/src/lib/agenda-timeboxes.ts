@@ -190,12 +190,12 @@ export function roundToNoteHtml(round: LiveRoundState): string {
 	if (round.kind === 'vote') {
 		const c = round.counts ?? { up: 0, sideways: 0, down: 0 };
 		const parts = [
-			`<p><strong>Vote — ${escHtml(round.prompt)}:</strong> 👍 ${c.up} · ✋ ${c.sideways} · 👎 ${c.down}</p>`
+			`<p><strong>Vote — ${escHtml(round.prompt)}:</strong> ${c.up} Support · ${c.sideways} Refine · ${c.down} Oppose</p>`
 		];
 		const noted = round.entries.filter((e) => e.body.trim());
 		for (const e of noted) {
-			const icon = e.vote === 'down' ? '👎' : e.vote === 'sideways' ? '✋' : '👍';
-			parts.push(`<p>${icon} <strong>${escHtml(e.name)}:</strong> ${escHtml(e.body.trim())}</p>`);
+			const label = e.vote === 'down' ? 'Oppose' : e.vote === 'sideways' ? 'Refine' : 'Support';
+			parts.push(`<p>[${label}] <strong>${escHtml(e.name)}:</strong> ${escHtml(e.body.trim())}</p>`);
 		}
 		return `<blockquote>${parts.join('')}</blockquote>`;
 	}

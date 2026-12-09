@@ -220,11 +220,15 @@
 		}
 	}
 
+	function fallbackDueDate() {
+		return defaultDue || new Date(Date.now() + 7 * 86400_000).toISOString().slice(0, 10);
+	}
+
 	function openActionForm() {
 		subView = 'action';
 		actionTitle = '';
 		actionAssignee = actionPeople[0] ? String(actionPeople[0].id) : '';
-		actionDue = defaultDue;
+		actionDue = fallbackDueDate();
 		actionError = '';
 		tick().then(() => actionTitleEl?.focus({ preventScroll: true }));
 	}
@@ -232,7 +236,7 @@
 	function openBoardForm() {
 		subView = 'board';
 		boardTitle = '';
-		boardDue = defaultDue;
+		boardDue = fallbackDueDate();
 		boardError = '';
 		tick().then(() => boardTitleEl?.focus({ preventScroll: true }));
 	}
@@ -376,10 +380,10 @@
 		if (canCreateAction && meetingId > 0) {
 			list.push({
 				id: 'action',
-				label: 'Create action item',
-				hint: 'Assign a task from this meeting and insert a link',
-				badge: 'Action',
-				keywords: ['action', 'task', 'assign', 'todo', 'ai'],
+				label: 'Assign task',
+				hint: 'Create and assign a task from this meeting and insert a link',
+				badge: 'Task',
+				keywords: ['task', 'assign', 'action', 'action item', 'todo', 'delegate'],
 				run: openActionForm
 			});
 		}
@@ -576,12 +580,29 @@
 	const filteredBuiltins = $derived.by(() => {
 		const q = menuQuery.trim().toLowerCase();
 		if (!q) return builtins;
-		return builtins.filter(
-			(c) =>
-				c.label.toLowerCase().includes(q) ||
-				c.hint.toLowerCase().includes(q) ||
-				c.keywords.some((k) => k.includes(q))
-		);
+		const tokens = q.split(/\s+/).filter(Boolean);
+		const scored: Array<{ cmd: BuiltinCmd; score: number; idx: number }> = [];
+		builtins.forEach((c, idx) => {
+			const label = c.label.toLowerCase();
+			const hint = c.hint.toLowerCase();
+			const kws = c.keywords.map((k) => k.toLowerCase());
+			const matchesAll = tokens.every(
+				(t) => label.includes(t) || hint.includes(t) || kws.some((k) => k.includes(t))
+			);
+			if (!matchesAll) return;
+			let score = 0;
+			if (kws.includes(q) || label === q) score += 100;
+			else if (label.startsWith(q) || kws.some((k) => k.startsWith(q))) score += 60;
+			for (const t of tokens) {
+				if (kws.includes(t)) score += 30;
+				else if (label.includes(t) || kws.some((k) => k.startsWith(t))) score += 20;
+				else if (kws.some((k) => k.includes(t))) score += 10;
+				else if (hint.includes(t)) score += 2;
+			}
+			scored.push({ cmd: c, score, idx });
+		});
+		scored.sort((a, b) => b.score - a.score || a.idx - b.idx);
+		return scored.map((s) => s.cmd);
 	});
 
 	type CombinedOption =
@@ -749,29 +770,34 @@
 			const fd = new FormData();
 			fd.set('title', actionTitle.trim());
 			fd.set('assignee', actionAssignee);
-			fd.set('due', actionDue || defaultDue);
+			fd.set('due', actionDue || fallbackDueDate());
 			const res = await fetch(`/meetings/${meetingId}/actions`, {
 				method: 'POST',
 				body: fd,
 				headers: { accept: 'application/json' }
 			});
+			const data = (await res.json().catch(() => null)) as {
+				error?: string;
+				tasks?: { id: number; title: string; assignee_name: string; due_date: string; href: string }[];
+			} | null;
 			if (!res.ok) {
-				actionError = 'Could not create action item.';
+				actionError =
+					data?.error === 'date'
+						? 'Pick a valid due date.'
+						: data?.error === 'forbidden'
+							? 'You do not have permission to assign tasks on this team.'
+							: 'Could not create task.';
 				return;
 			}
-			const data = (await res.json()) as {
-				tasks?: { id: number; title: string; assignee_name: string; due_date: string; href: string }[];
-			};
-			const t = data.tasks?.[0];
-			onActionCreated?.();
+			const t = data?.tasks?.[0];
 			if (t) {
-				const prefix = mode === 'during' ? '' : '';
-				onInsert(`${prefix}**Action item:** [${t.title}](${t.href}) — ${t.assignee_name} (due ${t.due_date})`);
+				onInsert(`**Action item:** [${t.title}](${t.href}) — ${t.assignee_name} (due ${t.due_date})`);
 			} else {
 				onClose();
 			}
+			setTimeout(() => onActionCreated?.(), 250);
 		} catch {
-			actionError = 'Could not create action item.';
+			actionError = 'Could not create task.';
 		} finally {
 			actionSaving = false;
 		}
@@ -789,7 +815,7 @@
 		try {
 			const fd = new FormData();
 			fd.set('title', boardTitle.trim());
-			fd.set('due', boardDue || defaultDue);
+			fd.set('due', boardDue || fallbackDueDate());
 			fd.set('unassigned', '1');
 			const res = await fetch(`/teams/${teamId}/board`, {
 				method: 'POST',
@@ -801,12 +827,12 @@
 				return;
 			}
 			const data = (await res.json()) as { id?: string; title?: string; href?: string; due_date?: string };
-			onActionCreated?.();
 			if (data.href && data.title) {
 				onInsert(`**Unassigned task:** [${data.title}](${data.href}) (due ${data.due_date ?? boardDue})`);
 			} else {
 				onClose();
 			}
+			setTimeout(() => onActionCreated?.(), 250);
 		} catch {
 			boardError = 'Could not create unassigned task.';
 		} finally {
@@ -912,7 +938,21 @@
 />
 
 {#if open}
-	<div class="slash-palette" bind:this={paletteEl} role="dialog" aria-label="Slash commands">
+	<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+	<div
+		class="slash-palette"
+		bind:this={paletteEl}
+		role="dialog"
+		aria-label="Slash commands"
+		onmousedown={(e) => e.stopPropagation()}
+		onkeydown={(e) => {
+			if (e.key === 'Escape') {
+				e.preventDefault();
+				e.stopPropagation();
+				onClose();
+			}
+		}}
+	>
 		{#if subView === 'menu'}
 			<div class="slash-search-bar">
 				<span class="slash-prefix" aria-hidden="true">/</span>
@@ -942,6 +982,7 @@
 							onmouseenter={() => (activeIdx = i)}
 							onmousedown={(e) => {
 								e.preventDefault();
+								e.stopPropagation();
 								selectOption(opt);
 							}}
 						>
@@ -1023,7 +1064,7 @@
 		{:else if subView === 'action'}
 			<form class="slash-form" onsubmit={submitAction}>
 				<div class="slash-head">
-					<span class="slash-head-label">Create action item</span>
+					<span class="slash-head-label">Assign task</span>
 					<button type="button" class="link-btn small" onclick={onClose}>Cancel</button>
 				</div>
 				{#if actionError}<p class="bad" style="margin: 0; font-size: 0.85rem;">{actionError}</p>{/if}
@@ -1033,8 +1074,7 @@
 						bind:value={actionTitle}
 						placeholder="What needs to happen?"
 						maxlength={200}
-						aria-label="Action item title"
-						onkeydown={(e) => e.key === 'Escape' && onClose()}
+						aria-label="Task title"
 					/>
 					<select bind:value={actionAssignee} aria-label="Assignee">
 						<option value="">Assign to…</option>
@@ -1045,7 +1085,7 @@
 					<input type="date" bind:value={actionDue} aria-label="Due date" />
 				</div>
 				<div class="slash-form-actions">
-					<button class="btn small primary" disabled={actionSaving}>{actionSaving ? 'Creating…' : 'Create & insert link'}</button>
+					<button type="submit" class="btn small primary" disabled={actionSaving}>{actionSaving ? 'Assigning…' : 'Assign & insert link'}</button>
 					<button type="button" class="btn small ghost" onclick={() => (subView = 'menu')}>Back</button>
 				</div>
 			</form>
@@ -1063,12 +1103,11 @@
 						placeholder="Unassigned task title"
 						maxlength={200}
 						aria-label="Task title"
-						onkeydown={(e) => e.key === 'Escape' && onClose()}
 					/>
 					<input type="date" bind:value={boardDue} aria-label="Due date" />
 				</div>
 				<div class="slash-form-actions">
-					<button class="btn small primary" disabled={boardSaving}>{boardSaving ? 'Creating…' : 'Create & insert link'}</button>
+					<button type="submit" class="btn small primary" disabled={boardSaving}>{boardSaving ? 'Creating…' : 'Create & insert link'}</button>
 					<button type="button" class="btn small ghost" onclick={() => (subView = 'menu')}>Back</button>
 				</div>
 			</form>

@@ -19,7 +19,7 @@
 	const later = $derived(data.mine.filter((t) => t.due_date > data.weekOut));
 	const openCount = $derived(data.mine.length + data.shared.length);
 	const overdueCount = $derived(overdue.length + data.shared.filter((t) => t.due_date < today).length);
-	const waiting = $derived(collapseTasks(data.assignedByMe, v.id).length);
+	const waiting = $derived(collapseTasks(data.assignedByMe, v.id).length + data.boardAssignedByMe.length);
 </script>
 
 <PageHead
@@ -58,9 +58,18 @@
 			<h2 class="section-title">Team boards <span class="count">{data.shared.length}</span></h2>
 			<BoardTaskList tasks={data.shared} viewer={v} {today} back="/" />
 		{/if}
-		{#if data.assignedByMe.length > 0}
+		{#if data.assignedByMe.length > 0 || data.boardAssignedByMe.length > 0}
 			<h2 class="section-title">Waiting on others <span class="count">{waiting}</span></h2>
-			<TaskList tasks={data.assignedByMe} {today} viewer={v} show={['assignee', 'team', 'meeting']} back="/" groups={data.groups} />
+			{#if data.boardAssignedByMe.length > 0}
+				<ul class="tasks">
+					{#if data.assignedByMe.length > 0}
+						<TaskList tasks={data.assignedByMe} {today} viewer={v} show={['assignee', 'team', 'meeting']} back="/" groups={data.groups} bare />
+					{/if}
+					<BoardTaskList tasks={data.boardAssignedByMe} viewer={v} {today} back="/" bare />
+				</ul>
+			{:else}
+				<TaskList tasks={data.assignedByMe} {today} viewer={v} show={['assignee', 'team', 'meeting']} back="/" groups={data.groups} />
+			{/if}
 		{/if}
 		{#if data.recentDone.length > 0}
 			<h2 class="section-title">Recently completed <span class="count">{data.recentDone.length}</span></h2>

@@ -83,10 +83,24 @@ export function normalizeStatus(raw: unknown): DecisionStatus {
 
 export function normalizeDecisionVote(raw: unknown): DecisionVoteChoice | '' {
 	const s = String(raw ?? '').trim().toLowerCase();
-	if (s === 'agree' || s === 'up') return 'agree';
-	if (s === 'tweak' || s === 'sideways') return 'tweak';
-	if (s === 'disagree' || s === 'down') return 'disagree';
+	if (s === 'agree' || s === 'support' || s === 'approve' || s === 'up') return 'agree';
+	if (s === 'tweak' || s === 'refine' || s === 'amend' || s === 'nuance' || s === 'sideways') return 'tweak';
+	if (s === 'disagree' || s === 'oppose' || s === 'object' || s === 'concern' || s === 'down') return 'disagree';
 	return '';
+}
+
+export function voteLabel(choice: DecisionVoteChoice): string {
+	if (choice === 'agree') return 'Support';
+	if (choice === 'tweak') return 'Refine';
+	return 'Oppose';
+}
+
+/** Normalizes any legacy emoji vote_summary string into clean text. */
+export function formatVoteSummary(summary: string): string {
+	if (!summary) return '';
+	const legacy = /👍\s*(\d+)\s*·\s*✋\s*(\d+)\s*·\s*👎\s*(\d+)/.exec(summary);
+	if (legacy) return `${legacy[1]} Support · ${legacy[2]} Refine · ${legacy[3]} Oppose`;
+	return summary.replace(/[👍✋👎]\s*/g, '');
 }
 
 export function computeVoteStats(votes: Pick<DecisionVoteRow, 'vote'>[]): DecisionVoteStats {
@@ -100,7 +114,7 @@ export function computeVoteStats(votes: Pick<DecisionVoteRow, 'vote'>[]): Decisi
 	}
 	const total = agree + tweak + disagree;
 	const hasMajority = total > 0 && agree > total / 2;
-	const summary = total > 0 ? `👍 ${agree} · ✋ ${tweak} · 👎 ${disagree}` : '';
+	const summary = total > 0 ? `${agree} Support · ${tweak} Refine · ${disagree} Oppose` : '';
 	return { agree, tweak, disagree, total, hasMajority, summary };
 }
 

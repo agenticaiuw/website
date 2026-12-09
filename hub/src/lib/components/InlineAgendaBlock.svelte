@@ -16,10 +16,6 @@
 		inPresent: boolean;
 		rosterCount: number;
 		attendees: LiveAttendee[];
-		actionPeople: { id: number; name: string }[];
-		defaultDue: string;
-		canCreateAction: boolean;
-		onActionCreated?: () => void;
 		onStartTimer?: (minutes: number, label: string) => void;
 		onPauseTimer?: () => void;
 		onResumeTimer?: () => void;
@@ -114,58 +110,6 @@
 			if (dec.myVote.reason !== voteReason) voteReason = dec.myVote.reason;
 		}
 	});
-
-	// Inline quick Action Item assignment state (turns any answer or decision into a real Hub Task in 1 click!)
-	let assignOpen = $state(false);
-	let assignTitle = $state('');
-	let assignTo = $state<number>(0);
-	let assignDue = $state('');
-	let assignBusy = $state(false);
-	let assignErr = $state('');
-	let assignedHere = $state<Array<{ id: number; title: string; assignee_name: string; due_date: string; href: string }>>([]);
-
-	function openAssignForm(prefillTitle: string, preferredMemberId = 0) {
-		assignTitle = prefillTitle.trim().slice(0, 200);
-		assignTo = preferredMemberId || store.actionPeople[0]?.id || 0;
-		assignDue = store.defaultDue || new Date(Date.now() + 7 * 86400_000).toISOString().slice(0, 10);
-		assignErr = '';
-		assignOpen = true;
-	}
-
-	async function submitAssignTask(e: SubmitEvent) {
-		e.preventDefault();
-		if (assignBusy || !assignTitle.trim() || !assignTo || !assignDue) return;
-		assignBusy = true;
-		assignErr = '';
-		try {
-			const fd = new FormData();
-			fd.append('title', assignTitle.trim());
-			fd.append('assignee', String(assignTo));
-			fd.append('due', assignDue);
-			const res = await fetch(`/meetings/${store.meetingId}/actions`, {
-				method: 'POST',
-				body: fd,
-				headers: { accept: 'application/json' }
-			});
-			const data = (await res.json().catch(() => null)) as
-				| { ok?: boolean; tasks?: Array<{ id: number; title: string; assignee_name: string; due_date: string; href: string }>; error?: string }
-				| null;
-			if (!res.ok || !data?.ok) {
-				assignErr = data?.error || 'Could not assign task.';
-				return;
-			}
-			if (data.tasks?.length) {
-				assignedHere = [...assignedHere, ...data.tasks];
-			}
-			assignOpen = false;
-			assignTitle = '';
-			store.onActionCreated?.();
-		} catch {
-			assignErr = 'Network error — try again.';
-		} finally {
-			assignBusy = false;
-		}
-	}
 
 	// Real-time attendee submission tracking (shows who submitted vs who we're still waiting on!)
 	function shortName(full: string, allList: LiveAttendee[]): string {
@@ -263,7 +207,7 @@
 			class="ab-btn ab-btn-ghost"
 			title="Optional countdown timer for written responses"
 			onclick={() => (timerMenuOpen = !timerMenuOpen)}
-		>⏱ Timer</button>
+		>Timer</button>
 	{/if}
 {/snippet}
 
@@ -315,34 +259,6 @@
 					</div>
 				{/if}
 			{/if}
-		</div>
-	{/if}
-{/snippet}
-
-{#snippet inlineAssignBox()}
-	{#if assignOpen && store.canCreateAction}
-		<form class="ab-assign-form" onsubmit={submitAssignTask}>
-			<input type="text" maxlength="200" required placeholder="Action item…" bind:value={assignTitle} />
-			<select bind:value={assignTo} aria-label="Assign to" required>
-				{#each store.actionPeople as p (p.id)}
-					<option value={p.id}>{p.name}</option>
-				{/each}
-			</select>
-			<input type="date" bind:value={assignDue} aria-label="Due date" required />
-			<button type="submit" class="ab-btn ab-btn-good" disabled={assignBusy || !assignTitle.trim() || !assignTo}>
-				{assignBusy ? 'Assigning…' : 'Assign'}
-			</button>
-			<button type="button" class="ab-x" onclick={() => (assignOpen = false)} title="Cancel">×</button>
-			{#if assignErr}<span class="ab-err">{assignErr}</span>{/if}
-		</form>
-	{/if}
-	{#if assignedHere.length > 0}
-		<div class="ab-assigned-list">
-			{#each assignedHere as t (t.id)}
-				<a class="ab-assigned-pill" href={t.href} target="_blank" rel="noopener noreferrer">
-					✓ Task: <strong>{t.title}</strong> → {t.assignee_name} (due {t.due_date}) ↗
-				</a>
-			{/each}
 		</div>
 	{/if}
 {/snippet}
@@ -455,21 +371,12 @@
 									title="Upvote"
 								>▲ {entry.upvotes}</button>
 								<span class="ab-entry-text"><strong>{entry.name}:</strong> {entry.body}</span>
-								{#if store.canCreateAction}
-									<button
-										type="button"
-										class="ab-mini-assign"
-										title="Turn this point into a Hub action item"
-										onclick={() => openAssignForm(entry.body, entry.memberId)}
-									>+ Task</button>
-								{/if}
 							</li>
 						{/each}
 					</ul>
 				{:else}
 					<p class="ab-hint">No answers yet.</p>
 				{/if}
-				{@render inlineAssignBox()}
 			{/if}
 		{/if}
 	{:else}
@@ -487,7 +394,7 @@
 				</span>
 				<span class="ab-scope">{dec.scopeLabel}</span>
 				{#if dec.stats.total > 0}
-					<span class="ab-tally">👍 {dec.stats.agree} · ✋ {dec.stats.tweak} · 👎 {dec.stats.disagree}</span>
+					<span class="ab-tally">{dec.stats.agree} Support · {dec.stats.tweak} Refine · {dec.stats.disagree} Oppose</span>
 				{/if}
 				<div class="ab-actions">
 					{@render blockTimerControl()}
@@ -514,16 +421,20 @@
 			{#if dec.canVote}
 				<form class="ab-vote-form" onsubmit={submitVote}>
 					<div class="ab-vote-picks" role="group" aria-label="Your vote">
-						<button type="button" class="ab-pick" class:sel-up={votePick === 'agree'} onclick={() => { votePick = 'agree'; voteSaved = false; }}>👍 Agree</button>
-						<button type="button" class="ab-pick" class:sel-mid={votePick === 'tweak'} onclick={() => { votePick = 'tweak'; voteSaved = false; }}>✋ Tweak</button>
-						<button type="button" class="ab-pick" class:sel-down={votePick === 'disagree'} onclick={() => { votePick = 'disagree'; voteSaved = false; }}>👎 Disagree</button>
+						<button type="button" class="ab-pick" class:sel-up={votePick === 'agree'} onclick={() => { votePick = 'agree'; voteSaved = false; }}>Support</button>
+						<button type="button" class="ab-pick" class:sel-mid={votePick === 'tweak'} onclick={() => { votePick = 'tweak'; voteSaved = false; }}>Refine</button>
+						<button type="button" class="ab-pick" class:sel-down={votePick === 'disagree'} onclick={() => { votePick = 'disagree'; voteSaved = false; }}>Oppose</button>
 					</div>
 					<div class="ab-row-form">
 						<input
 							type="text"
 							maxlength="500"
 							required
-							placeholder="Required: explain your reasoning…"
+							placeholder={votePick === 'agree'
+								? 'Required: why do you support this?'
+								: votePick === 'tweak'
+									? 'Required: what detail, nuance, or condition should be added?'
+									: 'Required: what is your objection or alternative?'}
 							bind:value={voteReason}
 							onfocus={() => (voteInputFocused = true)}
 							onblur={() => (voteInputFocused = false)}
@@ -540,7 +451,9 @@
 				<ul class="ab-list">
 					{#each dec.votes as v (v.id)}
 						<li class="ab-entry" class:ab-entry-down={v.vote === 'disagree'} class:ab-entry-mid={v.vote === 'tweak'}>
-							<span class="ab-icon">{v.vote === 'disagree' ? '👎' : v.vote === 'tweak' ? '✋' : '👍'}</span>
+							<span class="ab-vote-tag" class:tag-down={v.vote === 'disagree'} class:tag-mid={v.vote === 'tweak'} class:tag-up={v.vote === 'agree'}>
+								{v.vote === 'disagree' ? 'Oppose' : v.vote === 'tweak' ? 'Refine' : 'Support'}
+							</span>
 							<span class="ab-entry-text"><strong>{v.name}:</strong> {v.reason || '—'}</span>
 						</li>
 					{/each}
@@ -553,20 +466,13 @@
 						{#if dec.stats.hasMajority}
 							Majority reached ({dec.stats.agree}/{dec.stats.total})
 						{:else}
-							Needs &gt;50% 👍 Agree to confirm ({dec.stats.agree}/{dec.stats.total})
+							Needs &gt;50% Support to confirm ({dec.stats.agree}/{dec.stats.total})
 						{/if}
 					{:else if dec.decidedHow}
 						{decidedHowLabel(dec.decidedHow)}{dec.ownerName ? ` · Owner: ${dec.ownerName}` : ''}
 					{/if}
 				</span>
 				<div class="ab-actions">
-					{#if store.canCreateAction}
-						<button
-							type="button"
-							class="ab-btn"
-							onclick={() => openAssignForm(dec.title)}
-						>+ Assign task</button>
-					{/if}
 					{#if dec.status === 'proposed'}
 						{#if dec.stats.hasMajority && (dec.canManage || dec.isPresident)}
 							<button
@@ -586,8 +492,6 @@
 					{/if}
 				</div>
 			</div>
-
-			{@render inlineAssignBox()}
 		{/if}
 	{/if}
 </div>
@@ -917,76 +821,6 @@
 		color: var(--fg);
 		font: 600 0.8rem/1 var(--mono);
 	}
-	.ab-mini-assign {
-		flex: none;
-		margin-left: auto;
-		height: 24px;
-		padding: 0 8px;
-		border-radius: 6px;
-		border: 1px solid var(--line);
-		background: transparent;
-		color: var(--muted);
-		font: 600 0.72rem/1 var(--sans);
-		cursor: pointer;
-		white-space: nowrap;
-	}
-	.ab-mini-assign:hover {
-		border-color: var(--good, #34d399);
-		color: var(--good, #34d399);
-		background: color-mix(in srgb, var(--good, #34d399) 12%, var(--surface));
-	}
-	.ab-assign-form {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 6px;
-		padding: 8px 10px;
-		border-radius: 8px;
-		border: 1px solid color-mix(in srgb, var(--good, #34d399) 40%, var(--line));
-		background: color-mix(in srgb, var(--good, #34d399) 6%, var(--surface));
-	}
-	.ab-assign-form input[type='text'] {
-		flex: 1 1 180px;
-		min-width: 0;
-		height: 30px;
-		padding: 0 8px;
-		border-radius: 6px;
-		border: 1px solid var(--line);
-		background: var(--bg);
-		color: var(--fg);
-		font: 400 0.84rem/1.2 var(--sans);
-	}
-	.ab-assign-form select,
-	.ab-assign-form input[type='date'] {
-		height: 30px;
-		padding: 0 7px;
-		border-radius: 6px;
-		border: 1px solid var(--line);
-		background: var(--bg);
-		color: var(--fg);
-		font: 500 0.8rem/1.2 var(--sans);
-	}
-	.ab-assigned-list {
-		display: flex;
-		flex-direction: column;
-		gap: 4px;
-	}
-	.ab-assigned-pill {
-		display: inline-flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 4px;
-		padding: 4px 9px;
-		border-radius: 7px;
-		background: color-mix(in srgb, var(--good, #34d399) 12%, var(--surface));
-		border: 1px solid color-mix(in srgb, var(--good, #34d399) 35%, var(--line));
-		color: var(--good, #34d399);
-		font-size: 0.78rem;
-		text-decoration: none;
-	}
-	.ab-assigned-pill:hover {
-		text-decoration: underline;
-	}
 	.ab-x {
 		width: 24px;
 		height: 24px;
@@ -1026,8 +860,28 @@
 	.ab-entry-mid {
 		border-color: color-mix(in srgb, #f59e0b 40%, var(--line));
 	}
-	.ab-icon {
+	.ab-vote-tag {
 		flex: none;
+		padding: 1px 7px;
+		border-radius: 999px;
+		font: 650 0.72rem/1.4 var(--sans);
+		border: 1px solid var(--line);
+		margin-top: 1px;
+	}
+	.ab-vote-tag.tag-up {
+		background: color-mix(in srgb, var(--good, #34d399) 14%, var(--surface));
+		border-color: color-mix(in srgb, var(--good, #34d399) 36%, var(--line));
+		color: var(--good, #34d399);
+	}
+	.ab-vote-tag.tag-mid {
+		background: color-mix(in srgb, #f59e0b 14%, var(--surface));
+		border-color: color-mix(in srgb, #f59e0b 38%, var(--line));
+		color: #fbbf24;
+	}
+	.ab-vote-tag.tag-down {
+		background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+		border-color: color-mix(in srgb, var(--accent) 42%, var(--line));
+		color: #f87171;
 	}
 	.ab-up {
 		flex: none;

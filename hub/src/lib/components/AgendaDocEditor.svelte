@@ -434,40 +434,39 @@
 		savedSelectionPos = null;
 		if (!ed) return;
 
-		if (restorePos !== null) {
-			const clamped = Math.max(0, Math.min(restorePos, ed.state.doc.content.size));
-			ed.chain().setTextSelection(clamped).run();
-		}
+		const focusPos =
+			restorePos !== null ? Math.max(0, Math.min(restorePos, ed.state.doc.content.size)) : undefined;
 
 		if (inserted === '- ') {
+			if (focusPos !== undefined) ed.chain().focus(focusPos, { scrollIntoView: false }).run();
 			toggleListSmart(ed, 'bulletList');
 			return;
 		}
 		if (inserted === '- [ ] ') {
-			ed.chain().focus(undefined, { scrollIntoView: false }).toggleTaskList().run();
+			ed.chain().focus(focusPos, { scrollIntoView: false }).toggleTaskList().run();
 			return;
 		}
 		if (inserted === '> ') {
-			ed.chain().focus(undefined, { scrollIntoView: false }).toggleBlockquote().run();
+			ed.chain().focus(focusPos, { scrollIntoView: false }).toggleBlockquote().run();
 			return;
 		}
 		if (inserted === '> **Decision:** ') {
-			ed.chain().focus(undefined, { scrollIntoView: false }).setBlockquote().insertContent('<strong>Decision:</strong> ').run();
+			ed.chain().focus(focusPos, { scrollIntoView: false }).setBlockquote().insertContent('<strong>Decision:</strong> ').run();
 			return;
 		}
 		if (inserted === '### ') {
-			ed.chain().focus(undefined, { scrollIntoView: false }).toggleHeading({ level: 3 }).run();
+			ed.chain().focus(focusPos, { scrollIntoView: false }).toggleHeading({ level: 3 }).run();
 			return;
 		}
 		if (inserted === '\n---\n') {
-			ed.chain().focus(undefined, { scrollIntoView: false }).setHorizontalRule().run();
+			ed.chain().focus(focusPos, { scrollIntoView: false }).setHorizontalRule().run();
 			return;
 		}
 
 		// Handle inline image insertions from /upload (![alt](url))
 		const imgMatches = Array.from(inserted.matchAll(/!\[([^\]]*)\]\(([^)\s]+)\)/g));
 		if (imgMatches.length) {
-			let chain = ed.chain().focus(undefined, { scrollIntoView: false });
+			let chain = ed.chain().focus(focusPos, { scrollIntoView: false });
 			for (const m of imgMatches) {
 				chain = chain.setImage({ src: m[2], alt: m[1] || 'image' });
 			}
@@ -484,7 +483,7 @@
 
 		// Convert inline link/text insertions (from Hub link picker, file upload, timestamp, or AI) to rich HTML.
 		const html = renderInline(inserted.trimEnd());
-		ed.chain().focus(undefined, { scrollIntoView: false }).insertContent(`${html}&nbsp;`).run();
+		ed.chain().focus(focusPos, { scrollIntoView: false }).insertContent(`${html}&nbsp;`).run();
 		const next = normalizeHtml(ed.getHTML());
 		markSynced(next);
 		onChange?.(next, true);

@@ -196,10 +196,6 @@
 		inPresent: false,
 		rosterCount: 0,
 		attendees: [],
-		actionPeople: [],
-		defaultDue: '',
-		canCreateAction: false,
-		onActionCreated: undefined,
 		onStartTimer: undefined,
 		onPauseTimer: undefined,
 		onResumeTimer: undefined,
@@ -218,12 +214,6 @@
 			name: r.name,
 			status: r.status
 		}));
-		liveBlockStore.actionPeople = actionPeople;
-		liveBlockStore.defaultDue = defaultDue;
-		liveBlockStore.canCreateAction = canEditUpdates;
-		liveBlockStore.onActionCreated = () => {
-			invalidateAll().catch(() => {});
-		};
 		liveBlockStore.onStartTimer = (mins, label) => liveBar?.startTimer(mins, label);
 		liveBlockStore.onPauseTimer = () => liveBar?.pauseTimer();
 		liveBlockStore.onResumeTimer = () => liveBar?.resumeTimer();
@@ -561,7 +551,7 @@
 				e.stopPropagation();
 				updatesTimerMenu = !updatesTimerMenu;
 			}}
-		>⏱ Timer</button>
+		>Timer</button>
 	{/if}
 {/snippet}
 

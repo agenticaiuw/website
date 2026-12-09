@@ -1,7 +1,7 @@
-import { all, first } from './db';
+import { all, first } from './db.ts';
 
-export { BOARD_STATUSES, boardTaskHref, type BoardStatus, type BoardTask } from '../board';
-import type { BoardTask } from '../board';
+export { BOARD_STATUSES, boardTaskHref, type BoardStatus, type BoardTask } from '../board.ts';
+import type { BoardTask } from '../board.ts';
 
 const BOARD_SELECT = `SELECT b.*, t.name AS team_name, t.kind AS team_kind,
 	 (SELECT group_concat(m.name, ', ') FROM board_task_people x JOIN members m ON m.id = x.member_id
@@ -25,6 +25,9 @@ export function boardTasks(db: D1Database, viewer: number, options: {
 	subteam?: number | null;
 	subteams?: number[];
 	assignee?: number | null;
+	createdBy?: number | null;
+	excludeAssignee?: number | null;
+	assignedOnly?: boolean;
 	status?: string;
 	/** Open ones, and ones moved to done on or after this date. */
 	openOrDoneSince?: string;
@@ -39,6 +42,12 @@ export function boardTasks(db: D1Database, viewer: number, options: {
 	if (options.subteam) where.push(`EXISTS (SELECT 1 FROM board_task_subteams x WHERE x.task_id = b.id AND x.subteam_id = ${bind(options.subteam)})`);
 	if (options.subteams?.length) where.push(`EXISTS (SELECT 1 FROM board_task_subteams x WHERE x.task_id = b.id AND x.subteam_id IN (SELECT value FROM json_each(${bind(JSON.stringify(options.subteams))})))`);
 	if (options.assignee) where.push(`EXISTS (SELECT 1 FROM board_task_recipients r WHERE r.task_id = b.id AND r.member_id = ${bind(options.assignee)})`);
+	if (options.createdBy) where.push(`b.created_by = ${bind(options.createdBy)}`);
+	if (options.excludeAssignee) where.push(`NOT EXISTS (SELECT 1 FROM board_task_recipients r WHERE r.task_id = b.id AND r.member_id = ${bind(options.excludeAssignee)})`);
+	if (options.assignedOnly) {
+		where.push(`(EXISTS (SELECT 1 FROM board_task_people x JOIN members m ON m.id = x.member_id WHERE x.task_id = b.id AND m.active = 1)
+		 OR EXISTS (SELECT 1 FROM board_task_subteams x JOIN subteams s ON s.id = x.subteam_id WHERE x.task_id = b.id AND s.archived = 0))`);
+	}
 	if (options.status === 'open' || options.status === 'overdue') where.push("b.status IN ('open', 'in_progress')");
 	if (options.status === 'overdue' && options.today) where.push(`b.due_date < ${bind(options.today)}`);
 	if (options.status === 'done' || options.status === 'dropped') where.push(`b.status = ${bind(options.status)}`);

@@ -19,7 +19,7 @@
 	import PostButton from '$lib/components/PostButton.svelte';
 	import TaskList from '$lib/components/TaskList.svelte';
 	import { formatDate, formatTimeRange, formatTimestamp } from '$lib/dates';
-	import { scopeLabel, statusLabel } from '$lib/decisions';
+	import { formatVoteSummary, scopeLabel, statusLabel } from '$lib/decisions';
 	import { meetingTeams, teamNames } from '$lib/meeting-teams';
 	import { attendanceLabel, STATUSES } from '$lib/meetings';
 	import { netIds } from '$lib/ui';
@@ -35,7 +35,16 @@
 	const joint = $derived(m.kind === 'meeting' && meetingTeams(m).length > 1);
 	const netId = $derived(netIds(roster));
 	const people = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`;
-	const actionPeople = $derived(roster.length ? roster : data.people);
+	const actionPeople = $derived.by(() => {
+		const seen = new Set<number>();
+		const out: { id: number; name: string }[] = [];
+		for (const p of [...roster, ...data.people]) {
+			if (seen.has(p.id)) continue;
+			seen.add(p.id);
+			out.push({ id: p.id, name: p.name });
+		}
+		return out;
+	});
 	const hasBeforeAside = $derived(data.unassignedTasks.length > 0);
 
 	const TABS = [
@@ -66,6 +75,7 @@
 			!!target?.isContentEditable ||
 			!!target?.closest('[contenteditable="true"]');
 		if (e.key === 'Escape' && !inInput) {
+			if (document.querySelector('.slash-palette') || document.querySelector('.inline-composer')) return;
 			exitPresent();
 			return;
 		}
@@ -273,7 +283,7 @@
 					{#if data.actions.length > 0}
 						<TaskList tasks={data.actions} {today} viewer={v} show={['assignee', 'team']} back="/meetings/{m.id}#actions" />
 					{:else}
-						<p class="hint" style="margin: 0;">No action items assigned yet — assign one below or click <strong>+ Task</strong> on any Ask answer or Decision above.</p>
+						<p class="hint" style="margin: 0;">No action items assigned yet — assign one below or type <code>/task</code> in the agenda.</p>
 					{/if}
 					{#if data.editable && actionPeople.length > 0}
 						<form method="post" action="/meetings/{m.id}/actions" class="actions-add-box quick-action-row">
@@ -300,7 +310,7 @@
 							<a href="/decisions/{d.id}">
 								<span class="md-badge st-{d.status}">{statusLabel(d.status)}</span>
 								<strong>{d.title}</strong>
-								<span class="hint">{scopeLabel(d)}{d.vote_summary ? ` · ${d.vote_summary}` : ''}</span>
+								<span class="hint">{scopeLabel(d)}{d.vote_summary ? ` · ${formatVoteSummary(d.vote_summary)}` : ''}</span>
 							</a>
 						</li>
 					{/each}

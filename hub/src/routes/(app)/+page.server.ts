@@ -14,10 +14,13 @@ export const load: PageServerLoad = async ({ locals: { env, viewer: v } }) => {
 	const db = env.DB;
 	const { date: today, time: nowTime } = clubNow(env.TIMEZONE);
 
-	const [mine, assignedByMe, upcoming, clubOverdue, shared, checkIns, recentDone, recentMeetings, activeDecisions] = await Promise.all([
+	const [mine, assignedByMe, boardAssignedByMe, upcoming, clubOverdue, shared, checkIns, recentDone, recentMeetings, activeDecisions] = await Promise.all([
 		all<TaskRow>(db, `${TASK_SELECT} WHERE t.assignee_id = ? AND t.status = 'open' ORDER BY t.due_date, t.id`, v.id),
 		canAssign(v)
 			? all<TaskRow>(db, `${TASK_SELECT} WHERE t.assigned_by = ? AND t.assignee_id != ? AND t.status = 'open' ORDER BY t.due_date, t.id LIMIT 300`, v.id, v.id)
+			: Promise.resolve([]),
+		canAssign(v)
+			? boardTasks(db, v.id, { createdBy: v.id, excludeAssignee: v.id, assignedOnly: true, status: 'open' })
 			: Promise.resolve([]),
 		// What hasn't ended yet. A repeating meeting shows once, at its next date that isn't over.
 		all<MeetingRow>(
@@ -65,6 +68,7 @@ export const load: PageServerLoad = async ({ locals: { env, viewer: v } }) => {
 		weekOut: addDays(today, 7),
 		mine: foldDaily(mine),
 		assignedByMe,
+		boardAssignedByMe,
 		groups: await groupStats(db, assignedByMe),
 		upcoming,
 		clubOverdue,

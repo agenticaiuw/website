@@ -1900,7 +1900,7 @@ const TOOLS: ToolEntry[] = [
 	},
 	{
 		name: 'get_decision',
-		description: 'Get full details of a Decision, including its binding rule, rationale, majority status, and every person who agreed, requested a tweak, or disagreed and why.',
+		description: 'Get full details of a Decision, including its binding rule, rationale, majority status, and every person who supported, suggested refinements, or opposed and why.',
 		inputSchema: {
 			type: 'object',
 			properties: { id: { type: 'integer', description: 'Decision ID' } },
@@ -1988,13 +1988,13 @@ const TOOLS: ToolEntry[] = [
 	},
 	{
 		name: 'vote_decision',
-		description: 'Record or update your Agree, Tweak, or Disagree vote on a Decision (written reasoning is required).',
+		description: 'Record or update your Support, Refine, or Oppose vote on a Decision (written reasoning is required).',
 		inputSchema: {
 			type: 'object',
 			properties: {
 				id: { type: 'integer', description: 'Decision ID' },
-				vote: { type: 'string', enum: ['agree', 'tweak', 'disagree'] },
-				reason: { type: 'string', description: 'Required reasoning explaining why you agree, want a tweak, or disagree' }
+				vote: { type: 'string', enum: ['support', 'refine', 'oppose', 'agree', 'tweak', 'disagree'] },
+				reason: { type: 'string', description: 'Required reasoning explaining why you support, want to refine with extra details/nuance, or oppose' }
 			},
 			required: ['id', 'vote', 'reason']
 		},
@@ -2007,7 +2007,7 @@ const TOOLS: ToolEntry[] = [
 	},
 	{
 		name: 'resolve_decision',
-		description: 'Confirm a Proposed Decision into Active (requires majority >50% Agree, or President authority; automatically supersedes replaces_id) or retire/veto a Decision.',
+		description: 'Confirm a Proposed Decision into Active (requires majority >50% Support, or President authority; automatically supersedes replaces_id) or retire/veto a Decision.',
 		inputSchema: {
 			type: 'object',
 			properties: {
