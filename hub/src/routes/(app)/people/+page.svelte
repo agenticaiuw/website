@@ -87,7 +87,7 @@
 			<thead>
 				<tr>
 					<th>Name</th>
-					<th>Titles</th>
+					<th>Title(s)</th>
 					<th>Teams</th>
 					<th class="num">Open</th>
 					<th class="num">Overdue</th>
