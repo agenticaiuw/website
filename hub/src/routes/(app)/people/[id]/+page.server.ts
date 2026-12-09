@@ -4,9 +4,10 @@ import { qualifiedMeetingTitle } from '$lib/meetings';
 import { boardTasks } from '$lib/server/tasks';
 import { todayIn } from '$lib/dates';
 import { all, MEETING_VISIBLE, memberByEmail, memberById, run, TASK_SELECT, TASK_VISIBLE, visible } from '$lib/server/db';
-import { id, isEmail, readForm, str } from '$lib/server/form';
+import { id, isEmail, list, readForm, str } from '$lib/server/form';
+import { splitTitles } from '$lib/ui';
 import { topicForSection } from '$lib/server/knowledge-public';
-import { BOARD_SQL, boardPerson, type BoardRow } from '$lib/server/teams';
+import { BOARD_SQL, boardPerson, deletePerson, type BoardRow } from '$lib/server/teams';
 import { canManageRoles, isExec, isOwner } from '$lib/server/form';
 import { sectionData } from '$lib/server/site';
 import { rebuildWebsiteQuietly } from '$lib/server/website';
@@ -101,6 +102,7 @@ export const load: PageServerLoad = async ({ params, locals: { env, viewer: v } 
 		onBoard,
 		boardHref: boardTopic ? `/handbook/${boardTopic.slug}#board` : '/handbook',
 		canEdit: exec && (!isOwner(row) || isOwner(v)),
+		canRemove: exec && !self && !isOwner(row) && (row.role !== 'exec' || rolesOk),
 		open: foldDaily(tasks.filter((t) => t.status === 'open')),
 		closed: tasks.filter((t) => t.status !== 'open'),
 		meetings: meetings.map((m) => ({ id: m.id, title: labelMeeting(m), date: m.date, status: m.status })),
@@ -119,7 +121,7 @@ export const load: PageServerLoad = async ({ params, locals: { env, viewer: v } 
 };
 
 export const actions: Actions = {
-	default: async ({ params, request, locals: { env, viewer: v } }) => {
+	save: async ({ params, request, locals: { env, viewer: v } }) => {
 		if (!isExec(v)) redirect(303, '/?error=forbidden');
 		const person = await memberById(env.DB, id(params.id) ?? 0);
 		if (!person) error(404, 'Not found');
@@ -129,7 +131,12 @@ export const actions: Actions = {
 		const email = str(form.email, 200).toLowerCase();
 		// The role field is left out of the form for execs who can't change roles.
 		const role: Role = form.role === undefined ? person.role : str(form.role) === 'exec' ? 'exec' : 'member';
-		const title = form.title === undefined ? person.title : str(form.title, 80);
+		const title =
+			form.titles_present === '1'
+				? splitTitles(list(form.title).join(',')).join(', ').slice(0, 240)
+				: form.title === undefined
+					? person.title
+					: splitTitles(str(form.title, 240)).join(', ').slice(0, 240);
 		const active = str(form.active) === '1' ? 1 : 0;
 		if (!name) redirect(303, `${back}?error=missing`);
 		if (!isEmail(email)) redirect(303, `${back}?error=email`);
@@ -171,5 +178,15 @@ export const actions: Actions = {
 		if (linkedin !== (person.linkedin ?? '')) await rebuildWebsiteQuietly(env);
 		if (!active) await run(env.DB, 'DELETE FROM sessions WHERE member_id = ?', person.id);
 		redirect(303, `${back}?ok=saved`);
+	},
+	remove: async ({ params, locals: { env, viewer: v } }) => {
+		if (!isExec(v)) redirect(303, '/?error=forbidden');
+		const person = await memberById(env.DB, id(params.id) ?? 0);
+		if (!person) error(404, 'Not found');
+		if (person.id === v.id) redirect(303, `/people/${person.id}?error=self`);
+		if (isOwner(person)) redirect(303, `/people/${person.id}?error=owner`);
+		if (person.role === 'exec' && !(await canManageRoles(env.DB, v))) redirect(303, `/people/${person.id}?error=owner`);
+		await deletePerson(env.DB, person.id, v.id);
+		redirect(303, '/people?ok=deleted');
 	}
 };

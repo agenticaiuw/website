@@ -4,8 +4,7 @@
 	import KnowledgeFields from '$lib/components/KnowledgeFields.svelte';
 	import Field from '$lib/components/Field.svelte';
 	import PageHead from '$lib/components/PageHead.svelte';
-	import { isOwner } from '$lib/perm';
-	import { attendanceRate, pct, teamTone, type BoardPerson, type PersonTeamRole } from '$lib/ui';
+	import { attendanceRate, pct, personTitles, teamTone, type PersonTeamRole } from '$lib/ui';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form?: ActionData } = $props();
@@ -14,25 +13,6 @@
 			? data.rows.reduce((s, r) => ({ open: s.open + r.open, overdue: s.overdue + r.overdue, people: s.people + (r.overdue ? 1 : 0) }), { open: 0, overdue: 0, people: 0 })
 			: { open: 0, overdue: 0, people: 0 }
 	);
-
-	let editPerson = $state<BoardPerson | null>(null);
-	let titleDialog = $state<HTMLDialogElement | null>(null);
-
-	function openEditTitles(person: BoardPerson) {
-		editPerson = person;
-		requestAnimationFrame(() => titleDialog?.showModal());
-	}
-
-	function personTitles(clubTitle: string, roles: PersonTeamRole[] = []): string[] {
-		const out: string[] = [];
-		const c = clubTitle.trim();
-		if (c) out.push(c);
-		for (const tr of roles) {
-			const t = tr.title.trim();
-			if (t && t.toLowerCase() !== c.toLowerCase()) out.push(roles.length > 1 ? `${t} (${tr.team_name})` : t);
-		}
-		return out;
-	}
 </script>
 
 {#snippet teamTags(roles: PersonTeamRole[] = [])}
@@ -52,13 +32,13 @@
 	<ul class="roster">
 		{#each data.roster as r (r.id)}
 			{@const titles = personTitles(r.title, r.team_roles)}
-			<li>
-				<div class="p-roster-main">
-					<a href="/people/{r.id}">{r.name}</a>
-					{#if r.is_owner}<span class="tag exec">Owner</span>{:else if r.role === 'exec'}<span class="tag exec">Exec</span>{:else if r.is_lead}<span class="tag lead">Lead</span>{/if}
-					{#each titles as ttl}<span class="tag">{ttl}</span>{/each}
-					{#if r.major}<span class="muted small">{r.major}</span>{/if}
+			<li class="p-card">
+				<div class="p-name-row">
+					<a class="p-name-link" href="/people/{r.id}">{r.name}</a>
+					{#if r.role === 'exec'}<span class="tag exec">Exec</span>{:else if r.is_lead}<span class="tag lead">Lead</span>{/if}
 				</div>
+				{#if titles.length}<div class="p-card-titles">{titles.join(' · ')}</div>{/if}
+				{#if r.major}<div class="muted small">{r.major}</div>{/if}
 				{#if r.team_roles.length}{@render teamTags(r.team_roles)}{/if}
 			</li>
 		{/each}
@@ -96,40 +76,6 @@
 		</div>
 	</dialog>
 
-	<dialog id="edit-titles-dialog" class="members-dialog" aria-labelledby="edit-titles-title" bind:this={titleDialog} use:backdropClose onclose={() => (editPerson = null)}>
-		{#if editPerson}
-			{@const ep = editPerson}
-			<div class="members-dialog-content stack">
-				<header>
-					<h2 id="edit-titles-title">{ep.name}</h2>
-					<form method="dialog"><button class="btn small">Close</button></form>
-				</header>
-				<form method="post" action="/people?/editTitles" class="stack">
-					<input type="hidden" name="member_id" value={ep.id} />
-					<Field label="Club title">
-						<input name="title" maxlength={80} value={ep.title} />
-					</Field>
-					{#if (ep.team_roles ?? []).length > 0}
-						<div class="stack" style="gap: 10px;">
-							{#each ep.team_roles ?? [] as tr (tr.team_id)}
-								<div class="p-edit-team">
-									<Field label="{tr.team_name} title">
-										<input name="team_title_{tr.team_id}" maxlength={80} value={tr.title} />
-									</Field>
-									{#if ep.role !== 'exec' && tr.team_kind !== 'exec'}
-										<input type="hidden" name="team_lead_present_{tr.team_id}" value="1" />
-										<label class="check"><input type="checkbox" name="team_lead_{tr.team_id}" value="1" checked={!!tr.is_lead} /> Lead</label>
-									{/if}
-								</div>
-							{/each}
-						</div>
-					{/if}
-					<div><button class="btn primary">Save</button></div>
-				</form>
-			</div>
-		{/if}
-	</dialog>
-
 	<div class="stats">
 		<div class="stat"><span class="stat-value">{data.rows.length}</span><span class="stat-label">People</span></div>
 		<div class="stat"><span class="stat-value">{totals.open}</span><span class="stat-label">Open tasks</span></div>
@@ -137,11 +83,11 @@
 		<div class="stat" class:bad={totals.people > 0}><span class="stat-value">{totals.people}</span><span class="stat-label">People with overdue work</span></div>
 	</div>
 	<div class="table-wrap">
-		<table class="table board">
+		<table class="table board people-table">
 			<thead>
 				<tr>
 					<th>Name</th>
-					<th>Title</th>
+					<th>Titles</th>
 					<th>Teams</th>
 					<th class="num">Open</th>
 					<th class="num">Overdue</th>
@@ -153,32 +99,26 @@
 			<tbody>
 				{#each data.rows as r (r.id)}
 					{@const titles = personTitles(r.title, r.team_roles)}
-					{@const canEditRow = !r.is_owner || isOwner(data.viewer)}
 					<tr class={r.active ? '' : 'inactive'}>
-						<td>
+						<td class="p-name-cell">
 							<div class="p-name-row">
-								<a href="/people/{r.id}">{r.name}</a>
-								{#if r.is_owner}<span class="tag exec">Owner</span>{:else if r.role === 'exec'}<span class="tag exec">Exec</span>{:else if r.is_lead}<span class="tag lead">Lead</span>{/if}
+								<a class="p-name-link" href="/people/{r.id}">{r.name}</a>
+								{#if r.role === 'exec'}<span class="tag exec">Exec</span>{:else if r.is_lead}<span class="tag lead">Lead</span>{/if}
 								{#if !r.active}<span class="tag">Inactive</span>{/if}
 							</div>
-							<div class="muted small">{r.email}</div>
-							{#if r.major}<div class="muted small">{r.major}</div>{/if}
+							<div class="muted small p-email">{r.email}</div>
+							{#if r.major}<div class="muted small p-major">{r.major}</div>{/if}
 						</td>
 						<td class="p-title-cell">
-							<div class="p-title-wrap">
-								{#if titles.length}
-									<div class="p-titles">
-										{#each titles as ttl}<span class="p-title-text">{ttl}</span>{/each}
-									</div>
-								{:else}
-									<span class="muted">—</span>
-								{/if}
-								{#if canEditRow}
-									<button type="button" class="link-btn small p-edit-btn" onclick={() => openEditTitles(r)}>Edit</button>
-								{/if}
-							</div>
+							{#if titles.length}
+								<div class="p-titles">
+									{#each titles as ttl}<span class="p-title-text">{ttl}</span>{/each}
+								</div>
+							{:else}
+								<span class="muted">—</span>
+							{/if}
 						</td>
-						<td class="small">{@render teamTags(r.team_roles)}</td>
+						<td class="p-teams-cell small">{@render teamTags(r.team_roles)}</td>
 						<td class="num"><a href="/tasks?assignee={r.id}">{r.open}</a></td>
 						<td class="num{r.overdue ? ' bad' : ''}"><a href="/tasks?status=overdue&assignee={r.id}">{r.overdue}</a></td>
 						<td class="num"><a href="/tasks?status=done&assignee={r.id}">{r.done}</a></td>
@@ -205,16 +145,20 @@
 {/if}
 
 <style>
-	.p-name-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
-	.p-name-row .tag { margin-left: 0; }
-	.p-roster-main { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
-	.p-roster-main .tag { margin-left: 0; }
-	.p-teams { display: flex; flex-wrap: wrap; gap: 4px; }
+	.people-table th.num, .people-table td.num { padding: 11px 10px; width: 1%; white-space: nowrap; }
+	.people-table th:last-child, .people-table td:last-child { padding-right: 16px; }
+	.p-name-cell { min-width: 195px; }
+	.p-title-cell { min-width: 165px; }
+	.p-teams-cell { min-width: 125px; }
+	.p-name-row { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; }
+	.p-name-link { font-weight: 500; white-space: nowrap; }
+	.p-name-row .tag { margin-left: 0; flex: none; }
+	.p-email { overflow-wrap: break-word; }
+	.p-major { overflow-wrap: normal; word-break: normal; }
+	.p-card { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; }
+	.p-card-titles { font-size: 13px; color: var(--fg); line-height: 1.35; }
+	.p-teams { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
 	.p-teams .tag { margin-left: 0; }
-	.p-title-wrap { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
-	.p-titles { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-	.p-title-text { font-size: 13.5px; color: var(--fg); line-height: 1.35; }
-	.p-edit-btn { flex: none; opacity: 0.65; }
-	tr:hover .p-edit-btn, .p-edit-btn:focus-visible { opacity: 1; }
-	.p-edit-team { display: grid; gap: 6px; padding-top: 8px; border-top: 1px solid var(--line); }
+	.p-titles { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+	.p-title-text { font-size: 13.5px; color: var(--fg); line-height: 1.35; overflow-wrap: normal; word-break: normal; }
 </style>

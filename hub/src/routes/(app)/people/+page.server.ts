@@ -1,13 +1,12 @@
 import { redirect } from '@sveltejs/kit';
 import { todayIn } from '$lib/dates';
-import { canRunBusiness, isExec, isOwner } from '$lib/perm';
-import { all, memberById, run, teams } from '$lib/server/db';
-import { id, isEmail, readForm, str } from '$lib/server/form';
+import { canRunBusiness, isExec } from '$lib/perm';
+import { all, teams } from '$lib/server/db';
+import { canManageRoles, id, isEmail, readForm, str } from '$lib/server/form';
 import { saveStandalonePublicField, standalonePublicField } from '$lib/server/knowledge-public';
-import { liveValues } from '$lib/server/website';
-import { addPerson, addToTeam, BOARD_SQL, boardPerson, type BoardRow } from '$lib/server/teams';
-import { canManageRoles } from '$lib/server/form';
 import { notifyTeamAdded } from '$lib/server/reminders';
+import { addPerson, addToTeam, BOARD_SQL, boardPerson, type BoardRow } from '$lib/server/teams';
+import { liveValues } from '$lib/server/website';
 import type { BoardPerson } from '$lib/ui';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -56,37 +55,6 @@ export const load: PageServerLoad = async ({ url, locals: { env, viewer: v } }) 
 
 export const actions: Actions = {
 	publicFields: ({ request, locals: { env, viewer } }) => saveStandalonePublicField(request, env, viewer, 'board', '/people'),
-	editTitles: async ({ request, locals: { env, viewer: v } }) => {
-		if (!isExec(v)) redirect(303, '/?error=forbidden');
-		const form = await readForm(request);
-		const memberId = id(form.member_id);
-		const person = memberId ? await memberById(env.DB, memberId) : null;
-		if (!person) redirect(303, '/people?error=missing');
-		if (isOwner(person) && !isOwner(v)) redirect(303, '/people?error=owner');
-		const clubTitle = str(form.title, 80);
-		const stmts: D1PreparedStatement[] = [
-			env.DB.prepare('UPDATE members SET title = ? WHERE id = ?').bind(clubTitle, person.id)
-		];
-		const memberships = await all<{ team_id: number; kind: string }>(
-			env.DB,
-			'SELECT x.team_id, t.kind FROM team_members x JOIN teams t ON t.id = x.team_id WHERE x.member_id = ? AND t.archived = 0',
-			person.id
-		);
-		for (const tm of memberships) {
-			const titleKey = `team_title_${tm.team_id}`;
-			if (form[titleKey] !== undefined) {
-				const tTitle = str(form[titleKey], 80);
-				if (person.role !== 'exec' && tm.kind !== 'exec' && form[`team_lead_present_${tm.team_id}`] === '1') {
-					const isLead = str(form[`team_lead_${tm.team_id}`]) === '1' ? 1 : 0;
-					stmts.push(env.DB.prepare('UPDATE team_members SET title = ?, is_lead = ? WHERE team_id = ? AND member_id = ?').bind(tTitle, isLead, tm.team_id, person.id));
-				} else {
-					stmts.push(env.DB.prepare('UPDATE team_members SET title = ? WHERE team_id = ? AND member_id = ?').bind(tTitle, tm.team_id, person.id));
-				}
-			}
-		}
-		await env.DB.batch(stmts);
-		redirect(303, '/people?ok=saved');
-	},
 	add: async ({ request, locals: { env, viewer: v } }) => {
 		if (!isExec(v)) redirect(303, '/?error=forbidden');
 		const form = await readForm(request);

@@ -90,6 +90,36 @@ export async function addToTeam(db: D1Database, teamId: number, memberId: number
 	return !was.length;
 }
 
+/** Permanently removes a member from the Hub, clearing non-cascading FKs while preserving club history and board cards. */
+export async function deletePerson(db: D1Database, memberId: number, actorId: number): Promise<void> {
+	const steps: [string, unknown[]][] = [
+		['UPDATE tasks SET club_needs_response = NULL WHERE club_needs_response = ?', [memberId]],
+		['DELETE FROM club_needs_responses WHERE member_id = ?', [memberId]],
+		['DELETE FROM tasks WHERE assignee_id = ?', [memberId]],
+		['UPDATE tasks SET assigned_by = NULL WHERE assigned_by = ?', [memberId]],
+		['UPDATE task_activity SET member_id = NULL WHERE member_id = ?', [memberId]],
+		['UPDATE board_tasks SET created_by = ? WHERE created_by = ?', [actorId, memberId]],
+		['DELETE FROM board_task_reminders WHERE member_id = ?', [memberId]],
+		['DELETE FROM board_task_activity WHERE member_id = ?', [memberId]],
+		['UPDATE meetings SET created_by = NULL WHERE created_by = ?', [memberId]],
+		['UPDATE forms SET created_by = NULL WHERE created_by = ?', [memberId]],
+		['UPDATE archived_site_content_versions SET edited_by = NULL WHERE edited_by = ?', [memberId]],
+		['UPDATE decisions SET owner_id = CASE WHEN owner_id = ?1 THEN NULL ELSE owner_id END, decided_by = CASE WHEN decided_by = ?1 THEN NULL ELSE decided_by END, created_by = CASE WHEN created_by = ?1 THEN NULL ELSE created_by END WHERE owner_id = ?1 OR decided_by = ?1 OR created_by = ?1', [memberId]],
+		['UPDATE decision_history SET changed_by = NULL WHERE changed_by = ?', [memberId]],
+		['UPDATE kb_structure_revisions SET edited_by = NULL WHERE edited_by = ?', [memberId]],
+		['DELETE FROM member_passkeys WHERE member_id = ?', [memberId]],
+		['DELETE FROM passkey_challenges WHERE member_id = ?', [memberId]]
+	];
+	for (const [sql, params] of steps) {
+		try {
+			await db.prepare(sql).bind(...params).run();
+		} catch (e) {
+			if (!/no such table/i.test(String(e))) throw e;
+		}
+	}
+	await run(db, 'DELETE FROM members WHERE id = ? AND is_owner = 0', memberId);
+}
+
 export const teamBack = (_request: Request, teamId: number | null, tab?: string) => (teamId ? `/teams/${teamId}?${tab ? `tab=${tab}&` : ''}ok=saved` : '/?ok=saved');
 
 export type JoinTeam = { id: number; name: string };

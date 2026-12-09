@@ -114,6 +114,35 @@ export function teamTone(name: string, kind?: string): string {
 	return FALLBACK_TONES[h % FALLBACK_TONES.length];
 }
 
+export function splitTitles(raw?: string | null): string[] {
+	const seen = new Set<string>();
+	const out: string[] = [];
+	for (const part of String(raw ?? '').split(/[,\n]+/)) {
+		const clean = part.trim();
+		const key = clean.toLowerCase();
+		if (clean && !seen.has(key)) {
+			seen.add(key);
+			out.push(clean);
+		}
+	}
+	return out;
+}
+
+export function personTitles(clubTitle?: string | null, roles: PersonTeamRole[] = []): string[] {
+	const out = splitTitles(clubTitle);
+	const seen = new Set(out.map((t) => t.toLowerCase()));
+	const projectRoles = roles.filter((r) => r.team_kind !== 'exec');
+	for (const tr of roles) {
+		for (const t of splitTitles(tr.title)) {
+			const key = t.toLowerCase();
+			if (seen.has(key)) continue;
+			seen.add(key);
+			out.push(projectRoles.length > 1 && tr.team_kind !== 'exec' ? `${t} (${tr.team_name})` : t);
+		}
+	}
+	return out;
+}
+
 export const OUTREACH_SCOPES = ['UW', 'External'] as const;
 export const OUTREACH_TYPES_BY_SCOPE: Record<'UW' | 'External', readonly string[]> = {
 	UW: ['Grant', 'Office / Dept', 'Club', 'Person'],

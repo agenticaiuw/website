@@ -223,7 +223,6 @@
 				<div class="nav-section"><span class="nav-section-label">All teams</span></div>
 				{#each otherTeams as t (t.id)}{@render teamLink(t, 'nav-other-team')}{/each}
 			{/if}
-			<img class="side-badge" src="/badge-wave.svg" alt="" width="68" height="63" />
 		</nav>
 		<div class="who">
 			<button type="button" class="who-btn" class:is-open={openMenu === 'who'} bind:this={whoBtn} aria-haspopup="menu" aria-expanded={openMenu === 'who'} aria-controls="who-menu" title={viewer.name} onclick={() => toggleMenu('who')}>

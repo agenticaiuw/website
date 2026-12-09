@@ -26,8 +26,8 @@
 
 	let { data, backlinks = [] }: { data: TeamPageData & { viewer: Viewer }; backlinks?: Backlink[] } = $props();
 	const v = $derived(data.viewer), team = $derived(data.team), selected = $derived(data.selected), tab = $derived(data.tab);
-	const execs = $derived(data.members.filter((m) => m.role === 'exec'));
-	const leads = $derived(data.members.filter((m) => m.role !== 'exec' && !!m.is_lead));
+	const bookingFor = (name: string) => data.about?.bookings.find((b) => b.name && b.name.toLowerCase() === name.toLowerCase())?.url ?? '';
+	const fallbackCalUrl = $derived(data.about?.bookings.find((b) => !b.name)?.url || (!data.about?.bookings.length && team.cal_url) || '');
 	const netId = $derived(netIds(data.members));
 	const onSubteam = (sid: number) => data.members.filter((m) => data.subRoster.some((r) => r.subteam_id === sid && r.member_id === m.id));
 	const inSubteam = (sid: number, mid: number) => data.subRoster.some((r) => r.subteam_id === sid && r.member_id === mid);
@@ -402,24 +402,15 @@
 			</div>
 		{:else if tab === 'members'}
 			<div class="stack">
-				{#if team.id > 0 && (execs.length || leads.length)}
-					<div class="tp-row" style="gap: 6px 18px; font-size: 0.92rem;">
-						{#if execs.length}<span><span class="muted">{team.kind === 'exec' ? 'Execs' : execs.length === 1 ? 'Head' : 'Heads'}:</span> {#each execs as m, i}{#if i > 0}{', '}{/if}<a href="/people/{m.id}">{m.name}</a>{/each}</span>{/if}
-						{#if leads.length}<span><span class="muted">{leads.length === 1 ? 'Lead' : 'Leads'}:</span> {#each leads as m, i}{#if i > 0}{', '}{/if}<a href="/people/{m.id}">{m.name}</a>{/each}</span>{/if}
-						{#if data.about?.bookings.length}
-							{#each data.about.bookings as b}<a class="link-btn small" href={b.url} target="_blank" rel="noopener noreferrer">{data.about.bookings.length === 1 ? 'Office hours ↗' : `${b.name} office hours ↗`}</a>{/each}
-						{:else if team.cal_url}
-							<a class="link-btn small" href={team.cal_url} target="_blank" rel="noopener noreferrer">Office hours ↗</a>
-						{/if}
-					</div>
-				{/if}
-
 				{#if team.kind !== 'exec' && team.id > 0}<SubteamCards root={data.root} subteams={data.subteams} members={data.members} subRoster={data.subRoster} editable={data.editable} />{/if}
 
 				<section class="card stack">
 					<header class="tp-head">
 						<h2 class="section-title">People <span class="count">{data.members.length}</span></h2>
-						{#if data.canAddMember}<button type="button" class="link-btn small" onclick={() => (addingNewPerson = !addingNewPerson)}>{addingNewPerson ? 'Pick existing' : '+ New person'}</button>{/if}
+						<div class="tp-row">
+							{#if fallbackCalUrl}<a class="link-btn small" href={fallbackCalUrl} target="_blank" rel="noopener noreferrer">Office hours ↗</a>{/if}
+							{#if data.canAddMember}<button type="button" class="link-btn small" onclick={() => (addingNewPerson = !addingNewPerson)}>{addingNewPerson ? 'Pick existing' : '+ New person'}</button>{/if}
+						</div>
 					</header>
 					{#if data.canAddMember && (addingNewPerson || data.availablePeople.length)}
 						<form method="post" action="{data.root}?/addMember" class="tp-row">
@@ -436,9 +427,13 @@
 					{#if data.members.length}
 						<ul class="team-members">
 							{#each data.members as m (m.id)}
+								{@const cal = bookingFor(m.name)}
 								<li class="tp-head">
-									<div class="tp-row"><a href="/people/{m.id}">{m.name}</a>{#if m.title}<span class="muted team-title">{m.title}</span>{/if}{#if m.role === 'exec'}<span class="tag exec">Exec</span>{:else if m.is_lead}<span class="tag lead">Lead</span>{/if}{#if m.can_manage_page && m.role !== 'exec'}<span class="tag">Page editor</span>{/if}</div>
-									{#if m.available_hours != null}<span class="hint">{m.available_hours} h/wk</span>{/if}
+									<div class="tp-row"><a href="/people/{m.id}">{m.name}</a>{#if m.title}<span class="muted team-title">{m.title}</span>{/if}{#if m.role === 'exec'}<span class="tag exec">Exec</span>{:else if m.is_lead}<span class="tag lead">Lead</span>{/if}</div>
+									<div class="tp-row">
+										{#if cal}<a class="link-btn small" href={cal} target="_blank" rel="noopener noreferrer">Office hours ↗</a>{/if}
+										{#if m.available_hours != null}<span class="hint">{m.available_hours} h/wk</span>{/if}
+									</div>
 								</li>
 							{/each}
 						</ul>
