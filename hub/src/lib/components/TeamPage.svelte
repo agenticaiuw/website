@@ -3,6 +3,7 @@
 	import { backdropClose, opensDialog, peopleList } from '$lib/actions.js';
 	import { formatDate, formatTimestamp } from '$lib/dates';
 	import { statusLabel } from '$lib/decisions';
+	import { parseDocTabs } from '$lib/doc-html';
 	import { isExec } from '$lib/perm';
 	import type { Backlink } from '$lib/server/knowledge';
 	import type { TeamPageData, TeamTab } from '$lib/server/teams';
@@ -37,7 +38,9 @@
 	let selectedFolder = $state(''), creatingFolder = $state(false), newFolderName = $state('');
 	let uploading = $state(false), uploadProgress = $state(''), uploadError = $state(''), uploadGroup = $state('');
 	let fileInput = $state<HTMLInputElement | null>(null), selectedPhotos = $state<string[]>([]), groupDraft = $state('');
-	let renamingGroup = $state<string | null>(null), renameDraft = $state(''), addingNewPerson = $state(false);
+	let renamingGroup = $state<string | null>(null), renameDraft = $state(''), addingNewPerson = $state(false), docTabId = $state('');
+	const docTabs = $derived(parseDocTabs(data.about?.page?.body ?? ''));
+	const activeDocTab = $derived(docTabs.find((x) => x.id === docTabId) ?? docTabs[0]);
 	$effect(() => { selectedFolder = data.activeFolder ?? ''; });
 
 	const visibleTeamFiles = $derived(selectedFolder ? data.teamFiles.filter((f) => f.folder === selectedFolder) : data.teamFiles);
@@ -222,7 +225,16 @@
 									{/if}
 								</div>
 							</header>
-							{#if data.about?.page?.body}<Markdown text={data.about.page.body} />{/if}
+							{#if data.about?.page?.body}
+								{#if docTabs.length > 1}
+									<nav class="seg tp-doc-tabs" aria-label="Document tabs">
+										{#each docTabs as dt (dt.id)}
+											<button type="button" class:on={dt.id === activeDocTab?.id} onclick={() => (docTabId = dt.id)}>{dt.title}</button>
+										{/each}
+									</nav>
+								{/if}
+								<Markdown text={activeDocTab?.body ?? ''} />
+							{/if}
 						</article>
 					{/if}
 
@@ -469,4 +481,7 @@
 	.tp-pmeta { padding: 10px; display: grid; gap: 5px; }
 	.tp-pname { font-size: 0.84rem; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 	.tp-frow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+	.tp-doc-tabs { margin: 8px 0 12px; display: inline-flex; flex-wrap: wrap; gap: 2px; }
+	.tp-doc-tabs button { border: 0; background: transparent; color: var(--muted); font: 500 0.84rem/1.2 var(--sans); padding: 5px 10px; border-radius: 7px; cursor: pointer; }
+	.tp-doc-tabs button.on { background: var(--raised); color: var(--fg); font-weight: 600; }
 </style>

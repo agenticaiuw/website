@@ -5,6 +5,7 @@ import { addDays } from '$lib/dates';
 import { all, first, groupStats, run, TASK_COUNT, MEETING_EXPECTED, MEETING_SELECT, MEETING_VISIBLE, TASK_SELECT, visible } from '$lib/server/db';
 import { activeDecisionsForHome } from '$lib/server/decisions';
 import { readForm, str } from '$lib/server/form';
+import { loadKbConfig } from '$lib/server/kb-structure';
 import { clubNow, meetingTiming, notOver, openCheckIns } from '$lib/server/meetings';
 import { canAssign, isExec } from '$lib/perm';
 import { foldDaily } from '$lib/tasks';
@@ -20,7 +21,7 @@ export const load: PageServerLoad = async ({ locals: { env, viewer: v } }) => {
 	};
 	const nowMin = toMin(nowTime);
 
-	const [mine, assignedByMe, boardAssignedByMe, upcoming, clubOverdue, shared, checkIns, recentDone, recentMeetings, activeDecisions] = await Promise.all([
+	const [mine, assignedByMe, boardAssignedByMe, upcoming, clubOverdue, shared, checkIns, recentDone, recentMeetings, activeDecisions, kbConfig] = await Promise.all([
 		all<TaskRow>(db, `${TASK_SELECT} WHERE t.assignee_id = ? AND t.status = 'open' ORDER BY t.due_date, t.id`, v.id),
 		canAssign(v)
 			? all<TaskRow>(db, `${TASK_SELECT} WHERE t.assigned_by = ? AND t.assignee_id != ? AND t.status = 'open' ORDER BY t.due_date, t.id LIMIT 300`, v.id, v.id)
@@ -50,7 +51,8 @@ export const load: PageServerLoad = async ({ locals: { env, viewer: v } }) => {
 			today,
 			nowTime
 		),
-		activeDecisionsForHome(db, v, 6)
+		activeDecisionsForHome(db, v, 6),
+		loadKbConfig(db).catch(() => null)
 	]);
 
 	// Meetings this week the viewer is expected at and hasn't written an update for.
@@ -97,7 +99,8 @@ export const load: PageServerLoad = async ({ locals: { env, viewer: v } }) => {
 		checkIns,
 		recentDone,
 		recentMeetings,
-		activeDecisions
+		activeDecisions,
+		kbAreas: kbConfig?.sectionOrder ?? ['Project & teams', 'The club', 'Operations & governance']
 	};
 };
 

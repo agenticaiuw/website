@@ -1,18 +1,18 @@
 import { formatDate } from '../dates.ts';
-import { docToPlainText, isRichHtml } from '../doc-html.ts';
+import { docTabsToMarkdown, docToPlainText, isRichHtml } from '../doc-html.ts';
 import { isExec } from '../perm.ts';
 import { diffHunks, diffLines, fillLive, hasLive, type DiffHunk, type Live } from '../site.ts';
 import type { Viewer } from '../types.ts';
 import { all, first, MEETING_VISIBLE, nowIso, run, visible } from './db.ts';
 
 export type Audience = 'members' | 'execs';
-export type KbPage = { id: number; slug: string; title: string; area: string; team_id: number | null; audience: Audience; sort: number; has_social_calendar?: number };
+export type KbPage = { id: number; slug: string; title: string; area: string; team_id: number | null; audience: Audience; sort: number; has_social_calendar?: number; created_by?: number | null };
 export type KbVersion = { id: number; body: string; edited_at: string; note: string; name: string | null };
 export type CommitStatus = 'verified' | 'legacy' | 'invalid';
 export type CommitEntry = { id: number; shortHash: string; commitHash: string; parentHash: string; status: CommitStatus; edited_at: string; edited_by: number | null; name: string | null; note: string; added: number; removed: number; hunks: DiffHunk[] };
 export type CommitResult = { ok: true; id: number; commitHash: string } | { ok: false; reason: 'stale' };
 
-const PAGE = 'SELECT id, slug, title, area, team_id, audience, sort, has_social_calendar FROM kb_pages';
+const PAGE = 'SELECT id, slug, title, area, team_id, audience, sort, has_social_calendar, created_by FROM kb_pages';
 const PAGE_FALLBACK = 'SELECT id, slug, title, area, team_id, audience, sort FROM kb_pages';
 const VERSION = 'SELECT v.id, v.body, v.edited_at, v.note, m.name FROM kb_versions v LEFT JOIN members m ON m.id = v.edited_by';
 const enc = new TextEncoder();
@@ -34,9 +34,11 @@ export const versionById = (db: D1Database, pageId: number, id: number) => first
 export const history = (db: D1Database, pageId: number) =>
 	all<Omit<KbVersion, 'body'>>(db, 'SELECT v.id, v.edited_at, v.note, m.name FROM kb_versions v LEFT JOIN members m ON m.id = v.edited_by WHERE v.page_id = ? ORDER BY v.id DESC LIMIT 50', pageId);
 
-export async function canEdit(db: D1Database, v: Viewer, p: Pick<KbPage, 'team_id' | 'audience'>) {
+export async function canEdit(db: D1Database, v: Viewer, p: Pick<KbPage, 'team_id' | 'audience' | 'created_by'>) {
 	if (isExec(v)) return true;
-	if (p.team_id == null || p.audience !== 'members') return false;
+	if (p.audience !== 'members') return false;
+	if (p.created_by != null && p.created_by === v.id) return true;
+	if (p.team_id == null) return false;
 	return v.leadOf.has(p.team_id) || !!(await first(db, 'SELECT 1 FROM team_members WHERE team_id = ? AND member_id = ? AND can_manage_page = 1', p.team_id, v.id));
 }
 
@@ -62,7 +64,7 @@ export async function knowledgeText(db: D1Database, exec: boolean, values: (db: 
 	const rows = await all<{ title: string; area: string; audience: Audience; body: string | null; team_id: number | null }>(db, "SELECT p.title, p.area, p.audience, p.team_id, (SELECT body FROM kb_versions WHERE page_id = p.id ORDER BY id DESC LIMIT 1) AS body FROM kb_pages p LEFT JOIN teams t ON t.id = p.team_id WHERE p.removed_at = '' AND (p.audience = 'members' OR ?1) AND (p.team_id IS NULL OR (t.archived = 0 AND (t.kind != 'exec' OR ?1))) ORDER BY p.sort, p.title", exec ? 1 : 0);
 	const live = rows.some((r) => hasLive(r.body) || r.team_id != null) ? await values(db) : {};
 	return rows.map((r) => {
-		const raw = r.body?.trim() ?? '';
+		const raw = docTabsToMarkdown(r.body?.trim() ?? '');
 		const overview = r.team_id != null && !raw.includes(`{{team_overview:${r.team_id}}}`) ? (live[`team_overview:${r.team_id}`] ?? '') : '';
 		const content = [overview, raw ? fillLive(raw, live) : ''].filter(Boolean).join('\n\n');
 		return content ? `# ${r.title}${r.audience === 'execs' ? ' (execs only)' : ''}\n${r.area ? `Section: ${r.area}\n` : ''}\n${content}` : '';

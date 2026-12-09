@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { attendanceAutosave, opensDialog } from '$lib/actions.js';
+	import { attendanceAutosave, backdropClose, opensDialog } from '$lib/actions.js';
 	import BoardTaskList from '$lib/components/BoardTaskList.svelte';
 	import Field from '$lib/components/Field.svelte';
 	import MeetingList from '$lib/components/MeetingList.svelte';
@@ -7,6 +7,7 @@
 	import TaskList from '$lib/components/TaskList.svelte';
 	import { formatDate, formatTimeRange } from '$lib/dates';
 	import { scopeLabel, statusLabel } from '$lib/decisions';
+	import { isExec } from '$lib/perm';
 	import { collapseTasks } from '$lib/ui';
 	import type { PageData } from './$types';
 
@@ -28,8 +29,31 @@
 	title={`Hi, ${v.name.split(' ')[0]}`}
 	sub={openCount ? `${openCount} open task${openCount === 1 ? '' : 's'}${overdueCount ? `, ${overdueCount} overdue` : ''}` : undefined}
 >
-	{#snippet actions()}<a class="btn primary" href="/tasks/new">New task</a>{/snippet}
+	{#snippet actions()}
+		<button type="button" class="btn" aria-haspopup="dialog" aria-controls="new-doc" use:opensDialog={'new-doc'}>New document</button>
+		<a class="btn primary" href="/tasks/new">New task</a>
+	{/snippet}
 </PageHead>
+
+<dialog id="new-doc" class="members-dialog" aria-labelledby="new-doc-title" use:backdropClose>
+	<div class="members-dialog-content stack">
+		<header>
+			<h2 id="new-doc-title">New document</h2>
+			<form method="dialog"><button class="btn small">Close</button></form>
+		</header>
+		<form class="stack" method="post" action="/handbook?/create">
+			<Field label="Title"><input name="title" maxlength={120} required placeholder="Document title" /></Field>
+			<Field label="Section">
+				<input name="area" maxlength={60} list="home-kb-areas" value={data.kbAreas[0] ?? 'Project & teams'} />
+				<datalist id="home-kb-areas">{#each data.kbAreas as a}<option value={a}></option>{/each}</datalist>
+			</Field>
+			{#if isExec(v)}
+				<Field label="Access"><select name="audience"><option value="members">Every member</option><option value="execs">Execs only</option></select></Field>
+			{/if}
+			<div><button class="btn primary">Create</button></div>
+		</form>
+	</div>
+</dialog>
 
 {#if data.liveMeetings.length > 0}
 	<div class="stack" style="margin-bottom: 24px;">

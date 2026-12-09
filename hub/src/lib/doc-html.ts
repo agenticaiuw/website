@@ -159,10 +159,59 @@ export const toEditorHtml = (src: string) => { const t = (src ?? '').trim(); ret
 
 export function docToPlainText(src: string): string {
 	const t = (src ?? '').trim();
-	if (!t || !isRichHtml(t)) return t;
+	if (!t) return '';
+	if (hasDocTabs(t)) return parseDocTabs(t).map((tab) => `${tab.title}\n${docToPlainText(tab.body)}`).join('\n\n').trim();
+	if (!isRichHtml(t)) return t;
 	return t
 		.replace(/<li\b[^>]*data-checked="true"[^>]*>/gi, '\n☑ ').replace(/<li\b[^>]*data-checked="false"[^>]*>/gi, '\n☐ ').replace(/<li\b[^>]*>/gi, '\n• ')
 		.replace(/<br\s*\/?>/gi, '\n').replace(/<hr\s*\/?>/gi, '\n---\n').replace(/<\/(?:p|div|h[1-6]|blockquote|li|ul|ol)>/gi, '\n').replace(/<[^>]+>/g, '')
 		.replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
 		.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+export type DocTab = { id: string; title: string; body: string };
+
+const TAB_LINE = /^<!--\s*tab:\s*(.+?)\s*-->$/gm;
+export const hasDocTabs = (raw: string) => /^<!--\s*tab:\s*.+?\s*-->$/m.test(raw ?? '');
+
+function tabSlug(title: string, used: Set<string>, fallback: number): string {
+	const base = title.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || `tab-${fallback}`;
+	let id = base;
+	for (let n = 2; used.has(id); n++) id = `${base}-${n}`;
+	used.add(id);
+	return id;
+}
+
+export function parseDocTabs(raw: string): DocTab[] {
+	const src = (raw ?? '').replace(/\r\n?/g, '\n');
+	const matches = [...src.matchAll(TAB_LINE)];
+	if (!matches.length) return [{ id: 'main', title: 'Main', body: src }];
+	const used = new Set<string>(), tabs: DocTab[] = [];
+	const pre = src.slice(0, matches[0].index ?? 0).trim();
+	if (pre) tabs.push({ id: tabSlug('Overview', used, 1), title: 'Overview', body: pre });
+	matches.forEach((m, i) => {
+		const start = (m.index ?? 0) + m[0].length;
+		const end = i + 1 < matches.length ? (matches[i + 1].index ?? src.length) : src.length;
+		const title = m[1].trim() || `Tab ${tabs.length + 1}`;
+		tabs.push({ id: tabSlug(title, used, tabs.length + 1), title, body: src.slice(start, end).trim() });
+	});
+	return tabs;
+}
+
+export function serializeDocTabs(tabs: DocTab[], forceTabs = false): string {
+	const list = tabs.length ? tabs : [{ id: 'main', title: 'Main', body: '' }];
+	if (!forceTabs && list.length === 1 && list[0].id === 'main') return list[0].body.trim();
+	return list
+		.map((t, i) => `<!-- tab: ${(t.title || `Tab ${i + 1}`).replace(/[\r\n]+/g, ' ').replace(/-->/g, '').trim() || `Tab ${i + 1}`} -->\n${t.body.trim()}`)
+		.join('\n\n');
+}
+
+export function docTabsToMarkdown(raw: string): string {
+	if (!hasDocTabs(raw)) return isRichHtml(raw) ? docToPlainText(raw) : raw;
+	return parseDocTabs(raw)
+		.map((t) => {
+			const text = isRichHtml(t.body) ? docToPlainText(t.body) : t.body.trim();
+			return `## ${t.title}${text ? `\n\n${text}` : ''}`;
+		})
+		.join('\n\n');
 }

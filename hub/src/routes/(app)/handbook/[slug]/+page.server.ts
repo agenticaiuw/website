@@ -3,6 +3,7 @@ import { first, nowIso, run } from '$lib/server/db';
 import { id, readForm, str } from '$lib/server/form';
 import { backlinksFor, canEdit, canRead, commitLog, commitRevision, latestVersion, pageBySlug, repeatedSource, slugify, versionById, type KbPage } from '$lib/server/knowledge';
 import { buildStructureDocument, latestStructureCommit, loadKbConfig, saveLayout } from '$lib/server/kb-structure';
+import { hasDocTabs, isRichHtml, parseDocTabs, sanitizeDocHtml, serializeDocTabs } from '$lib/doc-html';
 import { hasLive } from '$lib/site';
 import { publicFields, savePublicFields, saveTeamWebsiteEntry, socialCalendar, teamWebsiteEntry } from '$lib/server/knowledge-public';
 import { headBookings, loadClubNeedsForm } from '$lib/server/teams';
@@ -80,6 +81,13 @@ export const load: PageServerLoad = async ({ params, url, locals: { env, viewer:
 
 const back = (page: KbPage, q = '') => `/handbook/${page.slug}${q}`;
 
+const cleanBody = (raw: string) => {
+	const text = raw.replace(/\r\n/g, '\n').trim();
+	if (!text) return '';
+	if (hasDocTabs(text)) return serializeDocTabs(parseDocTabs(text).map((t) => ({ ...t, body: isRichHtml(t.body) ? sanitizeDocHtml(t.body) : t.body })), true);
+	return isRichHtml(text) ? sanitizeDocHtml(text) : text;
+};
+
 export const actions: Actions = {
 	publicFields: ({ params, request, locals: { env, viewer } }) => savePublicFields(request, env, viewer, params.slug),
 	teamWebsite: async ({ params, request, locals: { env, viewer: v } }) => {
@@ -101,7 +109,7 @@ export const actions: Actions = {
 		const page = await find(env.DB, v, params.slug);
 		if (!(await canEdit(env.DB, v, page))) return fail(403, { ok: false, error: 'forbidden' });
 		const form = await readForm(request);
-		const body = str(form.body, 100000).replace(/\r\n/g, '\n').trim();
+		const body = cleanBody(str(form.body, 100000));
 		const note = str(form.note, 200).trim();
 		const base = id(form.base) ?? 0;
 		const latest = await latestVersion(env.DB, page.id);
@@ -118,7 +126,7 @@ export const actions: Actions = {
 		const page = await find(env.DB, v, params.slug);
 		if (!(await canEdit(env.DB, v, page))) redirect(303, back(page, '?error=forbidden'));
 		const form = await readForm(request);
-		const body = str(form.body, 100000).replace(/\r\n/g, '\n').trim();
+		const body = cleanBody(str(form.body, 100000));
 		const latest = await latestVersion(env.DB, page.id);
 		if ((latest?.id ?? 0) !== (id(form.base) ?? 0)) redirect(303, back(page, '?edit&error=stale'));
 		if ((latest?.body ?? '') === body) redirect(303, back(page, '?ok=site-unchanged'));

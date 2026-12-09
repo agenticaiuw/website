@@ -10,6 +10,7 @@ import { notifyBoardAssigned } from '$lib/server/reminders';
 import { assignmentIds, boardLog, boardTask, canAssignOnBoard, fields as boardFields, insertAssignments } from '$lib/server/tasks';
 import { canManagePage, teamRoster, teamSubteams } from '$lib/server/teams';
 import { liveValues } from '$lib/server/website';
+import { docTabsToMarkdown } from '$lib/doc-html';
 import { fillLive, hasLive } from '$lib/site';
 import { BOARD_STATUSES, boardTaskHref } from '$lib/tasks';
 import type { RequestHandler } from './$types';
@@ -30,7 +31,7 @@ export const GET: RequestHandler = async ({ params, locals: { env, viewer: v } }
 	if (params.endpoint === 'document.md') {
 		const page = await teamPage(env.DB, team.id);
 		if (!page || !canRead(v, page)) error(404, 'Document not found');
-		const source = (await latestVersion(env.DB, page.id))?.body ?? '';
+		const source = docTabsToMarkdown((await latestVersion(env.DB, page.id))?.body ?? '');
 		const live = hasLive(source) || !source.trim() ? await liveValues(env.DB) : {};
 		const body = source.trim() ? (hasLive(source) ? fillLive(source, live) : source) : live[`team_overview:${team.id}`] ?? '';
 		return new Response(`# ${page.title}\n\n${body}\n`, { headers: { 'Content-Type': 'text/markdown; charset=utf-8', 'Content-Disposition': `attachment; filename="${slugify(team.name)}.md"` } });

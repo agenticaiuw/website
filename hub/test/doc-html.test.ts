@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { docToPlainText, extractEmbeddedBlocks, isRichHtml, markdownToEditorHtml, preserveEmbeddedBlocks, renderMarkdown, sanitizeDocHtml, toEditorHtml } from '../src/lib/doc-html.ts';
+import { docTabsToMarkdown, docToPlainText, extractEmbeddedBlocks, hasDocTabs, isRichHtml, markdownToEditorHtml, parseDocTabs, preserveEmbeddedBlocks, renderMarkdown, sanitizeDocHtml, serializeDocTabs, toEditorHtml } from '../src/lib/doc-html.ts';
 
 test('sanitizeDocHtml keeps safe TipTap HTML and strips scripts/handlers/javascript links', () => {
 	const dirty =
@@ -57,4 +57,19 @@ test('renderMarkdown preserves continuation lines inside checklist items and not
 	const html = renderMarkdown('- [ ] Confirm:\n  [Cloud](/handbook/cloud)\n> First note\n  Second note', { checklistBullets: true });
 	assert.match(html, /Confirm:<br><a href="\/handbook\/cloud"/);
 	assert.match(html, /First note<br>Second note/);
+});
+
+test('parseDocTabs, serializeDocTabs, and docTabsToMarkdown round-trip multi-tab documents cleanly', () => {
+	assert.equal(hasDocTabs('Plain single doc'), false);
+	assert.deepEqual(parseDocTabs('Plain single doc'), [{ id: 'main', title: 'Main', body: 'Plain single doc' }]);
+	assert.equal(serializeDocTabs([{ id: 'main', title: 'Main', body: 'Hello' }]), 'Hello');
+
+	const raw = '<!-- tab: Priorities -->\nItem 1\n\n<!-- tab: Subteams -->\n<p><strong>Lead:</strong> Yuliia</p>';
+	assert.equal(hasDocTabs(raw), true);
+	const tabs = parseDocTabs(raw);
+	assert.deepEqual(tabs.map((t) => [t.id, t.title]), [['priorities', 'Priorities'], ['subteams', 'Subteams']]);
+	assert.equal(serializeDocTabs(tabs), raw);
+	const md = docTabsToMarkdown(raw);
+	assert.match(md, /## Priorities\n\nItem 1/);
+	assert.match(md, /## Subteams\n\nLead: Yuliia/);
 });

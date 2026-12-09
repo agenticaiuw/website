@@ -1,5 +1,6 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
 import { all } from './db.ts';
+import { docTabsToMarkdown } from '../doc-html.ts';
 import { fillLive, type Live } from '../site.ts';
 import { applySectionOverrides, loadKbConfig } from './kb-structure.ts';
 import { SECTIONS, type Field, type Section } from './site.ts';
@@ -186,7 +187,7 @@ export async function handbookPdf(db: D1Database, opts: { exec: boolean; clubNam
 	const pages = rows
 		.map((r) => {
 			const blocks = (byPage.get(r.id) ?? []).map((k) => { const s = secMap.get(k); return s ? sectionToMd(s, sections[k], opts.live) : ''; }).filter(Boolean);
-			const raw = r.body?.trim() ?? '';
+			const raw = docTabsToMarkdown(r.body?.trim() ?? '');
 			const overview = r.team_id != null && !raw.includes(`{{team_overview:${r.team_id}}}`) ? String(opts.live[`team_overview:${r.team_id}`] ?? '') : '';
 			const prose = [overview, raw ? fillLive(raw, opts.live) : ''].filter(Boolean).join('\n\n');
 			return { ...r, content: (blocks.length && prose ? [...blocks, '---', prose] : [...blocks, prose]).filter(Boolean).join('\n\n') };

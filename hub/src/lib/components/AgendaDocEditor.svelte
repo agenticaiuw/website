@@ -15,8 +15,8 @@
 
 	type Props = {
 		value: string;
-		mode?: 'before' | 'during';
-		meetingId: number;
+		mode?: 'before' | 'during' | 'doc';
+		meetingId?: number;
 		meetingTitle?: string;
 		teamId?: number;
 		canCreateAction?: boolean;
@@ -41,7 +41,7 @@
 	};
 
 	let {
-		value = '', mode = 'before', meetingId, meetingTitle = '', teamId = 0, canCreateAction = false,
+		value = '', mode = 'before', meetingId = 0, meetingTitle = '', teamId = 0, canCreateAction = false,
 		actionPeople = [], defaultDue = '', inPresent = false, presentSize = 1.3, readOnly = false,
 		showToolbar = true, compact = false, placeholder = '', enableItemLive = false, liveBlockStore,
 		onRemoveBlock, onChange, onSaveNow, onActionCreated, onStartVote, onStartInput, onStartTimer,
@@ -566,7 +566,7 @@
 		<div class="gdoc-toolbar-dock" style="--gdoc-sticky-top:{stickyTop}px;">
 			<div class="gdoc-toolbar" role="toolbar" aria-label="Formatting">
 				<div class="tb-group">
-					{@render tbBtn('○', 'Agenda item', () => runToolbar((ed) => ed.chain().focus().toggleTaskList().run()), '', isActive('taskList') && !isActive('bulletList') && !isActive('orderedList'))}
+					{@render tbBtn('○', mode === 'doc' ? 'Checklist' : 'Agenda item', () => runToolbar((ed) => ed.chain().focus().toggleTaskList().run()), '', isActive('taskList') && !isActive('bulletList') && !isActive('orderedList'))}
 					{@render tbBtn('•≡', 'Bullet list', () => runToolbar((ed) => toggleListSmart(ed, 'bulletList')), '', isActive('bulletList'))}
 					{@render tbBtn('1.', 'Numbered list', () => runToolbar((ed) => toggleListSmart(ed, 'orderedList')), 'tb-text', isActive('orderedList'))}
 					{@render tbBtn('⇤', 'Outdent (⇧Tab)', () => runToolbar(outdentList), '', false, !canRun((ed) => ed.can().liftListItem('taskItem') || ed.can().liftListItem('listItem')))}
@@ -649,14 +649,14 @@
 		{/if}
 	</div>
 
-	{#if !readOnly && showToolbar && !inPresent}
+	{#if !readOnly && showToolbar && !inPresent && mode !== 'doc'}
 		<button type="button" class="gdoc-append-btn" onclick={() => { if (!editor || readOnly) return; if (mode === 'during') return addNote(); editor.chain().focus('end').insertContent('<ul data-type="taskList"><li data-type="taskItem" data-checked="false"><p></p></li></ul>').run(); }}>
 			{mode === 'during' ? '+ Add a note' : '+ Add agenda item'}
 		</button>
 	{/if}
 </div>
 
-<SlashMenu open={slashOpen} query={slashQuery} {meetingId} {meetingTitle} currentLine={slashLine} {teamId} {canCreateAction} {actionPeople} {defaultDue} {mode} onInsert={insertFromSlash} onClose={closeSlash} {onActionCreated} {onStartVote} {onStartInput} {onStartTimer} />
+<SlashMenu open={slashOpen} query={slashQuery} {meetingId} {meetingTitle} currentLine={slashLine} {teamId} {canCreateAction} {actionPeople} {defaultDue} mode={mode === 'doc' ? 'before' : mode} onInsert={insertFromSlash} onClose={closeSlash} {onActionCreated} {onStartVote} {onStartInput} {onStartTimer} />
 
 <style>
 	.gdoc-wrap { display: flex; flex-direction: column; gap: 10px; }

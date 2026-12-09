@@ -91,12 +91,11 @@ export const load: PageServerLoad = async ({ locals: { env, viewer: v } }) => {
 export const actions: Actions = {
 	layout: async ({ request, url, locals: { env, viewer: v } }) => saveLayout(await readForm(request), env, v, url, () => '/handbook'),
 	create: async ({ request, locals: { env, viewer: v } }) => {
-		if (!isExec(v)) redirect(303, '/handbook?error=forbidden');
 		const form = await readForm(request);
 		const title = str(form.title, 120).trim();
 		if (!title) redirect(303, '/handbook?error=missing');
-		const audience: Audience = form.audience === 'execs' ? 'execs' : 'members';
-		const slug = await createPage(env.DB, v, { title, area: str(form.area, 60).trim(), audience });
+		const audience: Audience = isExec(v) && form.audience === 'execs' ? 'execs' : 'members';
+		const slug = await createPage(env.DB, v, { title, area: str(form.area, 60).trim() || 'Project & teams', audience });
 		redirect(303, `/handbook/${slug}?edit`);
 	},
 	restore: async ({ request, locals: { env, viewer: v } }) => {
