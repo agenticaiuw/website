@@ -63,6 +63,13 @@ export function stripTeamPrefix(title: string, teamLabel: string, allLeads = fal
 	}
 	return trimmed;
 }
+
+/** Qualifies a generic meeting title ("Weekly Meeting") with its team when shown without a Team column. */
+export function qualifiedMeetingTitle(title: string, teamLabel: string, allLeads = false): string {
+	const t = title.trim();
+	if (!teamLabel || titleMentionsTeam(t, teamLabel, allLeads)) return t;
+	return `${teamLabel} — ${t}`;
+}
 export const requestsWrittenUpdates = (m: Pick<MeetingRow, 'kind' | 'all_leads' | 'team_kind'> & { invite_only?: number }) =>
 	m.kind === 'meeting' && !m.invite_only && (!!m.all_leads || m.team_kind === 'exec');
 

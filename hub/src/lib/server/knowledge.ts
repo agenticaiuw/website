@@ -1,5 +1,6 @@
 import { formatDate } from '../dates.ts';
 import { docTabsToMarkdown, docToPlainText, isRichHtml } from '../doc-html.ts';
+import { qualifiedMeetingTitle } from '../meetings.ts';
 import { isExec } from '../perm.ts';
 import { diffHunks, diffLines, fillLive, hasLive, type DiffHunk, type Live } from '../site.ts';
 import type { Viewer } from '../types.ts';
@@ -194,10 +195,12 @@ export type Backlink = { kind: 'meeting' | 'kb'; title: string; subtitle: string
 export async function backlinksFor(db: D1Database, v: Viewer, targetPath: string, excludeMeetingId?: number): Promise<Backlink[]> {
 	const token = `(${targetPath})`, like = `%${token}%`, exec = isExec(v);
 	const [meetings, updates, kbPages] = await Promise.all([
-		all<{ id: number; title: string; date: string; agenda: string; notes: string }>(db, `SELECT m.id, m.title, m.date, m.agenda, m.notes FROM meetings m WHERE (m.agenda LIKE ?2 OR m.notes LIKE ?2) AND ${visible(v, MEETING_VISIBLE)} ORDER BY m.date DESC, m.id DESC LIMIT 20`, v.id, like).catch(() => []),
-		all<{ meeting_id: number; meeting_title: string; meeting_date: string; author: string; body: string }>(db, `SELECT m.id AS meeting_id, m.title AS meeting_title, m.date AS meeting_date, mb.name AS author, u.body FROM meeting_updates u JOIN meetings m ON m.id = u.meeting_id JOIN members mb ON mb.id = u.member_id WHERE u.body LIKE ?2 AND ${visible(v, MEETING_VISIBLE)} ORDER BY m.date DESC, u.updated_at DESC LIMIT 20`, v.id, like).catch(() => []),
+		all<{ id: number; title: string; date: string; all_leads: number; kind: string; team_name: string | null; agenda: string; notes: string }>(db, `SELECT m.id, m.title, m.date, m.all_leads, m.kind, tm.name AS team_name, m.agenda, m.notes FROM meetings m LEFT JOIN teams tm ON tm.id = m.team_id WHERE (m.agenda LIKE ?2 OR m.notes LIKE ?2) AND ${visible(v, MEETING_VISIBLE)} ORDER BY m.date DESC, m.id DESC LIMIT 20`, v.id, like).catch(() => []),
+		all<{ meeting_id: number; meeting_title: string; meeting_date: string; all_leads: number; kind: string; team_name: string | null; author: string; body: string }>(db, `SELECT m.id AS meeting_id, m.title AS meeting_title, m.date AS meeting_date, m.all_leads, m.kind, tm.name AS team_name, mb.name AS author, u.body FROM meeting_updates u JOIN meetings m ON m.id = u.meeting_id LEFT JOIN teams tm ON tm.id = m.team_id JOIN members mb ON mb.id = u.member_id WHERE u.body LIKE ?2 AND ${visible(v, MEETING_VISIBLE)} ORDER BY m.date DESC, u.updated_at DESC LIMIT 20`, v.id, like).catch(() => []),
 		all<{ slug: string; title: string; area: string; body: string }>(db, "SELECT p.slug, p.title, p.area, (SELECT v.body FROM kb_versions v WHERE v.page_id = p.id ORDER BY v.id DESC LIMIT 1) AS body FROM kb_pages p WHERE p.removed_at = '' AND (p.audience = 'members' OR ?1) AND EXISTS (SELECT 1 FROM kb_versions v WHERE v.page_id = p.id AND v.id = (SELECT MAX(v2.id) FROM kb_versions v2 WHERE v2.page_id = p.id) AND v.body LIKE ?2) ORDER BY p.title LIMIT 15", exec ? 1 : 0, like).catch(() => [])
 	]);
+	const labelMt = (title: string, all_leads: number, kind: string, team_name: string | null) =>
+		qualifiedMeetingTitle(title, all_leads ? 'All Leads' : kind === 'event' ? 'Club event' : (team_name ?? ''), !!all_leads);
 	const out: Backlink[] = [], seen = new Set<string>();
 	const extract = (text: string) => {
 		if (isRichHtml(text)) {
@@ -209,12 +212,12 @@ export async function backlinksFor(db: D1Database, v: Viewer, targetPath: string
 	for (const m of meetings) {
 		if (excludeMeetingId && m.id === excludeMeetingId) continue;
 		const snippet = extract(`${m.agenda}\n${m.notes}`), key = `m:${m.id}:${snippet}`;
-		if (!seen.has(key)) (seen.add(key), out.push({ kind: 'meeting', title: m.title, subtitle: formatDate(m.date), href: `/meetings/${m.id}#agenda`, snippet }));
+		if (!seen.has(key)) (seen.add(key), out.push({ kind: 'meeting', title: labelMt(m.title, m.all_leads, m.kind, m.team_name), subtitle: formatDate(m.date), href: `/meetings/${m.id}#agenda`, snippet }));
 	}
 	for (const u of updates) {
 		if (excludeMeetingId && u.meeting_id === excludeMeetingId) continue;
 		const snippet = extract(u.body), key = `u:${u.meeting_id}:${u.author}:${snippet}`;
-		if (!seen.has(key)) (seen.add(key), out.push({ kind: 'meeting', title: `${u.meeting_title} (${u.author}'s update)`, subtitle: formatDate(u.meeting_date), href: `/meetings/${u.meeting_id}#updates`, snippet }));
+		if (!seen.has(key)) (seen.add(key), out.push({ kind: 'meeting', title: `${labelMt(u.meeting_title, u.all_leads, u.kind, u.team_name)} (${u.author}'s update)`, subtitle: formatDate(u.meeting_date), href: `/meetings/${u.meeting_id}#updates`, snippet }));
 	}
 	for (const k of kbPages) if (targetPath !== `/handbook/${k.slug}`) out.push({ kind: 'kb', title: k.title, subtitle: `Knowledge base${k.area ? ` · ${k.area}` : ''}`, href: `/handbook/${k.slug}`, snippet: extract(k.body ?? '') });
 	return out.slice(0, 25);

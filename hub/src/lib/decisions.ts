@@ -32,6 +32,9 @@ export type DecisionRow = {
 	source_meeting_id: number | null;
 	source_meeting_title: string | null;
 	source_meeting_date: string | null;
+	source_meeting_all_leads?: number | null;
+	source_meeting_kind?: string | null;
+	source_meeting_team_name?: string | null;
 	source_round_id: number | null;
 	vote_summary: string;
 	decided_how: string;

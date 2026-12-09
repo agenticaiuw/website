@@ -1,5 +1,6 @@
 import { error, redirect } from '@sveltejs/kit';
 import { foldDaily } from '$lib/tasks';
+import { qualifiedMeetingTitle } from '$lib/meetings';
 import { boardTasks } from '$lib/server/tasks';
 import { todayIn } from '$lib/dates';
 import { all, MEETING_VISIBLE, memberByEmail, memberById, run, TASK_SELECT, TASK_VISIBLE, visible } from '$lib/server/db';
@@ -44,33 +45,38 @@ export const load: PageServerLoad = async ({ params, locals: { env, viewer: v } 
 		boardTasks(db, v.id, { assignee: row.id }),
 		sectionData(db, 'board').catch(() => null),
 		topicForSection(db, 'board').catch(() => null),
-		all<{ meeting_id: number; meeting_title: string; meeting_date: string; body: string }>(
+		all<{ meeting_id: number; meeting_title: string; meeting_date: string; all_leads: number; kind: string; team_name: string | null; body: string }>(
 			db,
-			`SELECT m.id AS meeting_id, m.title AS meeting_title, m.date AS meeting_date, u.body
+			`SELECT m.id AS meeting_id, m.title AS meeting_title, m.date AS meeting_date, m.all_leads, m.kind, tm.name AS team_name, u.body
 			 FROM meeting_updates u
 			 JOIN meetings m ON m.id = u.meeting_id
+			 LEFT JOIN teams tm ON tm.id = m.team_id
 			 WHERE u.member_id = ?2 AND ${visible(v, MEETING_VISIBLE)}
 			 ORDER BY m.date DESC, u.updated_at DESC LIMIT 20`,
 			v.id,
 			row.id
 		).catch(() => []),
-		all<{ id: number; title: string; date: string; agenda: string; notes: string }>(
+		all<{ id: number; title: string; date: string; all_leads: number; kind: string; team_name: string | null; agenda: string; notes: string }>(
 			db,
-			`SELECT m.id, m.title, m.date, m.agenda, m.notes
+			`SELECT m.id, m.title, m.date, m.all_leads, m.kind, tm.name AS team_name, m.agenda, m.notes
 			 FROM meetings m
+			 LEFT JOIN teams tm ON tm.id = m.team_id
 			 WHERE (m.agenda LIKE ?2 OR m.notes LIKE ?2) AND ${visible(v, MEETING_VISIBLE)}
 			 ORDER BY m.date DESC, m.id DESC LIMIT 25`,
 			v.id,
 			`%(/people/${row.id})%`
 		).catch(() => [])
 	]);
+	const labelMeeting = (mt: { title: string; all_leads?: number; kind?: string; team_name?: string | null }) =>
+		qualifiedMeetingTitle(mt.title, mt.all_leads ? 'All Leads' : mt.kind === 'event' ? 'Club event' : (mt.team_name ?? ''), !!mt.all_leads);
 	const mentionToken = `(/people/${row.id})`;
 	const meetingMentions: { meeting_id: number; meeting_title: string; meeting_date: string; line: string }[] = [];
 	for (const mt of mentionedMeetings) {
+		const mtTitle = labelMeeting(mt);
 		for (const raw of `${mt.agenda}\n${mt.notes}`.split(/\r?\n/)) {
 			const line = raw.trim();
 			if (line && line.includes(mentionToken)) {
-				meetingMentions.push({ meeting_id: mt.id, meeting_title: mt.title, meeting_date: mt.date, line });
+				meetingMentions.push({ meeting_id: mt.id, meeting_title: mtTitle, meeting_date: mt.date, line });
 			}
 		}
 	}
@@ -97,7 +103,7 @@ export const load: PageServerLoad = async ({ params, locals: { env, viewer: v } 
 		canEdit: exec && (!isOwner(row) || isOwner(v)),
 		open: foldDaily(tasks.filter((t) => t.status === 'open')),
 		closed: tasks.filter((t) => t.status !== 'open'),
-		meetings: meetings.map(({ id, title, date, status }) => ({ id, title, date, status })),
+		meetings: meetings.map((m) => ({ id: m.id, title: labelMeeting(m), date: m.date, status: m.status })),
 		memberships: memberships.map(({ id, name, kind, is_lead, team_title, can_manage_page }) => ({
 			id,
 			name,
@@ -107,7 +113,7 @@ export const load: PageServerLoad = async ({ params, locals: { env, viewer: v } 
 			can_manage_page
 		})),
 		shared: allShared.filter((t) => t.team_kind !== 'exec' || exec),
-		writtenUpdates,
+		writtenUpdates: writtenUpdates.map((u) => ({ ...u, meeting_title: labelMeeting({ title: u.meeting_title, all_leads: u.all_leads, kind: u.kind, team_name: u.team_name }) })),
 		meetingMentions: meetingMentions.slice(0, 30)
 	};
 };

@@ -11,7 +11,7 @@ import { all, first, nowIso, run, type Param } from './db.ts';
 
 const DECISION_SELECT = `
 	SELECT d.*, t.name AS team_name, t.kind AS team_kind, ow.name AS owner_name,
-	       m.title AS source_meeting_title, m.date AS source_meeting_date,
+	       m.title AS source_meeting_title, m.date AS source_meeting_date, m.all_leads AS source_meeting_all_leads, m.kind AS source_meeting_kind, smt.name AS source_meeting_team_name,
 	       rep.title AS replaces_title, sup.title AS superseded_by_title, cr.name AS created_by_name,
 	       (SELECT COUNT(*) FROM club_decision_votes dv WHERE dv.decision_id = d.id AND dv.vote = 'agree') AS agree_count,
 	       (SELECT COUNT(*) FROM club_decision_votes dv WHERE dv.decision_id = d.id AND dv.vote = 'tweak') AS tweak_count,
@@ -20,6 +20,7 @@ const DECISION_SELECT = `
 	LEFT JOIN teams t ON t.id = d.team_id
 	LEFT JOIN members ow ON ow.id = d.owner_id
 	LEFT JOIN meetings m ON m.id = d.source_meeting_id
+	LEFT JOIN teams smt ON smt.id = m.team_id
 	LEFT JOIN club_decisions rep ON rep.id = d.replaces_id
 	LEFT JOIN club_decisions sup ON sup.id = d.superseded_by
 	LEFT JOIN members cr ON cr.id = d.created_by`;

@@ -1,6 +1,6 @@
 import { error, redirect } from '@sveltejs/kit';
 import { addDays, daysBetween, formatDate, isDate, todayIn } from '$lib/dates';
-import { meetingTeams, requestsWrittenUpdates, STATUSES, type Attachment } from '$lib/meetings';
+import { meetingTeams, qualifiedMeetingTitle, requestsWrittenUpdates, STATUSES, teamNames, type Attachment } from '$lib/meetings';
 import { canEditMeeting, canRunBusiness, canTakeAttendance, isExec } from '$lib/perm';
 import { safeRedirect } from '$lib/server/auth';
 import { activeMembers, all, first, MEETING_EXPECTED, meetingById, nowIso, roster, run, TASK_SELECT } from '$lib/server/db';
@@ -72,7 +72,7 @@ export const load: PageServerLoad = async ({ params, url, locals: { env, viewer:
 		.flat().filter((b) => !b.is_assigned && (b.status === 'open' || b.status === 'in_progress')).sort((a, b) => a.due_date.localeCompare(b.due_date));
 
 	return {
-		title: m.title, active: 'meetings' as const, m, today, zone, appUrl: env.APP_URL, editable,
+		title: qualifiedMeetingTitle(m.title, m.all_leads ? 'All Leads' : m.kind === 'event' ? 'Club event' : teamNames(m), !!m.all_leads), active: 'meetings' as const, m, today, zone, appUrl: env.APP_URL, editable,
 		canTakeAttendance: canTakeAttendance(v, m), roster: roster_, actions, unassignedTasks, people: roster(people),
 		others: m.all_leads ? [] : roster(people.filter((p) => !roster_.some((r) => r.id === p.id))),
 		toRemind: toRemind.length, reminded: m.reminded_day_for === remindKeyNow || m.reminded_soon_for === remindKeyNow,

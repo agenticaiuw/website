@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { MEETING_EXPECTED, MEETING_VISIBLE } from '../src/lib/server/db.ts';
-import { stripTeamPrefix, titleMentionsTeam } from '../src/lib/meetings.ts';
+import { qualifiedMeetingTitle, stripTeamPrefix, titleMentionsTeam } from '../src/lib/meetings.ts';
 
 test('existing all-lead dates include active execs and follow Lead labels, including after a rename or roster change', () => {
 	const db = new DatabaseSync(':memory:');
@@ -47,4 +47,9 @@ test('meeting title helpers avoid repeating team names while keeping short title
 	assert.equal(stripTeamPrefix('Exec Weekly Meeting', 'Exec Board'), 'Weekly Meeting');
 	assert.equal(stripTeamPrefix('All-Lead Meeting', 'All Leads', true), 'All-Lead Meeting');
 	assert.equal(stripTeamPrefix('Weekly Meeting', 'Automation'), 'Weekly Meeting');
+
+	assert.equal(qualifiedMeetingTitle('Weekly Meeting', 'Automation'), 'Automation — Weekly Meeting');
+	assert.equal(qualifiedMeetingTitle('Hardware Team Weekly Meeting', 'Hardware'), 'Hardware Team Weekly Meeting');
+	assert.equal(qualifiedMeetingTitle('All-Lead Meeting', 'All Leads', true), 'All-Lead Meeting');
+	assert.equal(qualifiedMeetingTitle('Weekly Meeting', 'All Leads', true), 'All Leads — Weekly Meeting');
 });

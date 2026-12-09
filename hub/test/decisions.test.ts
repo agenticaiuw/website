@@ -38,7 +38,7 @@ function setupDb() {
 	sql.exec(`
 		CREATE TABLE members (id INTEGER PRIMARY KEY, name TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1);
 		CREATE TABLE teams (id INTEGER PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'project', archived INTEGER NOT NULL DEFAULT 0);
-		CREATE TABLE meetings (id INTEGER PRIMARY KEY, title TEXT NOT NULL, date TEXT NOT NULL, all_leads INTEGER NOT NULL DEFAULT 0, team_id INTEGER);
+		CREATE TABLE meetings (id INTEGER PRIMARY KEY, title TEXT NOT NULL, date TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'meeting', all_leads INTEGER NOT NULL DEFAULT 0, team_id INTEGER);
 		INSERT INTO members (id, name) VALUES (1, 'Evan'), (2, 'Joslyn'), (3, 'Arun'), (4, 'Yuliia');
 		INSERT INTO teams (id, name, kind) VALUES (1, 'Exec Board', 'exec'), (2, 'Hardware', 'project');
 		INSERT INTO meetings (id, title, date, all_leads, team_id) VALUES (86, 'All-Lead Meeting', '2026-12-06', 1, 1);

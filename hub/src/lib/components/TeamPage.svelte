@@ -387,8 +387,9 @@
 					{#if otherFiles.length}
 						<ul class="tp-flist">
 							{#each otherFiles as f (f.key)}
+								{@const previewable = /^(?:text\/(?:plain|markdown)|application\/pdf)/i.test(f.media_type)}
 								<li class="tp-frow">
-									<div style="min-width:0"><a href="/files/{encodeURIComponent(f.key)}" data-sveltekit-reload style="font-weight:600">{f.name}</a><div class="hint">{fmtSize(f.size)}{#if !selectedFolder && f.folder} · {f.folder}{/if}{#if f.uploader} · {f.uploader}{/if} · {formatTimestamp(f.updated_at, data.zone)}</div></div>
+									<div style="min-width:0"><a href="/files/{encodeURIComponent(f.key)}{previewable ? '?inline=1' : ''}" target={previewable ? '_blank' : undefined} rel={previewable ? 'noopener' : undefined} data-sveltekit-reload style="font-weight:600">{f.name}</a><div class="hint">{fmtSize(f.size)}{#if !selectedFolder && f.folder} · {f.folder}{/if}{#if f.uploader} · {f.uploader}{/if} · {formatTimestamp(f.updated_at, data.zone)}</div></div>
 									{@render fileActions(f)}
 								</li>
 							{/each}

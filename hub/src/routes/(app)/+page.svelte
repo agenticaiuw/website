@@ -7,6 +7,7 @@
 	import TaskList from '$lib/components/TaskList.svelte';
 	import { formatDate, formatTimeRange } from '$lib/dates';
 	import { scopeLabel, statusLabel } from '$lib/decisions';
+	import { teamNames, titleMentionsTeam } from '$lib/meetings';
 	import { isExec } from '$lib/perm';
 	import { collapseTasks } from '$lib/ui';
 	import type { PageData } from './$types';
@@ -58,11 +59,14 @@
 	<div class="stack" style="margin-bottom: 24px;">
 		{#each data.liveMeetings as lm (lm.id)}
 			{@const ci = data.checkIns.find((c) => c.id === lm.id)}
+			{@const lmScope = lm.all_leads ? 'All Leads' : lm.kind === 'event' ? 'Club event' : teamNames(lm)}
+			{@const showLmScope = !!lmScope && !titleMentionsTeam(lm.title, lmScope, !!lm.all_leads)}
 			<section class="live-hero" aria-label="Meeting happening now">
 				<div class="live-main">
 					<span class="live-pill"><span class="live-dot" aria-hidden="true"></span>{lm.startingSoon ? 'Starting soon' : 'Happening now'}</span>
 					<h2><a href="/meetings/{lm.id}">{lm.title}</a></h2>
 					<dl class="meta-list live-dl">
+						{#if showLmScope}<dt>{lm.kind === 'event' ? 'Type' : 'Team'}</dt><dd>{lmScope}</dd>{/if}
 						{#if lm.time}<dt>Time</dt><dd>{formatTimeRange(lm.time, lm.end_time)}</dd>{/if}
 						{#if lm.location}<dt>Location</dt><dd>{lm.location}</dd>{/if}
 						{#if lm.host_name}<dt>Host</dt><dd>{lm.host_name}</dd>{/if}

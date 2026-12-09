@@ -5,6 +5,7 @@
 	import WhenInput from '$lib/components/WhenInput.svelte';
 	import { formatDate } from '$lib/dates';
 	import { decidedHowLabel, decisionTargetOptions, encodeDecisionTarget, isActiveDecision, scopeLabel, statusLabel, voteLabel, type DecisionVoteChoice } from '$lib/decisions';
+	import { qualifiedMeetingTitle } from '$lib/meetings';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -98,7 +99,7 @@
 			{#if d.decided_how}<dt>Method</dt><dd>{decidedHowLabel(d.decided_how)}</dd>{/if}
 			{#if d.owner_name}<dt>Owner</dt><dd><a href="/people/{d.owner_id}">{d.owner_name}</a></dd>{/if}
 			{#if d.decided_on}<dt>Date</dt><dd>{formatDate(d.decided_on, data.today)}</dd>{/if}
-			{#if d.source_meeting_id && d.source_meeting_title}<dt>Meeting</dt><dd><a href="/meetings/{d.source_meeting_id}">{d.source_meeting_title}</a></dd>{/if}
+			{#if d.source_meeting_id && d.source_meeting_title}<dt>Meeting</dt><dd><a href="/meetings/{d.source_meeting_id}">{qualifiedMeetingTitle(d.source_meeting_title, d.source_meeting_all_leads ? 'All Leads' : d.source_meeting_kind === 'event' ? 'Club event' : (d.source_meeting_team_name ?? ''), !!d.source_meeting_all_leads)}</a></dd>{/if}
 			{#if d.kb_slug}<dt>Document</dt><dd><a href="/handbook/{d.kb_slug}">Open →</a></dd>{/if}
 		</dl>
 	</header>

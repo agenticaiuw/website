@@ -16,6 +16,8 @@
 	$effect(() => {
 		if (data.openNew) showCreate = true;
 		if (data.prefillTeam) draftTarget = `team:${data.prefillTeam}`;
+		else if (data.teamFilter) draftTarget = `team:${data.teamFilter}`;
+		else if (data.scopeFilter === 'all_leads' || data.scopeFilter === 'exec') draftTarget = data.scopeFilter;
 		else if (!data.isExec && data.leadTeamIds.length > 0 && draftTarget === 'club') draftTarget = `team:${data.leadTeamIds[0]}`;
 	});
 

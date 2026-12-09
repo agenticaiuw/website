@@ -477,6 +477,31 @@
 						else promptForLink();
 						return true;
 					}
+					if (event.key === 'Enter' && !event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey) {
+						const fromPos = view.state.selection.$from, toPos = view.state.selection.$to;
+						for (let d = fromPos.depth; d >= 1; d--) {
+							const node = fromPos.node(d);
+							if (node.type.name === 'blockquote') {
+								if (/^\s*decision\s*:/i.test(node.textContent)) {
+									const pType = view.state.schema.nodes.paragraph;
+									if (!pType) return false;
+									event.preventDefault();
+									const afterBlock = fromPos.after(d);
+									const curParentEnd = fromPos.end(fromPos.depth);
+									const trailing = toPos.pos < curParentEnd ? view.state.doc.slice(toPos.pos, curParentEnd).content : null;
+									let tr = view.state.tr;
+									if (fromPos.pos !== toPos.pos) tr = tr.delete(fromPos.pos, toPos.pos);
+									if (trailing && trailing.size > 0) tr = tr.delete(tr.mapping.map(fromPos.pos), tr.mapping.map(curParentEnd));
+									const insertAt = tr.mapping.map(afterBlock);
+									tr = tr.insert(insertAt, trailing && trailing.size > 0 ? pType.create(null, trailing) : pType.create());
+									tr = tr.setSelection(TextSelection.create(tr.doc, insertAt + 1));
+									view.dispatch(tr.scrollIntoView());
+									return true;
+								}
+								break;
+							}
+						}
+					}
 					if (event.key === 'Tab' && (ed.isActive('bulletList') || ed.isActive('orderedList') || ed.isActive('taskList'))) {
 						event.preventDefault();
 						event.shiftKey ? outdentList(ed) : indentList(ed);

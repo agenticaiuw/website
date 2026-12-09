@@ -18,7 +18,7 @@
 	import WhenInput from '$lib/components/WhenInput.svelte';
 	import { formatDate, formatTimeRange } from '$lib/dates';
 	import { decisionTargetOptions, defaultMeetingDecisionTarget, encodeDecisionTarget, formatVoteSummary, scopeLabel, statusLabel } from '$lib/decisions';
-	import { attendanceLabel, meetingTeams, STATUSES, teamNames, titleMentionsTeam } from '$lib/meetings';
+	import { attendanceLabel, meetingTeams, qualifiedMeetingTitle, STATUSES, teamNames, titleMentionsTeam } from '$lib/meetings';
 	import { isExec } from '$lib/perm';
 	import { netIds } from '$lib/ui';
 	import type { PageData } from './$types';
@@ -206,7 +206,7 @@
 	{#if presenting}
 		<header class="present-bar">
 			<div class="present-meta">
-				<strong>{m.title}</strong>
+				<strong>{qualifiedMeetingTitle(m.title, scopeText, !!m.all_leads)}</strong>
 				<span class="muted">{formatDate(m.date, today)}{#if m.time}{`, ${formatTimeRange(m.time, m.end_time)}`}{/if}</span>
 			</div>
 			{@render tabNav('present-tabs')}
