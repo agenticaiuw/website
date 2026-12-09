@@ -18,6 +18,7 @@ export const load: PageServerLoad = async ({ params, locals: { env, viewer } }) 
 		zone: env.TIMEZONE,
 		meeting: { id: m.id, title: m.title },
 		formTitle: f.title,
+		formToken: f.token,
 		questions,
 		ratings,
 		rows: rows.map(({ id, name, email, a, updated_at }) => ({ id, name, email, a, updated_at }))

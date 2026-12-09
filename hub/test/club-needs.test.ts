@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
-import { DEFAULT_CLUB_NEEDS_TITLE, defaultQuestions } from '../src/lib/club-needs.ts';
-import { extractProfileSync, loadClubNeedsForm, parseGithubHandle, parseSurveyQuestions, parseWeeklyHours, saveClubNeedsForm } from '../src/lib/server/club-needs.ts';
+import { DEFAULT_CLUB_NEEDS_TITLE, defaultQuestions } from '../src/lib/ui.ts';
+import { extractProfileSync, loadClubNeedsForm, parseGithubHandle, parseSurveyQuestions, parseWeeklyHours, saveClubNeedsForm } from '../src/lib/server/teams.ts';
 
 function setupDb() {
 	const sql = new DatabaseSync(':memory:');

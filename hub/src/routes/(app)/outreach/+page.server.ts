@@ -2,7 +2,7 @@ import { error, redirect } from '@sveltejs/kit';
 import { readForm, str, type FormData } from '$lib/server/form';
 import { recordEdit, snapshotOutreach } from '$lib/server/history';
 import { addOutreach, bulkDeleteOutreach, bulkUpdateOutreach, businessTeamId, isBulkField, parseOutreachIds, readOutreach } from '$lib/server/outreach';
-import { businessOnly } from '$lib/server/perm';
+import { businessOnly } from '$lib/server/form';
 import type { Actions, PageServerLoad } from './$types';
 
 const backToOutreach = (form: FormData, key: 'ok' | 'error', value: string) => {

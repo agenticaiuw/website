@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
-import { ALL_LEADS_SLUG, allLeadsRoster, onAllLeads } from '../src/lib/server/leads.ts';
+import { ALL_LEADS_SLUG, allLeadsRoster, onAllLeads } from '../src/lib/server/teams.ts';
 import { availableTools, handleMcpMessage } from '../src/lib/server/mcp.ts';
 import type { Env, Viewer } from '../src/lib/types.ts';
 

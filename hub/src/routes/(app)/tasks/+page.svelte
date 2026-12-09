@@ -4,7 +4,6 @@
 	import BoardTaskList from '$lib/components/BoardTaskList.svelte';
 	import MemberSelect from '$lib/components/MemberSelect.svelte';
 	import PageHead from '$lib/components/PageHead.svelte';
-	import Tabs from '$lib/components/Tabs.svelte';
 	import TaskList from '$lib/components/TaskList.svelte';
 	import type { PageData } from './$types';
 
@@ -22,18 +21,11 @@
 </PageHead>
 <form class="toolbar" method="get" action="/tasks" use:submitOnSelect>
 	<input type="hidden" name="status" value={data.status} />
-	<Tabs
-		label="Status"
-		current={data.status}
-		href={withStatus}
-		options={[
-			['open', 'Open'],
-			['overdue', 'Overdue'],
-			['done', 'Done'],
-			['dropped', 'Dropped'],
-			['all', 'All']
-		]}
-	/>
+	<nav class="seg" aria-label="Status">
+		{#each [['open', 'Open'], ['overdue', 'Overdue'], ['done', 'Done'], ['dropped', 'Dropped'], ['all', 'All']] as [val, text]}
+			<a href={withStatus(val)} aria-current={val === data.status ? 'page' : undefined}>{text}</a>
+		{/each}
+	</nav>
 	<MemberSelect name="assignee" members={data.people} selected={data.assignee} blank="Anyone" label="Assignee" />
 	<select name="team" aria-label="Team">
 		<option value="" selected={!data.team}>Any team</option>

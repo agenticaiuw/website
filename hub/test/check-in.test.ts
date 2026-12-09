@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mayCheckIn } from '../src/lib/server/meeting-content.ts';
+import { mayCheckIn } from '../src/lib/server/meetings.ts';
 
 const zone = 'America/Chicago';
 // A Sunday 2–4 PM meeting; Central is UTC−6 in late November.

@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import Empty from '$lib/components/Empty.svelte';
 	import Field from '$lib/components/Field.svelte';
 	import KbLayoutEditor from '$lib/components/KbLayoutEditor.svelte';
 	import PageHead from '$lib/components/PageHead.svelte';
@@ -29,7 +28,7 @@
 </PageHead>
 
 {#if editingLayout && data.structure}
-	<KbLayoutEditor doc={data.structure} base={data.structureBase} hasPasskey={!!data.hasPasskey} errors={form?.layoutErrors ?? []} draft={form?.layoutDraft ?? null} draftNote={form?.layoutNote ?? ''} />
+	<KbLayoutEditor doc={data.structure} base={data.structureBase} errors={form?.layoutErrors ?? []} draft={form?.layoutDraft ?? null} draftNote={form?.layoutNote ?? ''} />
 {:else}
 {#each data.areas as area (area.name)}
 	<section class="card kb-area" aria-label={area.name}>
@@ -46,7 +45,7 @@
 		</ul>
 	</section>
 {:else}
-	<Empty>Nothing here yet.</Empty>
+	<p class="empty">Nothing here yet.</p>
 {/each}
 {/if}
 

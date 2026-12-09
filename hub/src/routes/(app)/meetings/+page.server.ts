@@ -4,9 +4,9 @@ import type { MeetingListRow } from '$lib/meetings';
 import { canRunBusiness, isExec } from '$lib/perm';
 import { all, meetingById, MEETING_VISIBLE, teams, visible } from '$lib/server/db';
 import { readForm, str } from '$lib/server/form';
-import { knowledgeSources, saveStandalonePublicField, standalonePublicField } from '$lib/server/knowledge-public';
-import { liveValues } from '$lib/server/live';
-import { clubNow, notOver } from '$lib/server/meeting-content';
+import { saveStandalonePublicField, standalonePublicField } from '$lib/server/knowledge-public';
+import { liveValues } from '$lib/server/website';
+import { clubNow, notOver } from '$lib/server/meetings';
 import { invitesAndSkips, LIST_SELECT, readMeeting, repeatDates, runnerFor, setTeams, setWho } from '$lib/server/meetings';
 import { announceMeeting, notifyHost } from '$lib/server/reminders';
 import { rebuildWebsiteQuietly } from '$lib/server/website';
@@ -31,12 +31,11 @@ export const load: PageServerLoad = async ({ url, locals: { env, viewer: v } }) 
 	if (selectedTeams.length) where.push(`m.id IN (SELECT meeting_id FROM meeting_teams WHERE team_id IN (SELECT value FROM json_each(?${params.push(JSON.stringify(selectedTeams))})))`);
 	if (date) where.push(`m.date ${dateMode === 'before' ? '<' : dateMode === 'after' ? '>' : '='} ?${params.push(date)}`);
 	const business = canRunBusiness(v);
-	const [upcoming, past, teamList, eventsField, sources, live] = await Promise.all([
+	const [upcoming, past, teamList, eventsField, live] = await Promise.all([
 		all<MeetingListRow>(env.DB, `${LIST_SELECT} WHERE ${where.join(' AND ')} AND ${upcomingNow} ORDER BY m.date, m.time LIMIT 300`, ...params),
 		all<MeetingListRow>(env.DB, `${LIST_SELECT} WHERE ${where.join(' AND ')} AND NOT ${upcomingNow} ORDER BY m.date DESC, m.time DESC LIMIT 300`, ...params),
 		teams(env.DB),
 		business ? standalonePublicField(env.DB, 'events', true) : Promise.resolve(null),
-		business ? knowledgeSources(env.DB) : Promise.resolve({}),
 		business ? liveValues(env.DB) : Promise.resolve({})
 	]);
 	const cutoff = addDays(today, SOON_DAYS);
@@ -54,7 +53,6 @@ export const load: PageServerLoad = async ({ url, locals: { env, viewer: v } }) 
 		past,
 		teams: (isExec(v) ? teamList : teamList.filter((t) => v.teamIds.has(t.id) && t.kind === 'project')).map(({ id, name }) => ({ id, name })),
 		eventsField,
-		sources,
 		live
 	};
 };

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
-import { cleanItemTitle, extractAgendaTimeboxes, extractItemTimeboxMinutes, formatCountdown, roundToNoteHtml } from '../src/lib/agenda-timeboxes.ts';
+import { cleanItemTitle, extractAgendaTimeboxes, extractItemTimeboxMinutes, formatCountdown, roundToNoteHtml } from '../src/lib/meetings.ts';
 import { sanitizeDocHtml } from '../src/lib/doc-html.ts';
 import {
 	adjustMeetingTimer,
@@ -17,7 +17,7 @@ import {
 	startMeetingTimer,
 	submitRoundEntry,
 	toggleRoundEntryUpvote
-} from '../src/lib/server/meeting-live.ts';
+} from '../src/lib/server/meetings.ts';
 
 function setupDb() {
 	const sql = new DatabaseSync(':memory:');

@@ -9,7 +9,7 @@ import {
 	loadKbConfig,
 	structureCommitLog
 } from '../src/lib/server/kb-structure.ts';
-import { SECTIONS } from '../src/lib/server/site/schema.ts';
+import { SECTIONS } from '../src/lib/server/site.ts';
 
 function fakeDb() {
 	const sql = new DatabaseSync(':memory:');
@@ -20,8 +20,6 @@ function fakeDb() {
 	sql.exec(`ALTER TABLE kb_pages ADD COLUMN publish_faq INTEGER NOT NULL DEFAULT 0;
 		CREATE TABLE kb_website_fields (section TEXT PRIMARY KEY, page_id INTEGER NOT NULL REFERENCES kb_pages(id));`);
 	sql.exec(readFileSync(new URL('../migrations/0049_kb_structure.sql', import.meta.url), 'utf8'));
-	sql.exec('CREATE TABLE kb_revisions (id INTEGER PRIMARY KEY);');
-	sql.exec(readFileSync(new URL('../migrations/0050_passkeys.sql', import.meta.url), 'utf8'));
 	sql.exec(`INSERT INTO kb_pages (id, slug, title, area, audience, sort) VALUES
 		(1, 'what-we-are', 'What we are', 'The club', 'members', 10),
 		(2, 'name-and-look', 'Name and look', 'The club', 'members', 20),

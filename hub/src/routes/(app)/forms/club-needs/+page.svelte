@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import PageHead from '$lib/components/PageHead.svelte';
-	import { responseHref, surveyPath, type SurveyQuestion } from '$lib/club-needs';
+	import { responseHref, surveyPath, type SurveyQuestion } from '$lib/ui';
 	import { canAssign, canRunBusiness } from '$lib/perm';
+	import { move } from '$lib/site';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -14,13 +15,8 @@
 	const edit = $derived(
 		!configuring &&
 			data.member === data.viewer.id &&
-			(!data.response ||
-				(!data.selected && data.tasks.some((t) => t.club_needs_form && t.status === 'open')) ||
-				page.url.searchParams.has('edit') ||
-				!!submitForm)
+			(!data.response || (!data.selected && data.tasks.some((t) => t.club_needs_form && t.status === 'open')) || page.url.searchParams.has('edit') || !!submitForm)
 	);
-
-	// Extra answers saved against questions that were later removed from the form.
 	const archivedAnswers = $derived.by(() => {
 		if (!data.response) return [] as [string, string][];
 		const known = new Set(questions.map((q) => q.id));
@@ -30,15 +26,10 @@
 	let share = $state<'ready' | 'copied' | 'manual'>('ready');
 	const shareUrl = $derived(page.url.origin + surveyPath);
 	async function copyFormLink() {
-		try {
-			await navigator.clipboard.writeText(shareUrl);
-			share = 'copied';
-		} catch {
-			share = 'manual';
-		}
+		try { await navigator.clipboard.writeText(shareUrl); share = 'copied'; }
+		catch { share = 'manual'; }
 	}
 
-	// Editable draft state when configuring the form.
 	let draftTitle = $state('');
 	let draftDescription = $state('');
 	let draftQuestions = $state<SurveyQuestion[]>([]);
@@ -50,20 +41,6 @@
 		const src = Array.isArray(d?.questions) && d.questions.length ? (d.questions as SurveyQuestion[]) : data.formConfig.questions;
 		draftQuestions = src.map((q) => ({ id: q.id ?? '', label: q.label ?? '', long: !!q.long, required: q.required !== false }));
 	});
-
-	function addQuestion() {
-		draftQuestions = [...draftQuestions, { id: '', label: '', long: false, required: true }];
-	}
-	function removeQuestion(index: number) {
-		draftQuestions = draftQuestions.filter((_, i) => i !== index);
-	}
-	function moveQuestion(index: number, delta: number) {
-		const next = index + delta;
-		if (next < 0 || next >= draftQuestions.length) return;
-		const copy = [...draftQuestions];
-		[copy[index], copy[next]] = [copy[next], copy[index]];
-		draftQuestions = copy;
-	}
 </script>
 
 <PageHead eyebrow="Forms" title={data.formConfig.title} sub={data.formConfig.description || undefined}>
@@ -86,25 +63,14 @@
 	<form method="post" action="{surveyPath}?/saveForm" class="card stack">
 		<h2>Edit form</h2>
 		{#if configForm?.error}<p role="alert" class="form-error">{configForm.error}</p>{/if}
-		<label class="field">
-			<span class="label">Title</span>
-			<input name="title" required maxlength="120" bind:value={draftTitle} />
-		</label>
-		<label class="field">
-			<span class="label">Description</span>
-			<textarea name="description" maxlength="500" rows="2" bind:value={draftDescription}></textarea>
-		</label>
+		<label class="field"><span class="label">Title</span><input name="title" required maxlength="120" bind:value={draftTitle} /></label>
+		<label class="field"><span class="label">Description</span><textarea name="description" maxlength="500" rows="2" bind:value={draftDescription}></textarea></label>
 		<div class="stack">
 			<span class="label">Questions</span>
 			{#each draftQuestions as q, i}
 				<div class="q-edit">
 					<div class="q-edit-main">
-						<input
-							aria-label="Question {i + 1}"
-							maxlength="300"
-							placeholder="Question text"
-							bind:value={q.label}
-						/>
+						<input aria-label="Question {i + 1}" maxlength="300" placeholder="Question text" bind:value={q.label} />
 						<select aria-label="Answer length for question {i + 1}" value={q.long ? 'long' : 'short'} onchange={(e) => (q.long = e.currentTarget.value === 'long')}>
 							<option value="short">Short answer</option>
 							<option value="long">Long answer</option>
@@ -113,34 +79,24 @@
 					<div class="q-edit-bar">
 						<label class="check"><input type="checkbox" bind:checked={q.required} /> Required</label>
 						<div class="q-edit-btns">
-							<button type="button" class="btn small ghost" disabled={i === 0} onclick={() => moveQuestion(i, -1)} aria-label="Move up">↑</button>
-							<button type="button" class="btn small ghost" disabled={i === draftQuestions.length - 1} onclick={() => moveQuestion(i, 1)} aria-label="Move down">↓</button>
-							<button type="button" class="btn small danger" disabled={draftQuestions.length <= 1} onclick={() => removeQuestion(i)}>Remove</button>
+							<button type="button" class="btn small ghost" disabled={i === 0} onclick={() => move(draftQuestions, i, -1)} aria-label="Move up">↑</button>
+							<button type="button" class="btn small ghost" disabled={i === draftQuestions.length - 1} onclick={() => move(draftQuestions, i, 1)} aria-label="Move down">↓</button>
+							<button type="button" class="btn small danger" disabled={draftQuestions.length <= 1} onclick={() => draftQuestions.splice(i, 1)}>Remove</button>
 						</div>
 					</div>
 				</div>
 			{/each}
-			<div><button type="button" class="btn ghost small" onclick={addQuestion}>+ Add question</button></div>
+			<div><button type="button" class="btn ghost small" onclick={() => draftQuestions.push({ id: '', label: '', long: false, required: true })}>+ Add question</button></div>
 		</div>
 		<input type="hidden" name="questions" value={JSON.stringify(draftQuestions)} />
-		<div class="actions">
-			<button class="btn primary">Save form</button>
-			<a class="btn ghost" href={surveyPath}>Cancel</a>
-		</div>
+		<div class="actions"><button class="btn primary">Save form</button><a class="btn ghost" href={surveyPath}>Cancel</a></div>
 	</form>
 {:else if edit}
 	<form method="post" action="{surveyPath}?/submit" class="card stack">
 		{#each questions as q (q.id)}
 			<label class="field">
 				<span class="label">{q.label}{#if q.required === false}<span class="muted"> (optional)</span>{/if}</span>
-				<textarea
-					name={q.id}
-					required={q.required !== false}
-					maxlength="2000"
-					rows={q.long ? 3 : 1}
-					aria-invalid={submitForm?.problem === q.id}
-					value={submitForm?.answers[q.id] ?? data.response?.answers[q.id] ?? ''}
-				></textarea>
+				<textarea name={q.id} required={q.required !== false} maxlength="2000" rows={q.long ? 3 : 1} aria-invalid={submitForm?.problem === q.id} value={submitForm?.answers[q.id] ?? data.response?.answers[q.id] ?? ''}></textarea>
 				{#if submitForm?.problem === q.id}<span role="alert">{submitForm.message}</span>{/if}
 			</label>
 		{/each}
@@ -148,20 +104,15 @@
 	</form>
 {:else if data.response}
 	<section class="card stack">
-		<h2>{data.member === data.viewer.id ? 'Your response' : data.response.name + '’s response'}</h2>
+		<h2>{data.member === data.viewer.id ? 'Your response' : `${data.response.name}’s response`}</h2>
 		{#each questions as q (q.id)}
-			<div>
-				<strong>{q.label}</strong>
-				<p class="answer">{data.response.answers[q.id]?.trim() || '—'}</p>
-			</div>
+			<div><strong>{q.label}</strong><p class="answer">{data.response.answers[q.id]?.trim() || '—'}</p></div>
 		{/each}
 		{#if archivedAnswers.length}
 			<details class="disclose">
 				<summary>Earlier questions</summary>
-				<div class="stack" style="margin-top: 8px;">
-					{#each archivedAnswers as [key, value]}
-						<div><strong>{key}</strong><p class="answer">{value}</p></div>
-					{/each}
+				<div class="stack" style="margin-top:8px">
+					{#each archivedAnswers as [key, value]}<div><strong>{key}</strong><p class="answer">{value}</p></div>{/each}
 				</div>
 			</details>
 		{/if}
@@ -174,14 +125,16 @@
 {/if}
 
 {#if !configuring && data.tasks.length}
-	<section class="card stack"><h2>Linked tasks</h2>
+	<section class="card stack">
+		<h2>Linked tasks</h2>
 		{#each data.tasks as task}<div><a href="/tasks/{task.id}">{task.title}</a> · {task.assignee_name} · {task.status}</div>{/each}
 	</section>
 {/if}
 
 {#if !configuring && canRunBusiness(data.viewer)}
-	<section class="card stack"><h2>Responses ({data.responses.length})</h2>
-		{#each data.responses as response}<a href={responseHref(response.member_id)}>{response.name}</a>{:else}<p>No responses submitted in the Hub yet.</p>{/each}
+	<section class="card stack">
+		<h2>Responses ({data.responses.length})</h2>
+		{#each data.responses as response}<a href={responseHref(response.member_id)}>{response.name}</a>{:else}<p class="muted">No responses yet.</p>{/each}
 	</section>
 {/if}
 
@@ -192,10 +145,8 @@
 	.form-error { color: var(--danger); margin: 0; }
 	.q-edit { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; }
 	.q-edit-main { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
-	.q-edit-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+	.q-edit-bar, .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+	.q-edit-bar { justify-content: space-between; }
 	.q-edit-btns { display: flex; gap: 6px; }
-	.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-	@media (max-width: 640px) {
-		.q-edit-main { grid-template-columns: minmax(0, 1fr); }
-	}
+	@media (max-width: 640px) { .q-edit-main { grid-template-columns: minmax(0, 1fr); } }
 </style>

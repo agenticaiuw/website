@@ -1,5 +1,4 @@
 <script lang="ts">
-	import Empty from '$lib/components/Empty.svelte';
 	import PageHead from '$lib/components/PageHead.svelte';
 	import { formatTimestamp } from '$lib/dates';
 	import type { PageData } from './$types';
@@ -11,8 +10,8 @@
 
 <PageHead eyebrow="Form · {m.title}" title="{data.formTitle}: {rows.length} {rows.length === 1 ? 'response' : 'responses'}">
 	{#snippet actions()}
-		<a class="btn" href="/meetings/{m.id}/form/responses.csv" data-sveltekit-reload>Download CSV</a>
-		<a class="btn" href="/meetings/{m.id}/form/screen">Show on screen</a>
+		<a class="btn" href="/meetings/{m.id}/form?view=csv" data-sveltekit-reload>Download CSV</a>
+		<a class="btn" href="/f/{data.formToken}?screen=1">Show on screen</a>
 	{/snippet}
 </PageHead>
 {#if data.ratings.length > 0 && rows.length > 0}
@@ -51,5 +50,5 @@
 		</table>
 	</div>
 {:else}
-	<Empty>No responses yet.</Empty>
+	<p class="empty">No responses yet.</p>
 {/if}

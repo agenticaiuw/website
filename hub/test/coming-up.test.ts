@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
-import { clubNow, meetingTiming, notOver } from '../src/lib/server/meeting-content.ts';
+import { clubNow, meetingTiming, notOver } from '../src/lib/server/meetings.ts';
 
 const zone = 'America/Chicago';
 // Central is UTC−6 in late November.

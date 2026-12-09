@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { docToPlainText, extractEmbeddedBlocks, isRichHtml, markdownToEditorHtml, preserveEmbeddedBlocks, sanitizeDocHtml, toEditorHtml } from '../src/lib/doc-html.ts';
+import { docToPlainText, extractEmbeddedBlocks, isRichHtml, markdownToEditorHtml, preserveEmbeddedBlocks, renderMarkdown, sanitizeDocHtml, toEditorHtml } from '../src/lib/doc-html.ts';
 
 test('sanitizeDocHtml keeps safe TipTap HTML and strips scripts/handlers/javascript links', () => {
 	const dirty =
@@ -51,4 +51,10 @@ test('preserveEmbeddedBlocks keeps concurrent Ask/Decision blocks right under th
 	assert.equal(extractEmbeddedBlocks(merged).map((b) => b.key).join(','), 'ask:5,ask:7');
 	assert.match(merged, /Other events we could host\?<\/p><div data-hub-block="ask" data-id="7"><\/div>/);
 	assert.match(merged, /Added by Bala - funding proposal/);
+});
+
+test('renderMarkdown preserves continuation lines inside checklist items and notes', () => {
+	const html = renderMarkdown('- [ ] Confirm:\n  [Cloud](/handbook/cloud)\n> First note\n  Second note', { checklistBullets: true });
+	assert.match(html, /Confirm:<br><a href="\/handbook\/cloud"/);
+	assert.match(html, /First note<br>Second note/);
 });

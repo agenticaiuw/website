@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { referencedSources } from '../src/lib/knowledge-sources.ts';
-import { factText, repeatedSource } from '../src/lib/server/knowledge-duplicates.ts';
-import { SECTIONS } from '../src/lib/server/site/schema.ts';
+import { referencedSources } from '../src/lib/site.ts';
+import { factText, repeatedSource } from '../src/lib/server/knowledge.ts';
+import { SECTIONS } from '../src/lib/server/site.ts';
 
 test('the directory and individual social links point to the same knowledge-base source', () => {
 	const links = {title:'Social links and contact',href:'/handbook/outreach#links'};

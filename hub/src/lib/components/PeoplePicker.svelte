@@ -2,7 +2,6 @@
 	import type { Snippet } from 'svelte';
 	import { peopleList, picker } from '$lib/actions.js';
 	import { netIds } from '$lib/ui';
-	import PersonName from './PersonName.svelte';
 
 	/**
 	 * One panel for picking people. Ticking a team chip ticks everyone on it and unticking it unticks
@@ -57,7 +56,7 @@
 			{#each sorted as p}
 				<label data-teams={(teamsOf.get(p.id) ?? []).join(' ')}>
 					<input type="checkbox" name={personName} value={String(p.id)} checked={picked.has(p.id)} />
-					<PersonName {p} {netId} />
+					{p.name}{#if netId(p)}<small class="netid"> {netId(p)}</small>{/if}
 				</label>
 			{/each}
 		</div>

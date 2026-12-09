@@ -1,26 +1,17 @@
-import { repeatedSource } from '$lib/server/knowledge-duplicates';
 import { error, fail, redirect } from '@sveltejs/kit';
-import { backlinksFor } from '$lib/server/backlinks';
 import { first, nowIso, run } from '$lib/server/db';
 import { id, readForm, str } from '$lib/server/form';
-import { canRead, canEdit, latestVersion, pageBySlug, slugify, versionById, type KbPage } from '$lib/server/knowledge';
-import { loadClubNeedsForm } from '$lib/server/club-needs';
-import { commitLog, commitRevision } from '$lib/server/kb-commits';
-import { saveLayout } from '$lib/server/kb-layout';
-import { buildStructureDocument, latestStructureCommit, loadKbConfig } from '$lib/server/kb-structure';
-import { readProof } from '$lib/server/passkeys';
-import { hasLive } from '$lib/live';
-import { knowledgeSources, publicFields, savePublicFields, saveTeamWebsiteEntry, teamWebsiteEntry } from '$lib/server/knowledge-public';
-import { headBookings } from '$lib/server/signups';
-import { socialCalendar } from '$lib/server/social';
-import { siteFeed } from '$lib/server/website';
+import { backlinksFor, canEdit, canRead, commitLog, commitRevision, latestVersion, pageBySlug, repeatedSource, slugify, versionById, type KbPage } from '$lib/server/knowledge';
+import { buildStructureDocument, latestStructureCommit, loadKbConfig, saveLayout } from '$lib/server/kb-structure';
+import { hasLive } from '$lib/site';
+import { publicFields, savePublicFields, saveTeamWebsiteEntry, socialCalendar, teamWebsiteEntry } from '$lib/server/knowledge-public';
+import { headBookings, loadClubNeedsForm } from '$lib/server/teams';
+import { liveValues, siteFeed } from '$lib/server/website';
 import { todayIn } from '$lib/dates';
 import { canRunBusiness, isExec } from '$lib/perm';
-import { liveValues } from '$lib/server/live';
 import type { Viewer } from '$lib/types';
 import type { Actions, PageServerLoad } from './$types';
 
-/** One Handbook page: read it, see older versions, and (for its editors) change it. */
 async function find(db: D1Database, v: Viewer, slug: string) {
 	const page = await pageBySlug(db, slug);
 	if (!page || !canRead(v, page)) error(404, 'Not found');
@@ -48,32 +39,29 @@ export const load: PageServerLoad = async ({ params, url, locals: { env, viewer:
 	const business = canRunBusiness(v);
 	const hasSocial = page.has_social_calendar !== undefined ? !!page.has_social_calendar : page.slug === 'business';
 	const showClubNeeds = !old && !!team && (team.kind === 'exec' || !!team.is_business);
-	const [fields, teamWebsite, social, sources, config, structure, structureHead, teamHasBoardBookings, clubNeedsRow, clubNeedsForm] = await Promise.all([
+	const [fields, teamWebsite, social, config, structure, structureHead, teamHasBoardBookings, clubNeedsRow, clubNeedsForm] = await Promise.all([
 		old ? [] : publicFields(db, page.id, business),
 		!old && team && team.kind === 'project' ? teamWebsiteEntry(db, team, business || editable, business) : null,
 		!old && hasSocial && business ? socialCalendar(db, todayIn(env.TIMEZONE)) : null,
-		knowledgeSources(db),
 		loadKbConfig(db),
 		exec && !old ? buildStructureDocument(db) : null,
 		exec && !old ? latestStructureCommit(db) : null,
 		!old && team && editable
-			? siteFeed(db)
-					.then((f) => headBookings({ id: team.id, name: team.name }, { teams: f.sections.teams, board: f.sections.board }).length > 0)
-					.catch(() => false)
+			? siteFeed(db).then((f) => headBookings({ id: team.id, name: team.name }, { teams: f.sections.teams, board: f.sections.board }).length > 0).catch(() => false)
 			: Promise.resolve(false),
-		showClubNeeds && business
-			? first<{ n: number }>(db, 'SELECT COUNT(*) AS n FROM club_needs_responses').catch(() => null)
-			: Promise.resolve(null),
+		showClubNeeds && business ? first<{ n: number }>(db, 'SELECT COUNT(*) AS n FROM club_needs_responses').catch(() => null) : Promise.resolve(null),
 		showClubNeeds ? loadClubNeedsForm(db) : Promise.resolve(null)
 	]);
 	return {
-		fields, teamWebsite, canSeeWebsiteHistory: business, social, sources,
+		fields,
+		teamWebsite,
+		canSeeWebsiteHistory: business,
+		social,
 		clubNeedsSurvey: showClubNeeds ? { title: clubNeedsForm?.title ?? 'Club Needs Survey', responseCount: business ? (clubNeedsRow?.n ?? 0) : null } : null,
 		title: page.title,
 		active: 'handbook' as const,
 		zone: env.TIMEZONE,
 		terminology: config.terminology,
-		// For the inline layout editor (execs): the whole knowledge base, and which version it is.
 		structure,
 		structureBase: structureHead?.id ?? 0,
 		page,
@@ -83,9 +71,7 @@ export const load: PageServerLoad = async ({ params, url, locals: { env, viewer:
 		old,
 		latestId: latest?.id ?? null,
 		editable,
-		// The editor starts from the newest text, and only its editors get it.
 		latestBody: editable && !old ? (latest?.body ?? '') : '',
-		// The {{placeholders}}' values, filled in on the page so each fact is read from where it's kept.
 		live: fields.length || editable || hasLive(shown?.body) ? await liveValues(db) : {},
 		commits: await commitLog(db, env.APP_SECRET, page.id),
 		backlinks: await backlinksFor(db, v, `/handbook/${page.slug}`)
@@ -95,7 +81,7 @@ export const load: PageServerLoad = async ({ params, url, locals: { env, viewer:
 const back = (page: KbPage, q = '') => `/handbook/${page.slug}${q}`;
 
 export const actions: Actions = {
-	publicFields: ({params,request,locals:{env,viewer}}) => savePublicFields(request, env, viewer, params.slug),
+	publicFields: ({ params, request, locals: { env, viewer } }) => savePublicFields(request, env, viewer, params.slug),
 	teamWebsite: async ({ params, request, locals: { env, viewer: v } }) => {
 		const page = await find(env.DB, v, params.slug);
 		if (!page.team_id) error(404, 'Not found');
@@ -106,13 +92,29 @@ export const actions: Actions = {
 	layout: async ({ params, request, url, locals: { env, viewer: v } }) => {
 		const page = await find(env.DB, v, params.slug);
 		return saveLayout(await readForm(request), env, v, url, (doc) => {
-			// The page may have a new slug now: find it by id in what was saved.
-			const sections = (doc as { sections?: { pages?: { id?: number; slug?: string }[] }[] } | null)?.sections ?? [];
+			const sections = (doc as { sections?: { pages?: { id?: number; slug?: string; title?: string }[] }[] } | null)?.sections ?? [];
 			const mine = sections.flatMap((s) => s.pages ?? []).find((p) => p.id === page.id);
-			return `/handbook/${mine ? (mine.slug?.trim() ? slugify(mine.slug) : slugify(String((mine as { title?: string }).title ?? page.title))) : page.slug}`;
+			return `/handbook/${mine ? slugify(mine.slug?.trim() || String(mine.title ?? page.title)) : page.slug}`;
 		});
 	},
-	save: async ({ params, request, url, locals: { env, viewer: v } }) => {
+	autosave: async ({ params, request, locals: { env, viewer: v } }) => {
+		const page = await find(env.DB, v, params.slug);
+		if (!(await canEdit(env.DB, v, page))) return fail(403, { ok: false, error: 'forbidden' });
+		const form = await readForm(request);
+		const body = str(form.body, 100000).replace(/\r\n/g, '\n').trim();
+		const note = str(form.note, 200).trim();
+		const base = id(form.base) ?? 0;
+		const latest = await latestVersion(env.DB, page.id);
+		const latestId = latest?.id ?? 0;
+		if (base !== latestId) return fail(409, { ok: false, error: 'stale', latestId });
+		if ((latest?.body ?? '') === body) return { ok: true, unchanged: true, latestId };
+		const duplicate = await repeatedSource(env.DB, page.slug, null, latest?.body, body, isExec(v), { ignoreTeamId: page.team_id });
+		if (duplicate) return fail(400, { ok: false, error: 'duplicate', duplicate, latestId });
+		const saved = await commitRevision(env.DB, env.APP_SECRET, { pageId: page.id, body, editedBy: v.id, note: note || 'Autosaved', expectedLatestId: latestId });
+		if (!saved.ok) return fail(saved.reason === 'stale' ? 409 : 400, { ok: false, error: saved.reason, latestId });
+		return { ok: true, latestId: saved.id, savedAt: nowIso() };
+	},
+	save: async ({ params, request, locals: { env, viewer: v } }) => {
 		const page = await find(env.DB, v, params.slug);
 		if (!(await canEdit(env.DB, v, page))) redirect(303, back(page, '?error=forbidden'));
 		const form = await readForm(request);
@@ -121,10 +123,10 @@ export const actions: Actions = {
 		if ((latest?.id ?? 0) !== (id(form.base) ?? 0)) redirect(303, back(page, '?edit&error=stale'));
 		if ((latest?.body ?? '') === body) redirect(303, back(page, '?ok=site-unchanged'));
 		const duplicate = await repeatedSource(env.DB, page.slug, null, latest?.body, body, isExec(v), { ignoreTeamId: page.team_id });
-		if (duplicate) return fail(400, { duplicate, draft:body, note:str(form.note,200) });
-		const saved = await commitRevision(env.DB, env.APP_SECRET, { pageId: page.id, body, editedBy: v.id, note: str(form.note, 200), expectedLatestId: latest?.id ?? 0 }, readProof(form), url.origin);
+		if (duplicate) return fail(400, { duplicate, draft: body, note: str(form.note, 200) });
+		const saved = await commitRevision(env.DB, env.APP_SECRET, { pageId: page.id, body, editedBy: v.id, note: str(form.note, 200), expectedLatestId: latest?.id ?? 0 });
 		if (!saved.ok) redirect(303, back(page, `?edit&error=${saved.reason}`));
-		redirect(303, back(page, `?ok=${saved.signed ? 'signed' : 'saved'}`));
+		redirect(303, back(page, '?ok=saved'));
 	},
 	settings: async ({ params, request, locals: { env, viewer: v } }) => {
 		const page = await find(env.DB, v, params.slug);
@@ -133,11 +135,9 @@ export const actions: Actions = {
 		const title = str(form.title, 120).trim();
 		if (!title) redirect(303, back(page, '?error=missing'));
 		const audience = form.audience === 'execs' ? 'execs' : 'members';
-		if (audience === 'execs' && await first(env.DB, 'SELECT 1 FROM kb_website_fields WHERE page_id=?', page.id)) error(400, 'This topic contains public website fields.');
+		if (audience === 'execs' && (await first(env.DB, 'SELECT 1 FROM kb_website_fields WHERE page_id=?', page.id))) error(400, 'This topic contains public website fields.');
 		const area = str(form.area, 60).trim() || (page.team_id ? 'Teams' : '');
-		if (page.team_id && (await first(env.DB, 'SELECT 1 FROM teams WHERE lower(name) = lower(?) AND id != ?', title, page.team_id))) {
-			redirect(303, back(page, '?error=exists'));
-		}
+		if (page.team_id && (await first(env.DB, 'SELECT 1 FROM teams WHERE lower(name) = lower(?) AND id != ?', title, page.team_id))) redirect(303, back(page, '?error=exists'));
 		await run(env.DB, 'UPDATE kb_pages SET title = ?, area = ?, audience = ? WHERE id = ?', title, area, audience, page.id);
 		if (page.team_id) {
 			const nextKind = audience === 'execs' ? 'exec' : 'project';

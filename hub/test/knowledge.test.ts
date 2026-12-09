@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import { canEdit, createPage, freeSlug, knowledgeText, pagesFor } from '../src/lib/server/knowledge.ts';
-import { fillLive, hasLive } from '../src/lib/live.ts';
+import { fillLive, hasLive } from '../src/lib/site.ts';
 import type { Viewer } from '../src/lib/types.ts';
 
 /** Just enough of D1 over an in-memory SQLite, with the real knowledge base tables. */

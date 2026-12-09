@@ -1,5 +1,5 @@
 import { sentList, threadById, threadList } from '$lib/server/inbox';
-import { businessOnly } from '$lib/server/perm';
+import { businessOnly } from '$lib/server/form';
 import type { LayoutServerLoad } from './$types';
 
 /**

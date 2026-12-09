@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { surveyPath, responseHref } from '$lib/club-needs';
+	import { surveyPath, responseHref } from '$lib/ui';
 	import { canRunBusiness } from '$lib/perm';
-	import { BOARD_STATUSES, individualStage } from '$lib/board';
+	import { BOARD_STATUSES, individualStage } from '$lib/tasks';
 	import Backlinks from '$lib/components/Backlinks.svelte';
 	import Markdown from '$lib/components/Markdown.svelte';
 	import MoveCard from '$lib/components/MoveCard.svelte';
@@ -9,9 +9,9 @@
 	import TaskList from '$lib/components/TaskList.svelte';
 	import { formatDue, formatTimestamp } from '$lib/dates';
 	import { canCompleteTask, canManageTask, canSeeTask } from '$lib/perm';
-	import { formatReminderSummary } from '$lib/task-reminders';
+	import { formatReminderSummary } from '$lib/tasks';
 	import { ACTIVITY_VERB, repeatText } from '$lib/tasks';
-	import { andList } from '$lib/text';
+	import { andList } from '$lib/ui';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -35,7 +35,7 @@
 
 {#snippet remind()}
 	<h2 class="section-title" id="remind">Send a reminder</h2>
-	<form method="post" action="/tasks/{task.id}/remind" class="stack">
+	<form method="post" action="/tasks/{task.id}?/remind" class="stack">
 		{#if overview}<input type="hidden" name="all" value="1" />{/if}
 		<label class="field">
 			<span class="label">Message to {andList(pending.map((t) => t.assignee_name))}</span>
@@ -59,7 +59,7 @@
 				<dt>{overview ? 'Progress' : 'Status'}</dt>
 				<dd>
 					{#if overview}{done} of {total} done{:else}<span class="task-title-line"
-							>{#if canCompleteTask(v, task)}<MoveCard action="/tasks/{task.id}/board-move" status={task.status === 'done' ? 'done' : individualStage(task)} title={task.title} {back} />{:else if task.status === 'done'}<span
+							>{#if canCompleteTask(v, task)}<MoveCard action="/tasks/{task.id}?/boardMove" status={task.status === 'done' ? 'done' : individualStage(task)} title={task.title} {back} />{:else if task.status === 'done'}<span
 									class="tick on done-mark"
 									role="img"
 									aria-label="Done"
@@ -143,7 +143,7 @@
 				{/each}
 			</ol>
 			{#if canSeeTask(v, task)}
-				<form method="post" action="/tasks/{task.id}/comment" class="stack">
+				<form method="post" action="/tasks/{task.id}?/comment" class="stack">
 					<label class="field">
 						<span class="label">Add a comment</span>
 						<textarea name="body" rows={3} required placeholder="Progress, blockers, a link to the result…"></textarea>

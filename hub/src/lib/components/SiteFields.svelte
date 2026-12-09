@@ -1,34 +1,30 @@
 <script lang="ts">
-	import type { Field, HubTeam } from '$lib/site';
-	import type { Sources } from '$lib/knowledge-sources';
-	import type { Live } from '$lib/live';
+	import type { Field, HubTeam, Live } from '$lib/site';
 	import SiteFields from './SiteFields.svelte';
+	import { personSelect } from '$lib/actions.js';
 	import TokenText from './TokenText.svelte';
+	import WhenInput from './WhenInput.svelte';
 
 	type Data = Record<string, unknown>;
 	type ListField = Extract<Field, { t: 'list' }>;
 	type StringsField = Extract<Field, { t: 'strings' }>;
 
-	/** The website editor's inputs for one set of fields. The siteForm action reads them back by `data-k`. */
-	let { fields, data, teams, board = [], sources = {}, listSection = '', live = {} }: { fields: Field[]; sources?: Sources; data: Data; teams: HubTeam[]; listSection?: string; board?: { id: number; name: string }[]; live?: Live } = $props();
+	let { fields, data, teams, board = [], listSection = '', live = {} }: { fields: Field[]; data: Data; teams: HubTeam[]; listSection?: string; board?: { id: number; name: string }[]; live?: Live } = $props();
 
-	/** Numbers the site fills in by itself, so they're shown, not typed. */
 	const LIVE_STATS: Record<string, string> = {
-		discord: 'Live from the Discord server',
-		mailing: 'Live from the mailing list',
-		team: 'Live from the Hub roster',
-		majors: 'Live from member profiles'
+		discord: 'Live from Discord',
+		mailing: 'Live from mailing list',
+		team: 'Live from Hub roster',
+		majors: 'Live from profiles'
 	};
 	const statKey = (item: Data) => String(item?.key ?? '').trim().toLowerCase();
-
-	const rowsFor = (s: string, min = 2) => Math.min(14, Math.max(min, Math.ceil(s.length / 70) + s.split('\n').length - 1));
-	/** "Head: …" and "Leads: …" for a hub team, as the site will show them. */
 	const peopleLine = (t?: HubTeam) =>
-		t
-			? [`Head: ${t.heads.join(', ') || 'none yet'}`, `Leads: ${t.leads.map((l) => (l.title ? `${l.name} (${l.title})` : l.name)).join(', ') || 'none yet'}`].join(' · ')
-			: '';
+		t ? [`Head: ${t.heads.join(', ') || 'none'}`, `Leads: ${t.leads.map((l) => (l.title ? `${l.name} (${l.title})` : l.name)).join(', ') || 'none'}`].join(' · ') : '';
 	const itemTitle = (f: ListField, item: Data, i: number) =>
-		(item?.member ? board.find((b) => b.id === Number(item.member))?.name : '') || (item?.team ? teams.find((t) => t.id === Number(item.team))?.name : '') || (f.title && String(item?.[f.title] ?? '').trim()) || (i >= 0 ? `${f.item.charAt(0).toUpperCase() + f.item.slice(1)} ${i + 1}` : `New ${f.item}`);
+		(item?.member ? board.find((b) => b.id === Number(item.member))?.name : '') ||
+		(item?.team ? teams.find((t) => t.id === Number(item.team))?.name : '') ||
+		(f.title && String(item?.[f.title] ?? '').trim()) ||
+		(i >= 0 ? `${f.item.charAt(0).toUpperCase() + f.item.slice(1)} ${i + 1}` : `New ${f.item}`);
 </script>
 
 {#snippet hint(text?: string)}{#if text}<span class="hint">{text}</span>{/if}{/snippet}
@@ -42,7 +38,7 @@
 {/snippet}
 
 {#snippet listItem(f: ListField, item: Data, i: number, open: boolean)}
-	<li class="site-item" class:inline-entry={listSection === 'stats' || listSection === 'reasons'} data-item id={listSection && i >= 0 ? listSection + '-item-' + i : undefined}>
+	<li class="site-item" class:inline-entry={listSection === 'stats' || listSection === 'reasons'} data-item id={listSection && i >= 0 ? `${listSection}-item-${i}` : undefined}>
 		{#if listSection === 'stats' || listSection === 'reasons'}
 			<div class="entry-form">
 				{#if listSection === 'stats'}
@@ -52,27 +48,27 @@
 					{#if liveNote}
 						<div class="live-stat">
 							<span class="live-num">{Number(live[`stat:${key}`] ?? item.n ?? 0).toLocaleString('en-US')}</span>
-							<span class="live-note"><span class="live-dot" aria-hidden="true"></span>{liveNote} · updates automatically</span>
+							<span class="live-note"><span class="live-dot" aria-hidden="true"></span>{liveNote}</span>
 						</div>
 						<input type="hidden" data-k="n" value={String(live[`stat:${key}`] ?? item.n ?? 0)} />
 						<input type="checkbox" hidden data-k="approx" />
 					{:else}
 						<div class="number-row">
 							<label class="field"><span class="label">Number</span><input type="number" min="0" step="1" data-k="n" value={String(item.n ?? '')} required /></label>
-							<label class="check"><input type="checkbox" data-k="approx" checked={!!item.approx} /> Show as approximate (~)</label>
+							<label class="check"><input type="checkbox" data-k="approx" checked={!!item.approx} /> Approximate (~)</label>
 						</div>
 					{/if}
 					<input type="hidden" data-k="key" value={String(item.key ?? '')} />
 					<input type="hidden" data-k="prose" value={String(item.prose ?? item.label ?? '')} />
 				{:else}
-					<SiteFields {sources} {live} fields={f.fields} data={item} {teams} {board} />
+					<SiteFields {live} fields={f.fields} data={item} {teams} {board} />
 				{/if}
 			</div>
 		{:else}
-		<details {open}>
-			<summary><span class="site-item-title" data-item-title data-title-key={f.title ?? ''} data-fallback="New {f.item}">{itemTitle(f, item, i)}</span></summary>
-			<div class="site-item-body"><SiteFields {sources} {live} fields={f.fields} data={item} {teams} {board} /></div>
-		</details>
+			<details {open}>
+				<summary><span class="site-item-title" data-item-title data-title-key={f.title ?? ''} data-fallback="New {f.item}">{itemTitle(f, item, i)}</span></summary>
+				<div class="site-item-body"><SiteFields {live} fields={f.fields} data={item} {teams} {board} /></div>
+			</details>
 		{/if}
 		{#if !(listSection === 'stats' && LIVE_STATS[statKey(item)])}{@render tools(f.item)}{/if}
 	</li>
@@ -92,44 +88,38 @@
 	{:else if f.t === 'group'}
 		<fieldset class="site-group" data-obj data-k={f.k}>
 			<legend>{f.label}</legend>
-			<SiteFields {sources} {live} fields={f.fields} data={(value as Data) ?? {}} {teams} {board} />
+			<SiteFields {live} fields={f.fields} data={(value as Data) ?? {}} {teams} {board} />
 		</fieldset>
-	{:else if f.t === 'list'}
-		{@const items = (value as Data[]) ?? []}
-		<div class="site-list" data-list data-k={f.k}>
+	{:else if f.t === 'list' || f.t === 'strings'}
+		{@const items = (value as unknown[]) ?? []}
+		<div class="site-list" data-list data-strings={f.t === 'strings' ? '' : undefined} data-k={f.k}>
 			<div class="site-list-head">
 				<span class="label">{f.label}</span>
-				<span class="muted site-count" data-count>{items.length}</span>
+				{#if f.t === 'list'}<span class="muted site-count" data-count>{items.length}</span>{/if}
 			</div>
 			{@render hint(f.hint)}
 			<ol class="site-items" data-items>
-				{#each items as item, i}{@render listItem(f, item, i, false)}{/each}
+				{#if f.t === 'list'}
+					{#each items as item, i}{@render listItem(f, item as Data, i, false)}{/each}
+				{:else}
+					{#each items as s}{@render stringItem(f, String(s))}{/each}
+				{/if}
 			</ol>
-			<template data-tpl>{@render listItem(f, {}, -1, true)}</template>
-			<button type="button" class="btn small site-add" data-add>+ Add {f.item}</button>
-		</div>
-	{:else if f.t === 'strings'}
-		{@const items = (value as string[]) ?? []}
-		<div class="site-list" data-list data-strings data-k={f.k}>
-			<div class="site-list-head"><span class="label">{f.label}</span></div>
-			{@render hint(f.hint)}
-			<ol class="site-items" data-items>
-				{#each items as s}{@render stringItem(f, s)}{/each}
-			</ol>
-			<template data-tpl>{@render stringItem(f, '')}</template>
+			<template data-tpl>
+				{#if f.t === 'list'}{@render listItem(f, {}, -1, true)}{:else}{@render stringItem(f, '')}{/if}
+			</template>
 			<button type="button" class="btn small site-add" data-add>+ Add {f.item}</button>
 		</div>
 	{:else if f.t === 'bool'}
-		<label class="check site-check">
-			<input type="checkbox" data-k={f.k} checked={!!value} />
-			{f.label}
-			{#if f.hint}<span class="hint">{' '}{f.hint}</span>{/if}
-		</label>
+		<label class="check site-check"><input type="checkbox" data-k={f.k} checked={!!value} /> {f.label}{#if f.hint}<span class="hint">{' '}{f.hint}</span>{/if}</label>
 	{:else if f.t === 'member'}
-		<label class="field"><span class="label">{f.label}</span>
-			<select data-k={f.k}><option value="">Choose a board member</option>
+		<label class="field">
+			<span class="label">{f.label}</span>
+			<select data-k={f.k} data-person use:personSelect>
+				<option value="">Choose a board member</option>
 				{#each board as b}<option value={b.id} selected={b.id === Number(value)}>{b.name}</option>{/each}
-			</select>{@render hint(f.hint)}
+			</select>
+			{@render hint(f.hint)}
 		</label>
 	{:else if f.t === 'team'}
 		{@const chosen = teams.find((t) => t.id === Number(value))}
@@ -143,31 +133,27 @@
 			{@render hint(f.hint)}
 		</label>
 	{:else if f.t === 'number'}
-		<label class="field">
-			<span class="label">{f.label}</span>
-			<input type="number" step="any" data-k={f.k} value={String(value ?? '')} />
-			{@render hint(f.hint)}
-		</label>
+		<label class="field"><span class="label">{f.label}</span><input type="number" step="any" data-k={f.k} value={String(value ?? '')} />{@render hint(f.hint)}</label>
 	{:else if f.t === 'long' || f.t === 'rich'}
-		<TokenText k={f.k} value={String(value ?? '')} label={f.label} hint={f.hint} optional={f.optional} multiline={true} format={f.format ?? (f.t === 'rich' ? 'bold' : null)} {live} />
+		<TokenText k={f.k} value={String(value ?? '')} label={f.label} hint={f.hint} optional={f.optional} multiline format={f.format ?? (f.t === 'rich' ? 'bold' : null)} {live} />
 	{:else if f.t === 'text' || (f.t === 'url' && /\{\{/.test(String(value ?? '')))}
 		<TokenText k={f.k} value={String(value ?? '')} label={f.label} hint={f.hint} optional={f.optional} format={f.format ?? null} {live} />
 	{:else}
 		<label class="field">
-			<span class="label">{f.label}{#if f.optional}<span class="muted">{' (optional)'}</span>{/if}</span>
-			<input type={f.t === 'date' ? 'date' : 'text'} data-k={f.k} value={String(value ?? '')} inputmode={f.t === 'url' ? 'url' : undefined} />
+			<span class="label">{f.label}{#if f.optional}<span class="muted"> (optional)</span>{/if}</span>
+			{#if f.t === 'date'}<WhenInput kind="date" dataK={f.k} value={String(value ?? '')} />
+			{:else}<input type="text" data-k={f.k} value={String(value ?? '')} inputmode={f.t === 'url' ? 'url' : undefined} />{/if}
 			{@render hint(f.hint)}
 		</label>
 	{/if}
 {/each}
 
 <style>
-	.inline-entry > :global(.site-item-tools) {position: static; margin: 0 1rem .75rem}
-	.entry-form {padding: 1rem; display: grid; gap: .75rem; min-width: 0}
-	.number-row {display:flex; align-items:center; gap:1rem; flex-wrap:wrap}
-	.entry-form summary {cursor:pointer}
-	.live-stat {display:flex; align-items:baseline; gap:.75rem; flex-wrap:wrap}
-	.live-num {font: 700 28px/1.2 var(--display); font-variant-numeric: tabular-nums}
-	.live-note {display:inline-flex; align-items:center; gap:.4rem; font-size:13px; color:var(--muted)}
-	.live-dot {width:7px; height:7px; border-radius:50%; background:var(--good)}
+	.inline-entry > :global(.site-item-tools) { position: static; margin: 0 1rem 0.75rem; }
+	.entry-form { padding: 1rem; display: grid; gap: 0.75rem; min-width: 0; }
+	.number-row, .live-stat { display: flex; align-items: baseline; gap: 0.75rem; flex-wrap: wrap; }
+	.number-row { align-items: center; }
+	.live-num { font: 700 28px/1.2 var(--display); font-variant-numeric: tabular-nums; }
+	.live-note { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 13px; color: var(--muted); }
+	.live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--good); }
 </style>

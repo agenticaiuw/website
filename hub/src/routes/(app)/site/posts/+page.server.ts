@@ -2,8 +2,8 @@ import { error, redirect } from '@sveltejs/kit';
 import { run } from '$lib/server/db';
 import { id, readForm } from '$lib/server/form';
 import { socialCalendarSlug } from '$lib/server/knowledge';
-import { businessOnly } from '$lib/server/perm';
-import { addPost, readPost, savePost } from '$lib/server/social';
+import { businessOnly } from '$lib/server/form';
+import { addPost, readPost, savePost } from '$lib/server/knowledge-public';
 import type { Actions, PageServerLoad } from './$types';
 
 /** When each social media post goes out, where, and who posts it. Execs and the Business team. */

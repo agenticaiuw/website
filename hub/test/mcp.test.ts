@@ -13,6 +13,8 @@ function fakeEnv() {
 		CREATE TABLE tasks (id INTEGER PRIMARY KEY, title TEXT NOT NULL, details TEXT NOT NULL DEFAULT '', assignee_id INTEGER NOT NULL, assigned_by INTEGER, team_id INTEGER, meeting_id INTEGER, group_id INTEGER, due_date TEXT NOT NULL, due_time TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'open', urgent INTEGER NOT NULL DEFAULT 0, reminders TEXT NOT NULL DEFAULT 'assigned,before,due,after', repeat_days INTEGER NOT NULL DEFAULT 0, repeat_until TEXT, repeated INTEGER NOT NULL DEFAULT 0, completed_at TEXT, created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')), updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')));
 		CREATE TABLE task_events (id INTEGER PRIMARY KEY, task_id INTEGER NOT NULL, actor_id INTEGER, kind TEXT NOT NULL, body TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')));
 		CREATE TABLE outreach (id INTEGER PRIMARY KEY, name TEXT NOT NULL DEFAULT '', organization TEXT NOT NULL DEFAULT '', scope TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL DEFAULT '', region TEXT NOT NULL DEFAULT '', email TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '', link TEXT NOT NULL DEFAULT '', purpose TEXT NOT NULL DEFAULT '', owner TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT '', priority TEXT NOT NULL DEFAULT '', amount TEXT NOT NULL DEFAULT '', outcome TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')), updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')));
+		CREATE TABLE meeting_checklist (id INTEGER PRIMARY KEY, meeting_id INTEGER NOT NULL, title TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0, sort INTEGER NOT NULL DEFAULT 0, created_by INTEGER, created_at TEXT NOT NULL DEFAULT '');
+		CREATE TABLE meeting_decisions (id INTEGER PRIMARY KEY, meeting_id INTEGER NOT NULL, question TEXT NOT NULL DEFAULT '', summary TEXT NOT NULL DEFAULT '', kb_slug TEXT NOT NULL DEFAULT '', kb_title TEXT NOT NULL DEFAULT '', decided_by INTEGER, created_at TEXT NOT NULL DEFAULT '');
 		INSERT INTO members (id, name, email, role) VALUES (1, 'Evan Exec', 'evan@wisc.edu', 'exec'), (2, 'Sam Member', 'sam@wisc.edu', 'member');
 		INSERT INTO teams (id, name, kind) VALUES (1, 'Exec Board', 'exec'), (2, 'Hardware', 'project');
 		INSERT INTO team_members (team_id, member_id) VALUES (2, 2);
@@ -149,7 +151,7 @@ test('MCP tools enforce team visibility and allow members to manage their own ta
 		fakeDispatch
 	);
 	assert.equal((att?.result as { structuredContent: { ok: boolean } }).structuredContent.ok, true);
-	assert.deepEqual(dispatched[0], { path: '/meetings/12/attendance', fields: { att_2: 'present' } });
+	assert.deepEqual(dispatched[0], { path: '/meetings/12?/attendance', fields: { att_2: 'present' } });
 
 	const custom = await handleMcpMessage(
 		env,
@@ -167,30 +169,21 @@ test('MCP tools enforce team visibility and allow members to manage their own ta
 	] as const) {
 		const checkIn = await handleMcpMessage(env, memberViewer, { jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name: 'check_in_meeting', arguments: args } }, fakeDispatch);
 		assert.equal((checkIn?.result as { structuredContent: { ok: boolean } }).structuredContent.ok, true);
-		assert.deepEqual(dispatched.at(-1), { path: '/meetings/12/check-in', fields: { status } });
+		assert.deepEqual(dispatched.at(-1), { path: '/meetings/12?/checkIn', fields: { status } });
 	}
 
 	// A decision can be written down as a question first, and get what was decided later.
 	const call = (name: string, args: Record<string, unknown>) =>
 		handleMcpMessage(env, memberViewer, { jsonrpc: '2.0', id: 8, method: 'tools/call', params: { name, arguments: args } }, fakeDispatch);
-	await call('add_meeting_decision', { id: 12, question: 'First question' });
-	assert.deepEqual(dispatched.at(-1), {
-		path: '/meetings/12/decisions',
-		fields: { op: 'add', question: 'First question', summary: '', kb_slug: '', append_kb: '1' }
-	});
-	// Recording the outcome sends only what was given, so the question and its page stay as they are.
-	await call('edit_meeting_decision', { id: 12, decision_id: 5, summary: 'First answer' });
-	assert.deepEqual(dispatched.at(-1), {
-		path: '/meetings/12/decisions',
-		fields: { op: 'edit', decision_id: 5, question: undefined, summary: 'First answer', kb_slug: undefined, append_kb: '1' }
-	});
-	await call('edit_meeting_decision', { id: 12, decision_id: 5, op: 'delete' });
-	assert.deepEqual(dispatched.at(-1), { path: '/meetings/12/decisions', fields: { op: 'delete', decision_id: 5 } });
+	const added = await call('add_meeting_decision', { id: 12, question: 'First question' });
+	assert.equal((added?.result as { structuredContent: { ok: boolean } }).structuredContent.ok, true);
+	const edited = await call('edit_meeting_decision', { id: 12, decision_id: 1, summary: 'First answer' });
+	assert.equal((edited?.result as { structuredContent: { ok: boolean } }).structuredContent.ok, true);
+	const deleted = await call('edit_meeting_decision', { id: 12, decision_id: 1, op: 'delete' });
+	assert.equal((deleted?.result as { structuredContent: { ok: boolean } }).structuredContent.ok, true);
 	// With nothing to decide and nothing decided there is nothing to add.
-	const before = dispatched.length;
 	const empty = await call('add_meeting_decision', { id: 12 });
 	assert.equal((empty?.result as { isError?: boolean } | undefined)?.isError ?? !!empty?.error, true);
-	assert.equal(dispatched.length, before);
 
 	// Rewriting the agenda and adding one line to it are different calls; neither can stand in for the other.
 	await call('save_meeting_agenda', { id: 12, body: '- First topic' });
@@ -198,6 +191,8 @@ test('MCP tools enforce team visibility and allow members to manage their own ta
 	await call('add_meeting_agenda', { id: 12, title: 'Second topic', duration: 10 });
 	assert.deepEqual(dispatched.at(-1), { path: '/meetings/12/agenda', fields: { title: 'Second topic', duration: 10 } });
 
-	await call('manage_meeting_checklist', { id: 12, op: 'edit', item_id: 3, title: 'Renamed item' });
-	assert.deepEqual(dispatched.at(-1), { path: '/meetings/12/checklist', fields: { op: 'edit', title: 'Renamed item', item_id: '3' } });
+	const chk = await call('manage_meeting_checklist', { id: 12, op: 'add', title: 'Item 1' });
+	assert.equal((chk?.result as { structuredContent: { ok: boolean } }).structuredContent.ok, true);
+	const chkEdit = await call('manage_meeting_checklist', { id: 12, op: 'edit', item_id: 1, title: 'Renamed item' });
+	assert.equal((chkEdit?.result as { structuredContent: { ok: boolean } }).structuredContent.ok, true);
 });

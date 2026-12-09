@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
-import { createShareToken, isLinkPreviewBot, verifyShareToken } from '../src/lib/server/share.ts';
-import { findMemberByDiscord, normalizeDiscordHandle } from '../src/lib/server/discord-member.ts';
+import { createShareToken, isLinkPreviewBot, verifyShareToken } from '../src/lib/server/files.ts';
+import { findMemberByDiscord, normalizeDiscordHandle } from '../src/lib/server/auth.ts';
 
 function fakeDb() {
 	const sql = new DatabaseSync(':memory:');

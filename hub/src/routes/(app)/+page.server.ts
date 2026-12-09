@@ -1,18 +1,24 @@
-import { requestsWrittenUpdates } from '$lib/meeting-teams';
-import { boardTasks } from '$lib/server/board';
+import { redirect } from '@sveltejs/kit';
+import { requestsWrittenUpdates } from '$lib/meetings';
+import { boardTasks } from '$lib/server/tasks';
 import { addDays } from '$lib/dates';
-import { all, first, groupStats, TASK_COUNT, MEETING_EXPECTED, MEETING_SELECT, MEETING_VISIBLE, TASK_SELECT, visible } from '$lib/server/db';
+import { all, first, groupStats, run, TASK_COUNT, MEETING_EXPECTED, MEETING_SELECT, MEETING_VISIBLE, TASK_SELECT, visible } from '$lib/server/db';
 import { activeDecisionsForHome } from '$lib/server/decisions';
-import { clubNow, notOver } from '$lib/server/meeting-content';
-import { openCheckIns } from '$lib/server/meetings';
+import { readForm, str } from '$lib/server/form';
+import { clubNow, meetingTiming, notOver, openCheckIns } from '$lib/server/meetings';
 import { canAssign, isExec } from '$lib/perm';
 import { foldDaily } from '$lib/tasks';
 import type { MeetingRow, TaskRow } from '$lib/types';
-import type { PageServerLoad } from './$types';
+import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals: { env, viewer: v } }) => {
 	const db = env.DB;
 	const { date: today, time: nowTime } = clubNow(env.TIMEZONE);
+	const toMin = (hhmm: string) => {
+		const [h, m] = hhmm.split(':').map(Number);
+		return Number.isFinite(h) && Number.isFinite(m) ? h * 60 + m : -1;
+	};
+	const nowMin = toMin(nowTime);
 
 	const [mine, assignedByMe, boardAssignedByMe, upcoming, clubOverdue, shared, checkIns, recentDone, recentMeetings, activeDecisions] = await Promise.all([
 		all<TaskRow>(db, `${TASK_SELECT} WHERE t.assignee_id = ? AND t.status = 'open' ORDER BY t.due_date, t.id`, v.id),
@@ -39,7 +45,7 @@ export const load: PageServerLoad = async ({ locals: { env, viewer: v } }) => {
 		all<MeetingRow>(
 			db,
 			`${MEETING_SELECT} WHERE ${visible(v, MEETING_VISIBLE)} AND NOT (${notOver('m', '?2', '?3')})
-			 ORDER BY m.date DESC, m.time DESC LIMIT 5`,
+			 ORDER BY m.date DESC, m.time DESC LIMIT 3`,
 			v.id,
 			today,
 			nowTime
@@ -60,6 +66,20 @@ export const load: PageServerLoad = async ({ locals: { env, viewer: v } }) => {
 		JSON.stringify(updateMeetings.map((m) => m.id))
 	) : [];
 
+	// Meetings happening right now (or starting within 15 minutes) get a prominent hero block on Home.
+	const liveMeetings: (MeetingRow & { startingSoon: boolean })[] = [];
+	const upcomingLater: MeetingRow[] = [];
+	for (const m of upcoming) {
+		const timing = meetingTiming(m, env.TIMEZONE);
+		const mMin = m.time ? toMin(m.time) : -1;
+		const startingSoon = !timing.started && m.date === today && mMin >= 0 && nowMin >= 0 && mMin - nowMin <= 15 && mMin - nowMin >= 0;
+		if ((timing.started && !timing.ended) || startingSoon) {
+			liveMeetings.push({ ...m, startingSoon });
+		} else {
+			upcomingLater.push(m);
+		}
+	}
+
 	return {
 		title: 'Home',
 		updateDue: updateDue.map((r) => r.id),
@@ -70,7 +90,8 @@ export const load: PageServerLoad = async ({ locals: { env, viewer: v } }) => {
 		assignedByMe,
 		boardAssignedByMe,
 		groups: await groupStats(db, assignedByMe),
-		upcoming,
+		liveMeetings,
+		upcoming: upcomingLater,
 		clubOverdue,
 		shared,
 		checkIns,
@@ -78,4 +99,16 @@ export const load: PageServerLoad = async ({ locals: { env, viewer: v } }) => {
 		recentMeetings,
 		activeDecisions
 	};
+};
+
+export const actions: Actions = {
+	availability: async ({ request, locals: { env, viewer } }) => {
+		const raw = (await readForm(request)).hours;
+		if (typeof raw !== 'string' || raw.length > 32) redirect(303, '/?error=hours');
+		const value = str(raw);
+		const hours = value === '' ? null : Number(value);
+		if (hours !== null && (!/^\d+(\.\d+)?$/.test(value) || hours < 0 || hours > 168)) redirect(303, '/?error=hours');
+		await run(env.DB, 'UPDATE members SET available_hours = ? WHERE id = ?', hours, viewer.id);
+		redirect(303, '/?ok=saved');
+	}
 };

@@ -1,4 +1,4 @@
-import { meetingTeams } from './meeting-teams.ts';
+import { meetingTeams } from './meetings.ts';
 import type { MeetingRow, Member, TaskRow, Viewer } from './types.ts';
 
 /** The site owner has the highest authority: only they grant or remove exec access, and nobody else can change their account. */

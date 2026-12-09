@@ -1,14 +1,13 @@
 import { error, redirect } from '@sveltejs/kit';
 import { foldDaily } from '$lib/tasks';
-import { boardTasks } from '$lib/server/board';
+import { boardTasks } from '$lib/server/tasks';
 import { todayIn } from '$lib/dates';
 import { all, MEETING_VISIBLE, memberByEmail, memberById, run, TASK_SELECT, TASK_VISIBLE, visible } from '$lib/server/db';
 import { id, isEmail, readForm, str } from '$lib/server/form';
 import { topicForSection } from '$lib/server/knowledge-public';
-import { memberPasskeys } from '$lib/server/passkeys';
-import { BOARD_SQL, boardPerson, type BoardRow } from '$lib/server/people';
-import { canManageRoles, isExec, isOwner } from '$lib/server/perm';
-import { sectionData } from '$lib/server/site/store';
+import { BOARD_SQL, boardPerson, type BoardRow } from '$lib/server/teams';
+import { canManageRoles, isExec, isOwner } from '$lib/server/form';
+import { sectionData } from '$lib/server/site';
 import { rebuildWebsiteQuietly } from '$lib/server/website';
 import type { AttendanceStatus, MeetingRow, Role, TaskRow, Team } from '$lib/types';
 import type { Actions, PageServerLoad } from './$types';
@@ -22,7 +21,7 @@ export const load: PageServerLoad = async ({ params, locals: { env, viewer: v } 
 	const self = row.id === v.id;
 	const exec = isExec(v);
 	const rolesOk = exec && (await canManageRoles(db, v));
-	const [tasks, meetings, memberships, allShared, keys, boardSection, boardTopic, writtenUpdates, mentionedMeetings] = await Promise.all([
+	const [tasks, meetings, memberships, allShared, boardSection, boardTopic, writtenUpdates, mentionedMeetings] = await Promise.all([
 		all<TaskRow>(
 			db,
 			`${TASK_SELECT} WHERE t.assignee_id = ?2 AND ${visible(v, TASK_VISIBLE)} ORDER BY t.status = 'open' DESC, CASE WHEN t.status = 'open' THEN t.due_date END, t.completed_at DESC LIMIT 60`,
@@ -37,13 +36,12 @@ export const load: PageServerLoad = async ({ params, locals: { env, viewer: v } 
 			v.id,
 			row.id
 		),
-		all<Team & { is_lead: number; team_title: string }>(
+		all<Team & { is_lead: number; team_title: string; can_manage_page: number }>(
 			db,
-			'SELECT t.*, x.is_lead, x.title AS team_title FROM team_members x JOIN teams t ON t.id = x.team_id WHERE x.member_id = ? AND t.archived = 0 ORDER BY t.name',
+			'SELECT t.*, x.is_lead, x.title AS team_title, x.can_manage_page FROM team_members x JOIN teams t ON t.id = x.team_id WHERE x.member_id = ? AND t.archived = 0 ORDER BY t.name',
 			row.id
 		),
 		boardTasks(db, v.id, { assignee: row.id }),
-		memberPasskeys(db, row.id),
 		sectionData(db, 'board').catch(() => null),
 		topicForSection(db, 'board').catch(() => null),
 		all<{ meeting_id: number; meeting_title: string; meeting_date: string; body: string }>(
@@ -97,12 +95,17 @@ export const load: PageServerLoad = async ({ params, locals: { env, viewer: v } 
 		onBoard,
 		boardHref: boardTopic ? `/handbook/${boardTopic.slug}#board` : '/handbook',
 		canEdit: exec && (!isOwner(row) || isOwner(v)),
-		passkeys: keys.map(({ id, label, fingerprint, created_at, revoked_at }) => ({ id, label, fingerprint, created_at, revoked_at })),
-		canRevokeKeys: self || exec,
 		open: foldDaily(tasks.filter((t) => t.status === 'open')),
 		closed: tasks.filter((t) => t.status !== 'open'),
 		meetings: meetings.map(({ id, title, date, status }) => ({ id, title, date, status })),
-		memberships: memberships.map(({ id, name, is_lead, team_title }) => ({ id, name, is_lead, team_title })),
+		memberships: memberships.map(({ id, name, kind, is_lead, team_title, can_manage_page }) => ({
+			id,
+			name,
+			kind,
+			is_lead,
+			team_title,
+			can_manage_page
+		})),
 		shared: allShared.filter((t) => t.team_kind !== 'exec' || exec),
 		writtenUpdates,
 		meetingMentions: meetingMentions.slice(0, 30)

@@ -3,7 +3,7 @@ import { clubTime, isDate, isTime } from '$lib/dates';
 import { readForm, str, withNotice } from '$lib/server/form';
 import { activeMemberEmails, addressList, pickedFiles, pickedInlineImages, recipientsOk, REPLY_FILES_LIMIT, scheduleNewMessage, sendNewMessage, studentAudienceEmails } from '$lib/server/inbox';
 import { tooBig } from '$lib/server/meetings';
-import { businessOnly } from '$lib/server/perm';
+import { businessOnly } from '$lib/server/form';
 import type { Env } from '$lib/types';
 import type { Actions, PageServerLoad } from './$types';
 

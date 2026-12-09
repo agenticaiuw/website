@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
-import { nextTeamMeetings } from '../src/lib/server/meeting-times.ts';
+import { nextTeamMeetings } from '../src/lib/server/meetings.ts';
 
 const zone = 'America/Chicago';
 const WEH = 'Wisconsin Entrepreneurship Hub 2nd floor (1403 University Ave)';

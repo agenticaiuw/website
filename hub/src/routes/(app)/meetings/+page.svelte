@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import Empty from '$lib/components/Empty.svelte';
 	import KnowledgeFields from '$lib/components/KnowledgeFields.svelte';
 	import PageHead from '$lib/components/PageHead.svelte';
+	import WhenInput from '$lib/components/WhenInput.svelte';
 	import { formatDate, formatTimeRange } from '$lib/dates';
-	import { meetingTeams } from '$lib/meeting-teams';
+	import { meetingTeams } from '$lib/meetings';
 	import type { MeetingListRow } from '$lib/meetings';
 	import { canAssign } from '$lib/perm';
 	import type { ActionData, PageData } from './$types';
@@ -104,13 +104,13 @@
 		<select id="meeting-date-mode" name="date_mode" aria-label="Date comparison">
 			<option value="before" selected={data.dateMode === 'before'}>Before</option><option value="after" selected={data.dateMode === 'after'}>After</option><option value="on" selected={data.dateMode === 'on'}>On</option>
 		</select>
-		<input type="date" name="date" value={data.date} aria-label="Meeting date" />
+		<WhenInput kind="date" name="date" value={data.date} label="Meeting date" />
 		<noscript><button class="btn small">Apply filters</button></noscript>
 	</form>
 </div>
 <div id="meeting-filter-results" aria-live="polite">
 	<h2 class="section-title">Upcoming</h2>
-	{#if data.soon.length}{@render table(data.soon, true)}{:else}<Empty>{data.later.length ? 'Nothing in the next three weeks.' : 'Nothing scheduled.'}</Empty>{/if}
+	{#if data.soon.length}{@render table(data.soon, true)}{:else}<p class="empty">{data.later.length ? 'Nothing in the next three weeks.' : 'Nothing scheduled.'}</p>{/if}
 	{#if data.later.length > 0}
 		<details class="more">
 			<summary>{data.later.length} more after {formatDate(data.cutoff, today)}</summary>
@@ -118,12 +118,12 @@
 		</details>
 	{/if}
 	<h2 class="section-title">Past</h2>
-	{#if data.past.length}{@render table(data.past, false)}{:else}<Empty>None yet.</Empty>{/if}
+	{#if data.past.length}{@render table(data.past, false)}{:else}<p class="empty">None yet.</p>{/if}
 </div>
 
 {#if data.eventsField}
 	<details class="disclose" style="margin-top: 24px;" open={page.url.searchParams.get('field') === 'events' || !!form}>
 		<summary>Website events</summary>
-		<KnowledgeFields field={data.eventsField} here="/meetings" action="/meetings" sources={data.sources} live={data.live} result={form ?? null} />
+		<KnowledgeFields field={data.eventsField} here="/meetings" action="/meetings" live={data.live} result={form ?? null} />
 	</details>
 {/if}

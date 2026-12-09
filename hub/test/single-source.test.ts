@@ -6,7 +6,7 @@ import { loadViewer, teams as loadTeams } from '../src/lib/server/db.ts';
 import { applyEmailBranding, loginEmail } from '../src/lib/server/emails.ts';
 import { socialCalendarSlug } from '../src/lib/server/knowledge.ts';
 import { businessTeamId } from '../src/lib/server/outreach.ts';
-import { hubTeams, saveSection, sectionData, withHubTeams } from '../src/lib/server/site/store.ts';
+import { hubTeams, saveSection, sectionData, withHubTeams } from '../src/lib/server/site.ts';
 import { clubBranding, discordInviteCode, siteFeed, syncCommunityStats } from '../src/lib/server/website.ts';
 import type { Member } from '../src/lib/types.ts';
 

@@ -1,9 +1,9 @@
 import { error } from '@sveltejs/kit';
 import { todayIn } from '$lib/dates';
-import { meetingTeams } from '$lib/meeting-teams';
+import { meetingTeams } from '$lib/meetings';
 import { canEditMeeting, teamsFor } from '$lib/perm';
 import { activeMembers, roster, teams, teamsByMember } from '$lib/server/db';
-import { loadMeeting } from '$lib/server/meeting-access';
+import { loadMeeting } from '$lib/server/meetings';
 import { cadence, laterInSeries, pickedFor } from '$lib/server/meetings';
 import type { PageServerLoad } from './$types';
 

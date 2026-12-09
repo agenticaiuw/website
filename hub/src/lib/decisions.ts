@@ -2,11 +2,8 @@ import { isExec } from './perm.ts';
 import type { Member, Viewer } from './types.ts';
 
 export type DecisionScope = 'club' | 'all_leads' | 'exec' | 'team';
-export type DecisionStatus = 'proposed' | 'active' | 'superseded' | 'retired';
+export type DecisionStatus = 'proposed' | 'active' | 'rejected' | 'superseded' | 'retired';
 export type DecisionVoteChoice = 'agree' | 'tweak' | 'disagree';
-
-export const DECISION_SCOPES: readonly DecisionScope[] = ['club', 'all_leads', 'exec', 'team'];
-export const DECISION_STATUSES: readonly DecisionStatus[] = ['proposed', 'active', 'superseded', 'retired'];
 
 export type DecisionVoteRow = {
 	id: number;
@@ -62,24 +59,18 @@ export type DecisionVoteStats = {
 	summary: string;
 };
 
-/** President holds ultimate decision authority (site owner or President title, excluding Vice President). */
-export function isPresident(v: Pick<Member, 'is_owner' | 'title'>): boolean {
-	if (v.is_owner) return true;
-	const t = v.title ?? '';
-	return /\bpresident\b/i.test(t) && !/\bvice\s+president\b/i.test(t);
-}
+export const isPresident = (v: Pick<Member, 'is_owner' | 'title'>) =>
+	!!v.is_owner || (/\bpresident\b/i.test(v.title ?? '') && !/\bvice\s+president\b/i.test(v.title ?? ''));
 
-export function normalizeScope(raw: unknown): DecisionScope {
+export const normalizeScope = (raw: unknown): DecisionScope => {
 	const s = String(raw ?? '').trim().toLowerCase();
-	if (s === 'all_leads' || s === 'exec' || s === 'team') return s;
-	return 'club';
-}
+	return s === 'all_leads' || s === 'exec' || s === 'team' ? s : 'club';
+};
 
-export function normalizeStatus(raw: unknown): DecisionStatus {
+export const normalizeStatus = (raw: unknown): DecisionStatus => {
 	const s = String(raw ?? '').trim().toLowerCase();
-	if (s === 'proposed' || s === 'superseded' || s === 'retired') return s;
-	return 'active';
-}
+	return s === 'proposed' || s === 'rejected' || s === 'superseded' || s === 'retired' ? s : 'active';
+};
 
 export function normalizeDecisionVote(raw: unknown): DecisionVoteChoice | '' {
 	const s = String(raw ?? '').trim().toLowerCase();
@@ -89,87 +80,67 @@ export function normalizeDecisionVote(raw: unknown): DecisionVoteChoice | '' {
 	return '';
 }
 
-export function voteLabel(choice: DecisionVoteChoice): string {
-	if (choice === 'agree') return 'Support';
-	if (choice === 'tweak') return 'Refine';
-	return 'Oppose';
-}
+export const voteLabel = (c: DecisionVoteChoice) => (c === 'agree' ? 'Support' : c === 'tweak' ? 'Refine' : 'Oppose');
 
-/** Normalizes any legacy emoji vote_summary string into clean text. */
 export function formatVoteSummary(summary: string): string {
 	if (!summary) return '';
 	const legacy = /👍\s*(\d+)\s*·\s*✋\s*(\d+)\s*·\s*👎\s*(\d+)/.exec(summary);
-	if (legacy) return `${legacy[1]} Support · ${legacy[2]} Refine · ${legacy[3]} Oppose`;
-	return summary.replace(/[👍✋👎]\s*/g, '');
+	return legacy ? `${legacy[1]} Support · ${legacy[2]} Refine · ${legacy[3]} Oppose` : summary.replace(/[👍✋👎]\s*/g, '');
 }
 
 export function computeVoteStats(votes: Pick<DecisionVoteRow, 'vote'>[]): DecisionVoteStats {
-	let agree = 0;
-	let tweak = 0;
-	let disagree = 0;
+	let agree = 0, tweak = 0, disagree = 0;
 	for (const v of votes) {
 		if (v.vote === 'agree') agree++;
 		else if (v.vote === 'tweak') tweak++;
 		else if (v.vote === 'disagree') disagree++;
 	}
 	const total = agree + tweak + disagree;
-	const hasMajority = total > 0 && agree > total / 2;
-	const summary = total > 0 ? `${agree} Support · ${tweak} Refine · ${disagree} Oppose` : '';
-	return { agree, tweak, disagree, total, hasMajority, summary };
+	return {
+		agree,
+		tweak,
+		disagree,
+		total,
+		hasMajority: total > 0 && agree > total / 2,
+		summary: total > 0 ? `${agree} Support · ${tweak} Refine · ${disagree} Oppose` : ''
+	};
 }
 
-export function scopeLabel(d: Pick<DecisionRow, 'scope' | 'team_name'>): string {
-	if (d.scope === 'club') return 'Club-wide';
-	if (d.scope === 'all_leads') return 'All Leads';
-	if (d.scope === 'exec') return 'Exec Board';
-	return d.team_name || 'Team';
-}
+export const scopeLabel = (d: Pick<DecisionRow, 'scope' | 'team_name'>) =>
+	d.scope === 'club' ? 'Club-wide' : d.scope === 'all_leads' ? 'All Leads' : d.scope === 'exec' ? 'Exec Board' : d.team_name || 'Team';
 
-export function statusLabel(status: DecisionStatus): string {
-	if (status === 'active') return 'Active';
-	if (status === 'proposed') return 'Proposed';
-	if (status === 'superseded') return 'Superseded';
-	return 'Retired';
-}
+export const statusLabel = (s: DecisionStatus) =>
+	s === 'active' ? 'Active' : s === 'proposed' ? 'Proposed' : s === 'rejected' ? 'Rejected' : s === 'superseded' ? 'Superseded' : 'Retired';
 
-export function decidedHowLabel(how: string): string {
-	if (how === 'majority_vote') return 'Confirmed by majority vote';
-	if (how === 'president_decision') return 'Confirmed by President';
-	if (how === 'president_override') return 'Overturned by President';
-	if (how === 'president_veto') return 'Vetoed by President';
-	return '';
-}
+export const decidedHowLabel = (how: string) =>
+	({
+		majority_vote: 'Majority vote',
+		president_decision: 'President',
+		president_override: 'Overturned by President',
+		president_veto: 'Vetoed by President',
+		majority_reject: 'Rejected by vote',
+		president_reject: 'Rejected by President'
+	})[how] ?? '';
 
-export function isReviewDue(d: Pick<DecisionRow, 'status' | 'review_on'>, today: string): boolean {
-	return d.status === 'active' && !!d.review_on && d.review_on <= today;
-}
+export const isReviewDue = (d: Pick<DecisionRow, 'status' | 'review_on'>, today: string) =>
+	d.status === 'active' && !!d.review_on && d.review_on <= today;
 
-/** Visibility mirrors the Hub: Exec decisions are exec-only, All-Leads for leads+execs, Club/project team for active members. */
+export const isPastDecision = (s: DecisionStatus) => s === 'rejected' || s === 'superseded' || s === 'retired';
+
 export function canSeeDecision(v: Viewer, d: Pick<DecisionRow, 'scope' | 'team_id' | 'team_kind'>): boolean {
 	if (isExec(v)) return true;
-	if (d.scope === 'exec') return false;
-	if (d.scope === 'all_leads') return v.leadOf.size > 0;
-	if (d.scope === 'team' && d.team_kind === 'exec') return false;
-	return true;
+	if (d.scope === 'exec' || (d.scope === 'team' && d.team_kind === 'exec')) return false;
+	return d.scope !== 'all_leads' || v.leadOf.size > 0;
 }
 
-/** Who can cast an agree/tweak/disagree vote on a decision. */
 export function canVoteOnDecision(v: Viewer, d: Pick<DecisionRow, 'scope' | 'team_id' | 'team_kind'>): boolean {
 	if (!canSeeDecision(v, d)) return false;
 	if (isExec(v)) return true;
-	if (d.scope === 'exec') return false;
 	if (d.scope === 'all_leads' || d.scope === 'club') return v.leadOf.size > 0;
-	if (d.scope === 'team') return d.team_id !== null && (v.leadOf.has(d.team_id) || v.teamIds.has(d.team_id));
-	return false;
+	return d.scope === 'team' && d.team_id !== null && (v.leadOf.has(d.team_id) || v.teamIds.has(d.team_id));
 }
 
-/** Execs can manage any decision; team leads can manage decisions scoped to a team they lead. */
-export function canManageDecision(v: Viewer, d: Pick<DecisionRow, 'scope' | 'team_id'>): boolean {
-	if (isExec(v)) return true;
-	return d.scope === 'team' && d.team_id !== null && v.leadOf.has(d.team_id);
-}
+export const canManageDecision = (v: Viewer, d: Pick<DecisionRow, 'scope' | 'team_id'>) =>
+	isExec(v) || (d.scope === 'team' && d.team_id !== null && v.leadOf.has(d.team_id));
 
-/** Execs and leads can create/propose decisions. */
-export function canCreateAnyDecision(v: Viewer): boolean {
-	return isExec(v) || v.leadOf.size > 0;
-}
+export const canCreateAnyDecision = (v: Viewer) => isExec(v) || v.leadOf.size > 0;

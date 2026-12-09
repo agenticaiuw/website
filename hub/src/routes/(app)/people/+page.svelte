@@ -2,11 +2,9 @@
 	import { page } from '$app/state';
 	import { backdropClose, opensDialog } from '$lib/actions.js';
 	import KnowledgeFields from '$lib/components/KnowledgeFields.svelte';
-	import NewPersonForm from '$lib/components/NewPersonForm.svelte';
+	import Field from '$lib/components/Field.svelte';
 	import PageHead from '$lib/components/PageHead.svelte';
-	import Stat from '$lib/components/Stat.svelte';
-	import { attendanceRate } from '$lib/people';
-	import { pct } from '$lib/ui';
+	import { attendanceRate, pct } from '$lib/ui';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form?: ActionData } = $props();
@@ -57,10 +55,17 @@
 				<h2 id="add-people-title">Add people</h2>
 				<form method="dialog"><button class="btn small">Close</button></form>
 			</header>
-			<NewPersonForm action="/people/add" teams={data.teams} />
+			<form method="post" action="/people?/add" class="stack new-person">
+				<div class="field-pair">
+					<Field label="Full name"><input name="name" required maxlength={100} autocomplete="off" /></Field>
+					<Field label="Email"><input type="email" name="email" required maxlength={200} autocomplete="off" /></Field>
+				</div>
+				<Field label="Team"><select name="team"><option value="">No team</option>{#each data.teams as t}<option value={String(t.id)}>{t.name}</option>{/each}</select></Field>
+				<div><button class="btn primary small">Add</button></div>
+			</form>
 			<details class="disclose">
 				<summary>Add many at once</summary>
-				<form method="post" action="/people/import" class="stack">
+				<form method="post" action="/people?/import" class="stack">
 					<p class="hint">
 						One per line: <code>Name, email</code>, with <code>, exec</code> on the end for execs. Anyone already on the roster is updated, not duplicated. Put people on teams from each team's page.
 					</p>
@@ -71,10 +76,10 @@
 		</div>
 	</dialog>
 	<div class="stats">
-		<Stat value={data.rows.length} label="People" />
-		<Stat value={totals.open} label="Open tasks" />
-		<Stat value={totals.overdue} label="Overdue tasks" tone={totals.overdue ? 'bad' : undefined} />
-		<Stat value={totals.people} label="People with overdue work" tone={totals.people ? 'bad' : undefined} />
+		<div class="stat"><span class="stat-value">{data.rows.length}</span><span class="stat-label">People</span></div>
+		<div class="stat"><span class="stat-value">{totals.open}</span><span class="stat-label">Open tasks</span></div>
+		<div class="stat" class:bad={totals.overdue > 0}><span class="stat-value">{totals.overdue}</span><span class="stat-label">Overdue tasks</span></div>
+		<div class="stat" class:bad={totals.people > 0}><span class="stat-value">{totals.people}</span><span class="stat-label">People with overdue work</span></div>
 	</div>
 	<div class="table-wrap">
 		<table class="table board">
@@ -122,6 +127,6 @@
 {#if data.boardField}
 	<details class="disclose" style="margin-top: 24px;" open={page.url.searchParams.get('field') === 'board' || !!form}>
 		<summary>Website board members</summary>
-		<KnowledgeFields field={data.boardField} here="/people" sources={data.sources} live={data.live} result={form ?? null} />
+		<KnowledgeFields field={data.boardField} here="/people" live={data.live} result={form ?? null} />
 	</details>
 {/if}

@@ -1,8 +1,10 @@
 import { error, redirect } from '@sveltejs/kit';
+import { renderSVG } from 'uqr';
 import { sessionMember } from '$lib/server/auth';
-import { first, meetingById, memberByEmail, nowIso } from '$lib/server/db';
+import { first, loadViewer, meetingById, memberByEmail, nowIso } from '$lib/server/db';
 import { isEmail, readForm, str } from '$lib/server/form';
-import { questionsOf, RATINGS } from '$lib/meetings';
+import { bare, formUrl, questionsOf, RATINGS } from '$lib/meetings';
+import { editableMeeting, formForMeeting } from '$lib/server/meetings';
 import type { Env, Form } from '$lib/types';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -13,12 +15,28 @@ async function openForm(env: Env, token: string) {
 	return { f, m };
 }
 
-// The form people fill out at a meeting, from its link or QR code. Anyone with the link can open it.
 export const load: PageServerLoad = async (event) => {
-	const { f, m } = await openForm(event.locals.env, event.params.token);
-	// Signed-in members don't have to type who they are.
+	const env = event.locals.env;
+	const { f, m } = await openForm(env, event.params.token);
+	if (event.url.searchParams.get('screen') === '1') {
+		const member = await sessionMember(event);
+		const viewer = member && (await loadViewer(env.DB, member));
+		const editable = viewer && (await editableMeeting(env, viewer, String(m.id)));
+		const full = editable && (await formForMeeting(env.DB, m.id));
+		if (!editable || !full) error(404, 'Not found');
+		const url = formUrl(env.APP_URL, full);
+		return {
+			screen: true as const,
+			title: `${full.title} · ${m.title}`,
+			meeting: { id: m.id, title: m.title },
+			form: { id: full.id, title: full.title, closed: full.closed, responses: full.responses },
+			url: bare(url),
+			qr: renderSVG(url, { ecc: 'M', border: 2 })
+		};
+	}
 	const me = f.closed ? null : await sessionMember(event);
 	return {
+		screen: false as const,
 		title: f.title,
 		token: f.token,
 		formTitle: f.title,
@@ -45,16 +63,9 @@ export const actions: Actions = {
 		}
 		const member = await memberByEmail(env.DB, email);
 		const memberId = member?.active ? member.id : null;
-		const db = env.DB;
-		await db.batch([
-			db
-				.prepare(
-					`INSERT INTO form_responses (form_id, name, email, member_id, answers) VALUES (?1, ?2, ?3, ?4, ?5)
-				 ON CONFLICT (form_id, email) DO UPDATE SET name = ?2, member_id = ?4, answers = ?5, updated_at = ?6`
-				)
-				.bind(f.id, name, email, memberId, JSON.stringify(answers), nowIso()),
-			// Filling it out counts as being there. Leaves anything already marked alone.
-			...(memberId ? [db.prepare("INSERT OR IGNORE INTO attendance (meeting_id, member_id, status) VALUES (?, ?, 'present')").bind(m.id, memberId)] : [])
+		await env.DB.batch([
+			env.DB.prepare(`INSERT INTO form_responses (form_id, name, email, member_id, answers) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT (form_id, email) DO UPDATE SET name = ?2, member_id = ?4, answers = ?5, updated_at = ?6`).bind(f.id, name, email, memberId, JSON.stringify(answers), nowIso()),
+			...(memberId ? [env.DB.prepare("INSERT OR IGNORE INTO attendance (meeting_id, member_id, status) VALUES (?, ?, 'present')").bind(m.id, memberId)] : [])
 		]);
 		return { title: 'Thanks', thanks: name.split(' ')[0] };
 	}

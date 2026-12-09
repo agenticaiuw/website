@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { personSelect } from '$lib/actions.js';
-	import { fileKind } from '$lib/files';
+	import { fileKind } from '$lib/ui';
 	import type { LibraryItem } from '$lib/types';
 
 	let { items, root, subteams, filters }: { items: LibraryItem[]; root: string; subteams: number[]; filters: { type: string; person: string; creator: string; meeting: string; group: string } } = $props();

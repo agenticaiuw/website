@@ -5,7 +5,7 @@
 		parseReminders,
 		TASK_REMINDER_OPTIONS,
 		type TaskReminderKey
-	} from '$lib/task-reminders';
+	} from '$lib/tasks';
 
 	let {
 		due,

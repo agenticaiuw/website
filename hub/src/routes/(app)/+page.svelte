@@ -1,12 +1,11 @@
 <script lang="ts">
-	import { opensDialog } from '$lib/actions.js';
+	import { attendanceAutosave, opensDialog } from '$lib/actions.js';
 	import BoardTaskList from '$lib/components/BoardTaskList.svelte';
-	import CheckIn from '$lib/components/CheckIn.svelte';
 	import Field from '$lib/components/Field.svelte';
 	import MeetingList from '$lib/components/MeetingList.svelte';
 	import PageHead from '$lib/components/PageHead.svelte';
 	import TaskList from '$lib/components/TaskList.svelte';
-	import { formatDate } from '$lib/dates';
+	import { formatDate, formatTimeRange } from '$lib/dates';
 	import { scopeLabel } from '$lib/decisions';
 	import { collapseTasks } from '$lib/ui';
 	import type { PageData } from './$types';
@@ -20,23 +19,59 @@
 	const openCount = $derived(data.mine.length + data.shared.length);
 	const overdueCount = $derived(overdue.length + data.shared.filter((t) => t.due_date < today).length);
 	const waiting = $derived(collapseTasks(data.assignedByMe, v.id).length + data.boardAssignedByMe.length);
+	const liveIds = $derived(new Set(data.liveMeetings.map((m) => m.id)));
+	const extraCheckIns = $derived(data.checkIns.filter((c) => !liveIds.has(c.id)));
 </script>
 
 <PageHead
 	eyebrow={formatDate(today)}
 	title={`Hi, ${v.name.split(' ')[0]}`}
-	sub={openCount ? `You have ${openCount} open task${openCount === 1 ? '' : 's'}${overdueCount ? `, ${overdueCount} overdue` : ''}.` : "You're all caught up."}
+	sub={openCount ? `${openCount} open task${openCount === 1 ? '' : 's'}${overdueCount ? `, ${overdueCount} overdue` : ''}` : undefined}
 >
 	{#snippet actions()}<a class="btn primary" href="/tasks/new">New task</a>{/snippet}
 </PageHead>
-{#each data.checkIns as c (c.id)}
-	<CheckIn id={c.id} status={c.status} title={c.title} back="/" />
+
+{#if data.liveMeetings.length > 0}
+	<div class="stack" style="margin-bottom: 24px;">
+		{#each data.liveMeetings as lm (lm.id)}
+			{@const ci = data.checkIns.find((c) => c.id === lm.id)}
+			<section class="live-hero" aria-label="Meeting happening now">
+				<div class="live-main">
+					<span class="live-pill"><span class="live-dot" aria-hidden="true"></span>{lm.startingSoon ? 'Starting soon' : 'Happening now'}</span>
+					<h2><a href="/meetings/{lm.id}">{lm.title}</a></h2>
+					<div class="live-meta">
+						{#if lm.time}<span>{formatTimeRange(lm.time, lm.end_time)}</span>{/if}
+						{#if lm.location}<span class="muted">{lm.location}</span>{/if}
+						{#if lm.host_name}<span class="hint">{lm.host_name}</span>{/if}
+					</div>
+				</div>
+				<div class="live-actions">
+					<a class="btn primary" href="/meetings/{lm.id}">Open meeting →</a>
+					{#if ci}
+						<form method="post" action="/meetings/{lm.id}?/checkIn">
+							<input type="hidden" name="back" value="/" />
+							<button type="submit" name="status" value="present" class="btn small" class:ci-on={ci.status === 'present'}>
+								{ci.status === 'present' ? 'Checked in ✓' : 'Check in'}
+							</button>
+						</form>
+					{/if}
+				</div>
+			</section>
+		{/each}
+	</div>
+{/if}
+
+{#each extraCheckIns as c (c.id)}
+	<form method="post" action="/meetings/{c.id}?/checkIn" class="card stack check-in" use:attendanceAutosave>
+		<input type="hidden" name="back" value="/" />
+		<div class="check-in-head"><strong>Your attendance</strong><a href="/meetings/{c.id}">{c.title}</a></div>
+		<fieldset class="field"><legend class="label">Check in</legend><div class="seg full"><label><input type="radio" name="status" value="present" checked={c.status === 'present'} /><span>Here</span></label><label><input type="radio" name="status" value="late" checked={c.status === 'late'} /><span>Partial</span></label></div></fieldset>
+	</form>
 {/each}
 {#if data.clubOverdue && data.clubOverdue.n > 0}
 	{@const c = data.clubOverdue}
 	<p class="callout">
-		Across the club, <b>{c.n}</b> task{c.n === 1 ? ' is' : 's are'} overdue among <b>{c.people}</b>
-		{c.people === 1 ? 'person' : 'people'}. <a href="/people">See who</a>
+		Across the club, <b>{c.n}</b> task{c.n === 1 ? ' is' : 's are'} overdue among <b>{c.people}</b> {c.people === 1 ? 'person' : 'people'}. <a href="/people">See who</a>
 	</p>
 {/if}
 
@@ -46,9 +81,7 @@
 			<h2 class="section-title bad">Overdue <span class="count">{overdue.length}</span></h2>
 			<TaskList tasks={overdue} {today} viewer={v} show={['team', 'meeting']} back="/" />
 		{/if}
-		<h2 class="section-title">
-			Due in the next 7 days {#if thisWeek.length > 0}<span class="count">{thisWeek.length}</span>{/if}
-		</h2>
+		<h2 class="section-title">Due in the next 7 days {#if thisWeek.length > 0}<span class="count">{thisWeek.length}</span>{/if}</h2>
 		<TaskList tasks={thisWeek} {today} viewer={v} show={['team', 'meeting']} back="/" empty="Nothing due this week." />
 		{#if later.length > 0}
 			<h2 class="section-title">Later <span class="count">{later.length}</span></h2>
@@ -62,9 +95,7 @@
 			<h2 class="section-title">Waiting on others <span class="count">{waiting}</span></h2>
 			{#if data.boardAssignedByMe.length > 0}
 				<ul class="tasks">
-					{#if data.assignedByMe.length > 0}
-						<TaskList tasks={data.assignedByMe} {today} viewer={v} show={['assignee', 'team', 'meeting']} back="/" groups={data.groups} bare />
-					{/if}
+					{#if data.assignedByMe.length > 0}<TaskList tasks={data.assignedByMe} {today} viewer={v} show={['assignee', 'team', 'meeting']} back="/" groups={data.groups} bare />{/if}
 					<BoardTaskList tasks={data.boardAssignedByMe} viewer={v} {today} back="/" bare />
 				</ul>
 			{:else}
@@ -80,18 +111,13 @@
 		<h2 class="section-title">Coming up</h2>
 		<MeetingList meetings={data.upcoming} {today} updateDue={data.updateDue} />
 		{#if data.activeDecisions.length > 0}
-			<div class="home-dec-head">
-				<h2 class="section-title" style="margin: 0;">Active decisions <span class="count">{data.activeDecisions.length}</span></h2>
+			<div class="rail-row">
+				<h2 class="section-title" style="margin: 0;">Decisions <span class="count">{data.activeDecisions.length}</span></h2>
 				<a class="link-btn small" href="/decisions">All →</a>
 			</div>
-			<ul class="home-dec-list">
+			<ul class="dec-mini">
 				{#each data.activeDecisions as d (d.id)}
-					<li>
-						<a href="/decisions/{d.id}">
-							<span class="home-dec-title">{d.title}</span>
-							<span class="home-dec-meta">{scopeLabel(d)}{d.owner_name ? ` · ${d.owner_name}` : ''}</span>
-						</a>
-					</li>
+					<li><a href="/decisions/{d.id}"><span>{d.title}</span><span class="hint">{scopeLabel(d)}{d.owner_name ? ` · ${d.owner_name}` : ''}</span></a></li>
 				{/each}
 			</ul>
 		{/if}
@@ -99,27 +125,21 @@
 			<h2 class="section-title" style="margin-top: 22px;">Recent meetings</h2>
 			<MeetingList meetings={data.recentMeetings} {today} />
 		{/if}
-		<p class="hours-line">
-			{#if v.available_hours == null}Your weekly hours aren’t set.{:else}You’re available <b>{v.available_hours} h</b> a week.{/if}
+		<p class="hours-line" style="margin-top: 18px;">
+			{#if v.available_hours == null}Weekly hours not set.{:else}Available <b>{v.available_hours} h</b>/wk.{/if}
 			<button type="button" class="link-btn" aria-haspopup="dialog" aria-controls="edit-availability" use:opensDialog={'edit-availability'}>
-				{v.available_hours == null ? 'Set them' : 'Change'}
+				{v.available_hours == null ? 'Set' : 'Change'}
 			</button>
 		</p>
 		<dialog id="edit-availability" class="members-dialog" aria-labelledby="edit-availability-title">
 			<div class="members-dialog-content stack">
 				<header>
-					<h2 id="edit-availability-title">Hours you can give each week</h2>
-					<form method="dialog">
-						<button class="btn small">Close</button>
-					</form>
+					<h2 id="edit-availability-title">Weekly hours</h2>
+					<form method="dialog"><button class="btn small">Close</button></form>
 				</header>
-				<form class="stack" method="post" action="/availability">
-					<Field label="Hours per week" hint="Leads see this when planning team work.">
-						<input type="number" name="hours" min="0" max="168" step="any" value={v.available_hours ?? ''} />
-					</Field>
-					<div>
-						<button class="btn small primary">Save</button>
-					</div>
+				<form class="stack" method="post" action="/?/availability">
+					<Field label="Hours per week"><input type="number" name="hours" min="0" max="168" step="any" value={v.available_hours ?? ''} /></Field>
+					<div><button class="btn small primary">Save</button></div>
 				</form>
 			</div>
 		</dialog>
@@ -127,45 +147,17 @@
 </div>
 
 <style>
-	.home-dec-head {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 8px;
-		margin: 22px 0 8px;
-	}
-	.home-dec-list {
-		list-style: none;
-		padding: 0;
-		margin: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 6px;
-	}
-	.home-dec-list a {
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-		padding: 8px 11px;
-		border-radius: 9px;
-		border: 1px solid var(--line);
-		border-left: 2.5px solid var(--good, #34d399);
-		background: var(--surface);
-		text-decoration: none;
-		color: inherit;
-	}
-	.home-dec-list a:hover {
-		border-color: var(--line-strong);
-		background: var(--raised);
-	}
-	.home-dec-title {
-		font-size: 0.88rem;
-		font-weight: 600;
-		line-height: 1.35;
-		color: var(--fg);
-	}
-	.home-dec-meta {
-		font-size: 0.75rem;
-		color: var(--muted);
-	}
+	.live-hero { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 24px; padding: 20px 24px; border-radius: 16px; border: 1px solid color-mix(in srgb, var(--accent) 55%, var(--line-strong)); background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 16%, var(--surface)), var(--surface) 65%); }
+	.live-main { display: flex; flex-direction: column; gap: 6px; min-width: 0; flex: 1 1 300px; }
+	.live-pill { display: inline-flex; align-items: center; gap: 7px; font: 700 0.76rem/1 var(--sans); letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); }
+	.live-dot { width: 8px; height: 8px; border-radius: 999px; background: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent); }
+	.live-main h2 { margin: 0; font-size: clamp(1.3rem, 2.2vw, 1.7rem); line-height: 1.2; }
+	.live-main h2 a { color: var(--fg); text-decoration: none; }
+	.live-main h2 a:hover { text-decoration: underline; }
+	.live-meta, .live-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+	.ci-on { border-color: var(--good); color: var(--good); }
+	.rail-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 22px 0 8px; }
+	.dec-mini { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+	.dec-mini a { display: grid; gap: 2px; padding: 8px 11px; border-radius: 9px; border: 1px solid var(--line); background: var(--surface); text-decoration: none; color: var(--fg); font-size: 0.88rem; font-weight: 500; }
+	.dec-mini a:hover { border-color: var(--line-strong); background: var(--raised); }
 </style>

@@ -10,7 +10,7 @@ import { isExec } from '$lib/perm';
 import { all } from '$lib/server/db';
 import { createDecision, listVisibleDecisions } from '$lib/server/decisions';
 import { id, readForm, str } from '$lib/server/form';
-import { clubNow } from '$lib/server/meeting-content';
+import { clubNow } from '$lib/server/meetings';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ url, locals: { env, viewer: v } }) => {
@@ -39,12 +39,12 @@ export const load: PageServerLoad = async ({ url, locals: { env, viewer: v } }) 
 	const counts = {
 		active: allVisible.filter((d) => d.status === 'active').length,
 		proposed: allVisible.filter((d) => d.status === 'proposed').length,
-		past: allVisible.filter((d) => d.status === 'superseded' || d.status === 'retired').length
+		past: allVisible.filter((d) => d.status === 'rejected' || d.status === 'superseded' || d.status === 'retired').length
 	};
 
 	const filtered = allVisible.filter((d) => {
 		if (statusTab === 'past') {
-			if (d.status !== 'superseded' && d.status !== 'retired') return false;
+			if (d.status !== 'rejected' && d.status !== 'superseded' && d.status !== 'retired') return false;
 		} else if (d.status !== statusTab) {
 			return false;
 		}

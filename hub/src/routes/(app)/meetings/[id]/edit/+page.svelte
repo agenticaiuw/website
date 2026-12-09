@@ -16,7 +16,7 @@
 	teamsOf={data.teamsOf}
 	{m}
 	kind={m.kind}
-	action="/meetings/{m.id}"
+	action="/meetings/{m.id}?/save"
 	today={data.today}
 	later={data.later}
 	every={data.every}

@@ -3,9 +3,8 @@
 	import PageHead from '$lib/components/PageHead.svelte';
 	import PeoplePicker from '$lib/components/PeoplePicker.svelte';
 	import ReminderFields from '$lib/components/ReminderFields.svelte';
-	import RepeatFields from '$lib/components/RepeatFields.svelte';
-	import TeamSelect from '$lib/components/TeamSelect.svelte';
-	import { repeatText } from '$lib/tasks';
+	import WhenInput from '$lib/components/WhenInput.svelte';
+	import { repeatText, TASK_REPEATS } from '$lib/tasks';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -16,7 +15,7 @@
 </script>
 
 <PageHead eyebrow="Edit task" title={task.title} />
-<form method="post" action="/tasks/{task.id}" class="card form-grid">
+<form method="post" action="/tasks/{task.id}?/save" class="card form-grid">
 	<Field label="Title" wide>
 		<input name="title" required maxlength={200} value={task.title} />
 	</Field>
@@ -33,19 +32,20 @@
 		teamsOf={data.teamsOf}
 		personName="assignee"
 	/>
-	<Field label="Due date" hint="Everyone already on the task is emailed the new date.">
-		<input type="date" name="due_date" required bind:value={dueDate} />
+	<Field label="Due date">
+		<WhenInput kind="date" name="due_date" required bind:value={dueDate} label="Due date" />
 	</Field>
-	<Field label="Due time" hint="Optional">
-		<input type="time" name="due_time" bind:value={dueTime} />
+	<Field label="Due time">
+		<WhenInput kind="time" name="due_time" bind:value={dueTime} label="Due time" />
 	</Field>
 	<Field label="Team">
-		<TeamSelect name="team" teams={data.teamChoices} selected={task.team_id} blank="No team" />
+		<select name="team"><option value="">No team</option>{#each data.teamChoices as t}<option value={String(t.id)} selected={t.id === task.team_id}>{t.name}</option>{/each}</select>
 	</Field>
 	{#if task.repeated}
 		{#if task.repeat_days > 0}<p class="hint wide">{`This repeats ${repeatText(task, data.today).replace(/^E/, 'e')}. The next one is already made, so change the repeat there.`}</p>{/if}
 	{:else}
-		<RepeatFields days={task.repeat_days} until={task.repeat_until} />
+		<fieldset class="field"><legend class="label">Repeats</legend><div class="seg full">{#each TASK_REPEATS as [val, text]}<label><input type="radio" name="repeat" value={val} checked={val === String(task.repeat_days)} /><span>{text}</span></label>{/each}</div></fieldset>
+		<label class="field until"><span class="label">Until</span><WhenInput kind="date" name="repeat_until" value={task.repeat_until ?? ''} label="Repeat until" /></label>
 	{/if}
 	<ReminderFields
 		due={dueDate}
@@ -62,7 +62,7 @@
 		<a class="btn ghost" href="/tasks/{task.id}">Cancel</a>
 		<span class="spacer"></span>
 		{#if task.status === 'open'}
-			<button class="btn danger" formaction="/tasks/{task.id}/status" name="status" value="dropped" data-confirm="Drop this task for everyone? Reminders stop and it’s marked as not happening."
+			<button class="btn danger" formaction="/tasks/{task.id}?/status" name="status" value="dropped" data-confirm="Drop this task for everyone? Reminders stop and it’s marked as not happening."
 				>Drop task</button
 			>
 		{/if}

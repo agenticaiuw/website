@@ -1,8 +1,8 @@
 import { json, redirect } from '@sveltejs/kit';
-import { ERRORS, FLASH } from '$lib/flash';
+import { ERRORS, FLASH } from '$lib/ui';
 import { bearerMember } from '$lib/server/auth';
 import { loadViewer } from '$lib/server/db';
-import { badgerDiscordMember } from '$lib/server/discord-member';
+import { badgerDiscordMember } from '$lib/server/auth';
 import { handleMcpMessage, type JsonRpcRequest, type McpDispatch } from '$lib/server/mcp';
 import type { RequestHandler } from './$types';
 

@@ -1,7 +1,7 @@
 import { error, redirect } from '@sveltejs/kit';
 import { first } from '$lib/server/db';
 import { id } from '$lib/server/form';
-import { businessOnly } from '$lib/server/perm';
+import { businessOnly } from '$lib/server/form';
 import type { PageServerLoad } from './$types';
 
 type LogRow = { id: number; to_email: string; subject: string; kind: string; status: string; error: string; created_at: string; html: string; bcc: string };

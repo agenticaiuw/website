@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { earliestThreadDate, parseHeaderDate } from '../src/lib/server/email-date.ts';
+import { earliestThreadDate, parseHeaderDate } from '../src/lib/server/inbox.ts';
 
 test('parseHeaderDate handles Outlook, Apple Mail, Gmail, and day-first formats', () => {
 	assert.equal(parseHeaderDate('Wednesday, October 7, 2026 12:01 PM'), '2026-10-07');

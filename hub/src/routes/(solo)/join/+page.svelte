@@ -1,7 +1,6 @@
 <script lang="ts">
 	import Field from '$lib/components/Field.svelte';
-	import Notice from '$lib/components/Notice.svelte';
-	import { MAJORS } from '$lib/majors';
+	import { MAJORS } from '$lib/ui';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -25,11 +24,7 @@
 {:else}
 	<h1>Join a team</h1>
 	<p class="sub">Pick the team you want to join, then book a meeting with its head.</p>
-	{#if data.error}
-		<div class="system-notices">
-			<Notice error>{data.error === 'busy' ? 'Too many sign-ups right now. Try again in a few minutes.' : 'Fill in your full name, major and team.'}</Notice>
-		</div>
-	{/if}
+	{#if data.error}<p class="flash err" role="alert">{data.error === 'busy' ? 'Too many sign-ups right now. Try again in a few minutes.' : 'Fill in your full name, major and team.'}</p>{/if}
 	<form method="post" action="/join" class="stack">
 		<Field label="Full name">
 			<input name="name" required maxlength={100} autocomplete="name" />

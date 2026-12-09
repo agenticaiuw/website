@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { submitOnSelect } from '$lib/actions.js';
-	import { BOARD_STATUSES, type BoardStatus } from '$lib/board';
+	import { BOARD_STATUSES, type BoardStatus } from '$lib/tasks';
 
 	let { action, status, title, version = undefined, back }: { action: string; status: BoardStatus; title: string; version?: number; back: string } = $props();
 	const shownStatus = $derived(status === 'in_progress' ? 'open' : status);

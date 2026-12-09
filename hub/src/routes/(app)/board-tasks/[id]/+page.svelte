@@ -1,13 +1,11 @@
 <script lang="ts">
-	import { BOARD_STATUSES, boardTaskHref } from '$lib/board';
+	import { BOARD_STATUSES, boardTaskHref } from '$lib/tasks';
 	import Backlinks from '$lib/components/Backlinks.svelte';
 	import BoardTaskForm from '$lib/components/BoardTaskForm.svelte';
-	import Empty from '$lib/components/Empty.svelte';
 	import Field from '$lib/components/Field.svelte';
 	import Markdown from '$lib/components/Markdown.svelte';
 	import MoveCard from '$lib/components/MoveCard.svelte';
 	import PageHead from '$lib/components/PageHead.svelte';
-	import PostButton from '$lib/components/PostButton.svelte';
 	import { formatDate, formatTimestamp } from '$lib/dates';
 	import { isExec } from '$lib/perm';
 	import type { PageData } from './$types';
@@ -30,7 +28,7 @@
 				<dd>
 					<!-- Whoever can move the card changes its status right here; everyone else reads it. -->
 					<span class="task-title-line"
-						>{#if canMove}<MoveCard action="{href}/move" status={task.status} title={task.title} back={href} version={task.version} />{:else if task.status === 'done'}<span
+						>{#if canMove}<MoveCard action="{href}?/move" status={task.status} title={task.title} back={href} version={task.version} />{:else if task.status === 'done'}<span
 								class="tick on done-mark"
 								role="img"
 								aria-label="Done"
@@ -52,14 +50,14 @@
 			</div>
 		</dl>
 		{#if !task.is_assigned && v.teamIds.has(task.team_id) && ['open', 'in_progress'].includes(task.status)}
-			<PostButton action="{href}/claim" label="Take it" back={href} />
+			<form method="post" action="{href}?/claim" class="inline"><input type="hidden" name="back" value={href} /><button class="btn">Take it</button></form>
 		{/if}
 		<Markdown text={task.details} empty="No details." />
 		{#if data.manager || task.created_by === v.id}
 			<details>
 				<summary class="link-btn">Edit task</summary>
 				<BoardTaskForm
-					action="{href}/edit"
+					action="{href}?/edit"
 					due={task.due_date}
 					{task}
 					members={data.members}
@@ -82,9 +80,9 @@
 				{/each}
 			</ol>
 		{:else}
-			<Empty>No activity yet.</Empty>
+			<p class="empty">No activity yet.</p>
 		{/if}
-		<form class="stack" method="post" action="{href}/comment">
+		<form class="stack" method="post" action="{href}?/comment">
 			<Field label="Add a comment"><textarea name="body" rows={3} maxlength={5000} required></textarea></Field>
 			<div><button class="btn">Comment</button></div>
 		</form>

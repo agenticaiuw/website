@@ -2,7 +2,7 @@ import { error, json, redirect } from '@sveltejs/kit';
 import { canRunBusiness, isExec } from '$lib/perm';
 import { all, run } from '$lib/server/db';
 import { addFiles, canRemoveFile, canSeeFile, fileByKey, UPLOAD_LIMIT, uploadPlaces, type ClubFile } from '$lib/server/files';
-import { createShareToken } from '$lib/server/share';
+import { createShareToken } from '$lib/server/files';
 import { rebuildWebsiteQuietly } from '$lib/server/website';
 import type { RequestHandler } from './$types';
 

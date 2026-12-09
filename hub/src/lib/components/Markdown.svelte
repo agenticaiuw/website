@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { isRichHtml, sanitizeDocHtml } from '$lib/doc-html';
-	import { renderMarkdown } from '$lib/markdown';
-	import Empty from './Empty.svelte';
+	import { renderMarkdown } from '$lib/doc-html';
 
 	let {
 		text,
@@ -31,7 +30,7 @@
 		{@html rendered}
 	</div>
 {:else if empty}
-	<Empty>{empty}</Empty>
+	<p class="empty">{empty}</p>
 {/if}
 
 <style>

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { isRawSummary, labelFor } from '../src/lib/history-labels.ts';
+import { isRawSummary, labelFor } from '../src/lib/server/history.ts';
 
 test('a summary already in words is left alone', () => {
 	assert.equal(labelFor('Edited OpenAI'), null);

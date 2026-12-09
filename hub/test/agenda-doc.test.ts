@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
-import { agendaDocument, checklistKey, parseAgendaDocument, planLines, sameChecklistLine } from '../src/lib/agenda-doc.ts';
-import { agendaWrites, type ChecklistRow, type DecisionRow, type Opened } from '../src/lib/server/meeting-agenda.ts';
+import { agendaDocument, checklistKey, parseAgendaDocument, planLines, sameChecklistLine } from '../src/lib/meetings.ts';
+import { agendaWrites, type ChecklistRow, type DecisionRow, type Opened } from '../src/lib/server/meetings.ts';
 
 test('the agenda, checklist and decisions read as one text and back', () => {
 	const text = agendaDocument(

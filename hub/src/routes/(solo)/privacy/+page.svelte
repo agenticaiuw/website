@@ -4,6 +4,8 @@
 	let { data }: { data: PageData } = $props();
 </script>
 
+<svelte:head><title>Privacy — The Hub</title></svelte:head>
+
 <div class="prose">
 	<h1>Privacy</h1>
 	<p class="sub">The Hub: hub.agenticaiuw.com and The Hub for iPhone. Updated November 18, 2026.</p>

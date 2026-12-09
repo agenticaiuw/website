@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { extractExifTakenAt, formatExifDate } from '../src/lib/server/exif.ts';
+import { extractExifTakenAt, formatExifDate } from '../src/lib/server/files.ts';
 
 /** Build a minimal JPEG with a single APP1 EXIF segment containing DateTimeOriginal. */
 function makeJpegWithExif(dateStr: string, littleEndian = false): Uint8Array {

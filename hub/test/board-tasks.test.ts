@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
-import { boardTasks } from '../src/lib/server/board.ts';
-import { canMoveBoardTask, fields } from '../src/lib/server/board-tasks.ts';
+import { boardTasks } from '../src/lib/server/tasks.ts';
+import { canMoveBoardTask, fields } from '../src/lib/server/tasks.ts';
 import type { Viewer } from '../src/lib/types.ts';
 
 const viewer = (id: number, role: 'exec' | 'member', teams: number[] = []) =>

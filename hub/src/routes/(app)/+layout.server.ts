@@ -2,7 +2,7 @@ import { canRunBusiness, isExec } from '$lib/perm';
 import { all, first, TASK_COUNT } from '$lib/server/db';
 import { unreadCount } from '$lib/server/inbox';
 import { loadKbConfig } from '$lib/server/kb-structure';
-import { onAllLeads } from '$lib/server/leads';
+import { onAllLeads } from '$lib/server/teams';
 import type { LayoutServerLoad } from './$types';
 
 export const load: LayoutServerLoad = async ({ locals: { viewer, env } }) => {
@@ -47,16 +47,13 @@ export const load: LayoutServerLoad = async ({ locals: { viewer, env } }) => {
 	]);
 	const allTeams = teamRows.map(({ id, name, kind }) => ({ id, name, kind }));
 	const myTeams = teamRows.filter((t) => t.is_mine === 1).map(({ id, name, kind }) => ({ id, name, kind }));
-	const hasPasskey = !!(await first<{ n: number }>(env.DB, "SELECT 1 AS n FROM member_passkeys WHERE member_id = ? AND revoked_at = '' LIMIT 1", viewer.id).catch(() => null));
 	return {
 		viewer,
-		collab: !!env.COLLAB_ORIGIN,
 		unread,
 		openWork: openRow?.n ?? 0,
 		myTeams,
 		allLeads,
 		allTeams,
-		kbLabel: kbConfig.terminology.hubLabel,
-		hasPasskey
+		kbLabel: kbConfig.terminology.hubLabel
 	};
 };

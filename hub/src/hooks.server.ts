@@ -1,9 +1,9 @@
 import { redirect, type Handle, type HandleServerError } from '@sveltejs/kit';
 import { bearerMember, sessionMember } from '$lib/server/auth';
 import { loadViewer } from '$lib/server/db';
-import { badgerDiscordMember } from '$lib/server/discord-member';
+import { badgerDiscordMember } from '$lib/server/auth';
 import { recordEdit } from '$lib/server/history';
-import { isLinkPreviewBot, renderOgHtml } from '$lib/server/share';
+import { isLinkPreviewBot, renderOgHtml } from '$lib/server/files';
 import { rebuildWebsiteQuietly } from '$lib/server/website';
 
 /** Pages and endpoints anyone can reach: sign-in, the iPhone app's API, MCP (bearer-auth), CLI download, public meeting forms, the team sign-up form, the website's text and newsletter signup, Badger's (signed with its token), signed share preview links, and iOS profiled's signed UDID enrollment callback. */
@@ -22,8 +22,7 @@ function safePagePreview(url: URL): { title: string; description: string } {
 /** Endpoints called from outside the Hub's browser session (check their own origin, Bearer token, or signed enrollment token). */
 const CROSS_ORIGIN_OK = /^(\/api\/newsletter|\/api\/hive-iphone\/enroll|\/mcp)$/;
 /** Routes that either have their own dedicated snapshot/revision logging or are read-only/auth endpoints. */
-// The last two are steps of signing in a passkey or a commit, not changes.
-const SKIP_GENERIC_HISTORY = /^(\/login|\/verify|\/logout|\/hub-links|\/hub-assistant|\/outreach(\/|$)|\/handbook(\/|$)|\/history(\/|$)|\/api\/newsletter|\/api\/hive-iphone\/enroll|\/mcp|\/passkeys\/options|\/commits\/prepare)/;
+const SKIP_GENERIC_HISTORY = /^(\/login|\/verify|\/logout|\/hub-links|\/hub-assistant|\/outreach(\/|$)|\/handbook(\/|$)|\/history(\/|$)|\/api\/newsletter|\/api\/hive-iphone\/enroll|\/mcp)/;
 /** Meeting pages that save as you type. Their saves fold into one history entry (recordEdit's mergeMinutes). */
 const SAVES_AS_YOU_TYPE = /^\/meetings\/\d+\/(agenda|attendance|update|summary|checklist|decisions)(\/|$)/;
 const SECRET_FIELD = /pass|secret|token|cookie|auth|code|credential|signature/i;
@@ -113,6 +112,14 @@ export const handle: Handle = async ({ event, resolve }) => {
 			redirect(302, `/login?next=${encodeURIComponent(url.pathname + url.search)}`);
 		}
 		event.locals.viewer = await loadViewer(event.locals.env.DB, member);
+		if (request.method === 'GET') {
+			const p = url.pathname;
+			if (p === '/inbox' || p.startsWith('/inbox/')) redirect(301, `/email${p.slice(6)}${url.search}`);
+			if (p === '/files') redirect(301, '/handbook#archive');
+			if (p === '/site') redirect(303, '/handbook');
+			if (p === '/teams') redirect(303, '/');
+			if (p.startsWith('/decisions/') && !/^\/decisions\/\d+$/.test(p)) redirect(301, '/decisions');
+		}
 	}
 
 	const isMutation =

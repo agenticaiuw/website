@@ -1,7 +1,6 @@
 <script lang="ts">
 	import Markdown from '$lib/components/Markdown.svelte';
 	import MeetingList from '$lib/components/MeetingList.svelte';
-	import MemberTags from '$lib/components/MemberTags.svelte';
 	import PageHead from '$lib/components/PageHead.svelte';
 	import TaskList from '$lib/components/TaskList.svelte';
 	import { formatTimestamp } from '$lib/dates';
@@ -72,7 +71,7 @@
 			{#each data.roster as m (m.id)}
 				<li>
 					<a href="/people/{m.id}">{m.name}</a>
-					<MemberTags m={{ title: m.leads, role: m.role, is_lead: 1 }} />
+					{#if m.leads}<span class="muted team-title">{m.leads}</span>{/if}{#if m.role === 'exec'}<span class="tag exec">Exec</span>{:else}<span class="tag lead">Lead</span>{/if}
 					<span class="hint">{m.available_hours == null ? 'Hours not set' : `${m.available_hours} h/week`}</span>
 				</li>
 			{/each}

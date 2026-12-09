@@ -1,10 +1,10 @@
-import { readSurveyResponse } from '$lib/server/club-needs';
+import { readSurveyResponse } from '$lib/server/teams';
 import { error, redirect } from '@sveltejs/kit';
-import { boardLog, boardTaskHref, boardTasks } from '$lib/server/board';
+import { boardLog, boardTaskHref, boardTasks } from '$lib/server/tasks';
 import { isDate, isTime, todayIn } from '$lib/dates';
-import { activeMembers, all, first, groupStats, roster, TASK_ON_TEAM, TASK_SELECT, teams, teamsByMember } from '$lib/server/db';
+import { activeMembers, all, first, groupStats, logTask, nowIso, roster, run, TASK_ON_TEAM, TASK_SELECT, taskById, teams, teamsByMember } from '$lib/server/db';
 import { id, list, readForm, str } from '$lib/server/form';
-import { canAssign, canSeeTask, isExec } from '$lib/perm';
+import { canAssign, canCompleteTask, canManageTask, canSeeTask, isExec } from '$lib/perm';
 import { notifyAssigned } from '$lib/server/reminders';
 import { createTasks, readReminders, readRepeat } from '$lib/server/tasks';
 import { foldDaily } from '$lib/tasks';
@@ -54,8 +54,7 @@ export const load: PageServerLoad = async ({ url, locals: { env, viewer: v } }) 
 };
 
 export const actions: Actions = {
-	// New tasks: one per line, for everyone picked.
-	default: async ({ request, locals: { env, viewer: v } }) => {
+	create: async ({ request, locals: { env, viewer: v } }) => {
 		const form = await readForm(request);
 		const survey = form.survey === 'club-needs';
 		const response = id(form.needs_response);
@@ -124,8 +123,40 @@ export const actions: Actions = {
 			redirect(303, people.length === 1 ? `/tasks?assignee=${people[0]}&ok=tasks-created` : '/tasks?ok=tasks-created');
 		}
 		if (ids.length === 1) redirect(303, `/tasks/${ids[0]}?ok=created`);
-		// Several people: your own copy if you're one of them, otherwise the overview of everyone.
 		const own = await first<{ id: number }>(env.DB, 'SELECT id FROM tasks WHERE id IN (SELECT value FROM json_each(?)) AND assignee_id = ?', JSON.stringify(ids), v.id);
 		redirect(303, own ? `/tasks/${own.id}?ok=assigned` : `/tasks/${ids[0]}?all=1&ok=assigned`);
+	},
+	bulk: async ({ request, locals: { env, viewer: v } }) => {
+		const form = await readForm(request);
+		const op = str(form.op, 20), back = str(form.back, 300) || '/', due = str(form.due_date, 20);
+		const ids = [...new Set(list(form.id).map((x) => id(x)).filter((n): n is number => n !== null))];
+		let count = 0;
+		const now = nowIso();
+		for (const taskId of ids) {
+			const task = await taskById(env.DB, taskId);
+			if (!task) continue;
+			if (op === 'done' && canCompleteTask(v, task) && task.status !== 'done') {
+				await run(env.DB, "UPDATE tasks SET status = 'done', board_in_progress = 0, completed_at = ? WHERE id = ?", now, task.id);
+				await logTask(env.DB, task.id, v.id, 'done', '');
+				count++;
+			} else if (op === 'open' && canCompleteTask(v, task) && task.status !== 'open') {
+				await run(env.DB, "UPDATE tasks SET status = 'open', completed_at = NULL WHERE id = ?", task.id);
+				await logTask(env.DB, task.id, v.id, 'reopened', '');
+				count++;
+			} else if (op === 'in_progress' && canCompleteTask(v, task) && task.status === 'open') {
+				await run(env.DB, 'UPDATE tasks SET board_in_progress = 1 WHERE id = ?', task.id);
+				count++;
+			} else if (op === 'drop' && canManageTask(v, task) && task.status !== 'dropped') {
+				await run(env.DB, "UPDATE tasks SET status = 'dropped', board_in_progress = 0 WHERE id = ?", task.id);
+				await logTask(env.DB, task.id, v.id, 'dropped', '');
+				count++;
+			} else if (op === 'due' && isDate(due) && canManageTask(v, task) && task.due_date !== due) {
+				await run(env.DB, 'UPDATE tasks SET due_date = ? WHERE id = ?', due, task.id);
+				await logTask(env.DB, task.id, v.id, 'due_changed', `${task.due_date} → ${due}`);
+				count++;
+			}
+		}
+		if (request.headers.get('accept')?.includes('application/json')) return { ok: true, count };
+		redirect(303, back.startsWith('/') ? back : '/');
 	}
 };

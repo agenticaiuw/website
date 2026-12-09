@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { addDays, clubTime, daysBetween, dueLabel, hourIn, isDate, todayIn } from '../src/lib/dates.ts';
-import { renderMarkdown } from '../src/lib/markdown.ts';
-import { buildReminderPreview, DEFAULT_TASK_REMINDERS_STR, formatReminderSummary, parseReminders, serializeReminders } from '../src/lib/task-reminders.ts';
-import { MEETING_SOON_HOURS, reminderFor, remindKey, shouldEscalate, TASK_SOON_HOURS, timedReminderFor, urgentReminderFor } from '../src/lib/server/schedule.ts';
+import { renderMarkdown } from '../src/lib/doc-html.ts';
+import { buildReminderPreview, DEFAULT_TASK_REMINDERS_STR, formatReminderSummary, parseReminders, serializeReminders } from '../src/lib/tasks.ts';
+import { MEETING_SOON_HOURS, reminderFor, remindKey, shouldEscalate, TASK_SOON_HOURS, timedReminderFor, urgentReminderFor } from '../src/lib/server/reminders.ts';
 
 const due = '2026-11-10';
 

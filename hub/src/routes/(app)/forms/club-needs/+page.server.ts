@@ -1,9 +1,9 @@
 import { error, fail, redirect } from '@sveltejs/kit';
-import { surveyPath, type Answers } from '$lib/club-needs';
+import { surveyPath, type Answers } from '$lib/ui';
 import { canRunBusiness } from '$lib/perm';
 import { all, nowIso } from '$lib/server/db';
 import { id } from '$lib/server/form';
-import { extractProfileSync, loadClubNeedsForm, parseSurveyQuestions, readSurveyResponse, saveClubNeedsForm } from '$lib/server/club-needs';
+import { extractProfileSync, loadClubNeedsForm, parseSurveyQuestions, readSurveyResponse, saveClubNeedsForm } from '$lib/server/teams';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ url, locals: { env, viewer } }) => {

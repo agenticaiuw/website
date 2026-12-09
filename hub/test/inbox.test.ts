@@ -4,7 +4,7 @@ import type { Env, SendEmailBinding } from '../src/lib/types.ts';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { activeMemberEmails, baseSubject, cancelScheduled, htmlToText, frameHtml, messageIds, receiveEmail, recipientsOk, renderComposedBody, replyTargets, sanitizeComposedHtml, scheduledIn, scheduleMessage, scheduleNewMessage, sendDueScheduled, sendMessage, sendNewMessage, splitQuote, studentAudienceEmails, threadById, threadList, threadMessages } from '../src/lib/server/inbox.ts';
-import { dayGroup, listDate } from '../src/lib/inbox.ts';
+import { dayGroup, listDate } from '../src/lib/ui.ts';
 
 function fakeEnv() {
 	const sql = new DatabaseSync(':memory:');

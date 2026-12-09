@@ -11,9 +11,10 @@ import {
 	listDecisionVotes,
 	promoteRoundToDecision,
 	proposeOrApplyOverturn,
+	rejectDecision,
 	retireOrVetoDecision
 } from '../src/lib/server/decisions.ts';
-import { revealMeetingRound, startMeetingRound, submitRoundEntry } from '../src/lib/server/meeting-live.ts';
+import { revealMeetingRound, startMeetingRound, submitRoundEntry } from '../src/lib/server/meetings.ts';
 import type { Viewer } from '../src/lib/types.ts';
 
 function makeViewer(opts: Partial<Viewer> & { id: number; name: string }): Viewer {
@@ -171,4 +172,22 @@ test('vote normalization, labels, and legacy emoji summary formatting use Suppor
 	assert.equal(voteLabel('disagree'), 'Oppose');
 	assert.equal(formatVoteSummary('👍 3 · ✋ 1 · 👎 2'), '3 Support · 1 Refine · 2 Oppose');
 	assert.equal(formatVoteSummary('3 Support · 1 Refine · 2 Oppose'), '3 Support · 1 Refine · 2 Oppose');
+});
+
+test('proposed decisions can be rejected by managers or President', async () => {
+	const db = setupDb();
+	const evan = makeViewer({ id: 1, name: 'Evan', role: 'exec', title: 'Founder and President', is_owner: 1 });
+	const joslyn = makeViewer({ id: 2, name: 'Joslyn', role: 'exec', title: 'Vice President' });
+	const arun = makeViewer({ id: 3, name: 'Arun', role: 'member', leadOf: new Set([2]), teamIds: new Set([2]) });
+
+	const d1 = await createDecision(db, joslyn, { title: 'Meet at 7 AM', rule: 'Daily 7 AM standup', scope: 'club' });
+	await assert.rejects(() => rejectDecision(db, arun, d1.id), /permission/i);
+	await castDecisionVote(db, arun, d1.id, 'disagree', 'Way too early');
+	const rejected = await rejectDecision(db, joslyn, d1.id);
+	assert.equal(rejected.status, 'rejected');
+
+	const d2 = await createDecision(db, joslyn, { title: 'Another proposal', rule: 'Rule', scope: 'club' });
+	const vetoed = await rejectDecision(db, evan, d2.id);
+	assert.equal(vetoed.status, 'rejected');
+	assert.equal(vetoed.decided_how, 'president_reject');
 });

@@ -1,7 +1,7 @@
 import { error } from '@sveltejs/kit';
 import { isExec } from '$lib/perm';
 import { readForm } from '$lib/server/form';
-import { saveLayout } from '$lib/server/kb-layout';
+import { saveLayout } from '$lib/server/kb-structure';
 import { buildStructureDocument, latestStructureCommit, structureCommitLog } from '$lib/server/kb-structure';
 import type { Actions, PageServerLoad } from './$types';
 

@@ -18,11 +18,6 @@ export type Env = {
 	APP_SECRET: string;
 	/** Local development only: show sign-in codes on screen and log emails instead of sending. */
 	DEV_MODE?: string;
-	/** Private HTTPS tunnel and server-only bridge credential; both opt-in. */
-	COLLAB_ORIGIN?: string;
-	COLLAB_SERVICE_TOKEN?: string;
-	COLLAB_ACCESS_CLIENT_ID?: string;
-	COLLAB_ACCESS_CLIENT_SECRET?: string;
 	/** Fine-grained GitHub token (Actions: read and write, on agenticaiuw/website) that starts the website rebuild. */
 	GITHUB_DISPATCH_TOKEN?: string;
 	/** Optional GitHub token (Actions: read and write, on agenticaiuw/hive) that triggers phone.yml for iPhone registration; falls back to GITHUB_DISPATCH_TOKEN. */
@@ -158,6 +153,7 @@ export type Meeting = {
 	doc_url: string;
 	agenda: string;
 	notes: string;
+	summary?: string;
 	publish_website?: number;
 	public_summary?: string;
 	created_by: number | null;

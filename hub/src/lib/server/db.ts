@@ -1,6 +1,6 @@
 import type { Member, MeetingRow, MeetingTeam, TaskRow, TaskStatus, Team, Viewer } from '../types.ts';
 
-type Param = string | number | null;
+export type Param = string | number | null;
 
 const TRANSIENT_D1 = /D1_ERROR|overloaded|SQLITE_BUSY|database is locked|network|reset|timeout|unavailable|temporarily|exceeded|internal error/i;
 
@@ -161,7 +161,7 @@ export const MEETING_SELECT = `
 	SELECT m.*, tm.name AS team_name, tm.kind AS team_kind, ${HOST_NAMES}, ${MEETING_TEAMS_JSON}
 	FROM meetings m JOIN teams tm ON tm.id = m.team_id`;
 
-export { meetingTeams, teamNames } from '../meeting-teams.ts';
+export { meetingTeams, teamNames } from '../meetings.ts';
 
 /** Same idea as TASK_VISIBLE, for meetings; club events are open to everyone. `?1` is the viewer's id. */
 export const MEETING_VISIBLE = `(CASE WHEN m.all_leads = 1 THEN ?1 IN (SELECT member_id FROM all_lead_attendees) ELSE

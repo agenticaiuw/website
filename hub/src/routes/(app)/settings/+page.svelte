@@ -1,7 +1,6 @@
 <script lang="ts">
 	import Field from '$lib/components/Field.svelte';
 	import PageHead from '$lib/components/PageHead.svelte';
-	import PasskeyPanel from '$lib/components/PasskeyPanel.svelte';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -29,9 +28,6 @@
 			<div><button class="btn primary">Save changes</button></div>
 		</form>
 	</section>
-
-	<!-- Passkeys sign knowledge base changes, so only people who can make one are shown them. -->
-	{#if data.canSign}<PasskeyPanel keys={data.passkeys} self={true} canRevoke={true} name={p.name} zone={data.zone} />{/if}
 </div>
 
 <style>

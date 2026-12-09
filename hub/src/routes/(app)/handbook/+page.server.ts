@@ -1,13 +1,13 @@
 import { redirect } from '@sveltejs/kit';
-import { surveyArchiveKey } from '$lib/club-needs';
+import { surveyArchiveKey } from '$lib/ui';
 import { visibleFiles } from '$lib/server/files';
 import { all, run } from '$lib/server/db';
 import { id, readForm, str } from '$lib/server/form';
-import { saveLayout } from '$lib/server/kb-layout';
+import { saveLayout } from '$lib/server/kb-structure';
 import { buildStructureDocument, latestStructureCommit, loadKbConfig } from '$lib/server/kb-structure';
 import { createPage, pagesFor, type Audience } from '$lib/server/knowledge';
-import { SECTIONS } from '$lib/server/site/schema';
-import { sectionData } from '$lib/server/site/store';
+import { SECTIONS } from '$lib/server/site';
+import { sectionData } from '$lib/server/site';
 import { isExec } from '$lib/perm';
 import type { Actions, PageServerLoad } from './$types';
 

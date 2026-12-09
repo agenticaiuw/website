@@ -107,3 +107,9 @@ export function dueLabel(due: string, today: string): { text: string; tone: DueT
 	if (d < 7) return { text: `Due in ${d} days`, tone: 'soon' };
 	return { text: `Due ${formatDate(due, today)}`, tone: 'later' };
 }
+
+export function duePill(due: string, status: string, today: string, dueTime?: string): { cls: string; text: string; title?: string } {
+	if (status !== 'open') return { cls: status, text: status === 'done' ? 'Done' : 'Dropped' };
+	const d = dueLabel(due, today);
+	return { cls: d.tone, text: d.tone === 'today' && isTime(dueTime) ? `${d.text}, ${formatTime(dueTime)}` : d.text, title: formatDue(due, dueTime, today) };
+}

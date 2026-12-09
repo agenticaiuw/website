@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
-import { addSignup, joinTeams, teamSignups } from '../src/lib/server/signups.ts';
+import { addSignup, joinTeams, teamSignups } from '../src/lib/server/teams.ts';
 
 /** Just enough of D1 over an in-memory SQLite for these queries. */
 function fakeD1() {

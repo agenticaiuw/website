@@ -1,6 +1,6 @@
 import { redirect } from '@sveltejs/kit';
 import { id, readForm, str } from '$lib/server/form';
-import { addSignup, joinTeams } from '$lib/server/signups';
+import { addSignup, joinTeams } from '$lib/server/teams';
 import { siteFeed } from '$lib/server/website';
 import type { Actions, PageServerLoad } from './$types';
 

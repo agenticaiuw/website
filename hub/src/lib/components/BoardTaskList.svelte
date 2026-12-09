@@ -1,9 +1,8 @@
 <script lang="ts">
-	import { boardTaskHref, type BoardTask } from '$lib/board';
+	import { boardTaskHref, type BoardTask } from '$lib/tasks';
 	import { isExec } from '$lib/perm';
 	import type { Viewer } from '$lib/types';
-	import Due from './Due.svelte';
-	import PostButton from './PostButton.svelte';
+	import { duePill } from '$lib/dates';
 
 	/**
 	 * Team board cards as task rows (Home, a person's page, a team's page): done circle, In progress toggle, due date.
@@ -20,7 +19,7 @@
 </script>
 
 {#snippet move(t: BoardTask, status: string, cls: string, label: string, title: string)}
-	<form method="post" action="{boardTaskHref(t.id)}/move" class="inline">
+	<form method="post" action="{boardTaskHref(t.id)}?/move" class="inline">
 		<input type="hidden" name="back" value={back} />
 		<input type="hidden" name="version" value={t.version} />
 		<input type="hidden" name="status" value={status} />
@@ -34,6 +33,7 @@
 		{@const movable = isExec(viewer) || !!t.is_mine || (!t.is_assigned && viewer.teamIds.has(t.team_id))}
 		{@const claim = !t.is_assigned && viewer.teamIds.has(t.team_id) && (t.status === 'open' || t.status === 'in_progress')}
 		{@const active = t.status === 'open' || t.status === 'in_progress'}
+		{@const p = duePill(t.due_date, active ? 'open' : t.status === 'done' ? 'done' : 'dropped', today)}
 		<li class="task {active ? 'open' : t.status}">
 			{#if movable && t.status !== 'dropped'}
 				{@render move(t, t.status === 'done' ? 'open' : 'done', `tick${t.status === 'done' ? ' on' : ''}`, '', t.status === 'done' ? 'Mark not done' : 'Mark done')}
@@ -47,8 +47,8 @@
 					<span>{t.responsible_people || 'Unassigned'}</span>
 				</div>
 			</div>
-			{#if claim}<PostButton action="{href}/claim" label="Take it" cls="stage" {back} />{/if}
-			<Due task={{ due_date: t.due_date, status: active ? 'open' : t.status === 'done' ? 'done' : 'dropped' }} {today} />
+			{#if claim}<form method="post" action="{href}?/claim" class="inline"><input type="hidden" name="back" value={back} /><button class="stage">Take it</button></form>{/if}
+			<span class="pill {p.cls}" title={p.title}>{p.text}</span>
 		</li>
 	{/each}
 {/snippet}

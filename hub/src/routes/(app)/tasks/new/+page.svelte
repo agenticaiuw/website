@@ -1,64 +1,66 @@
 <script lang="ts">
-	import { surveyPath, responseHref } from '$lib/club-needs';
-	import { addRow } from '$lib/actions.js';
+	import { surveyPath, responseHref } from '$lib/ui';
 	import Field from '$lib/components/Field.svelte';
 	import PageHead from '$lib/components/PageHead.svelte';
 	import PeoplePicker from '$lib/components/PeoplePicker.svelte';
 	import ReminderFields from '$lib/components/ReminderFields.svelte';
-	import RepeatFields from '$lib/components/RepeatFields.svelte';
-	import TeamSelect from '$lib/components/TeamSelect.svelte';
-	import { canAssign, isExec } from '$lib/perm';
+	import WhenInput from '$lib/components/WhenInput.svelte';
+	import { TASK_REPEATS } from '$lib/tasks';
+	import { canAssign } from '$lib/perm';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
 	const v = $derived(data.viewer);
-	const init = () => ({ due: data.due });
-	let dueDate = $state(init().due);
-	let dueTime = $state('');
+	let rows = $state([{ title: '', due: '', time: '' }]);
+	$effect(() => {
+		if (!rows[0].due) rows[0].due = data.due;
+		if (data.survey && !rows[0].title) rows[0].title = `Complete the ${data.surveyTitle}`;
+	});
 	let unassignedTeam = $state(false);
 	const teamOptions = $derived(canAssign(v) ? data.pickTeams : data.ownTeams);
 </script>
 
 <PageHead eyebrow="Tasks" title={data.survey ? `Assign ${data.surveyTitle}` : data.responseId ? 'Assign follow-up task' : 'New task'} />
-<form method="post" action="/tasks" class="card form-grid">
+<form method="post" action="/tasks?/create" class="card form-grid">
 	{#if data.survey}
 		<input type="hidden" name="survey" value="club-needs" />
-		<p class="wide">Each assignee gets a <a href={surveyPath}>survey link</a>. Submitting their answers completes their task.</p>
+		<p class="wide">Each assignee gets a <a href={surveyPath}>survey link</a>. Submitting completes their task.</p>
 	{:else if data.responseId}
 		<input type="hidden" name="needs_response" value={data.responseId} />
 		<p class="wide">Follow-up for <a href={responseHref(data.responseId)}>{data.responder}’s {data.surveyTitle} response</a>.</p>
 	{/if}
 	<div class="field wide">
-		<span class="label">What needs to happen</span>
-		<div class="action-rows" data-rows>
-			<div class="task-row" data-row>
-				<input name="title" value={data.survey ? `Complete the ${data.surveyTitle}` : ''} required maxlength={200} aria-label="Task" />
-				<input type="date" name="due_date" required bind:value={dueDate} min={data.minDue} aria-label="Due date" />
-				<input type="time" name="due_time" bind:value={dueTime} aria-label="Due time (optional)" />
-			</div>
+		<span class="label">Task</span>
+		<div class="action-rows">
+			{#each rows as row, i (i)}
+				<div class="task-row">
+					<input name="title" bind:value={row.title} required maxlength={200} placeholder="What needs to happen" aria-label="Task" />
+					<WhenInput kind="date" name="due_date" required bind:value={row.due} min={data.minDue} label="Due date" />
+					<WhenInput kind="time" name="due_time" bind:value={row.time} label="Due time" />
+				</div>
+			{/each}
 		</div>
-		{#if !data.survey}<div>
-			<button type="button" class="btn ghost small js-only" data-add-row use:addRow>+ Another task</button>
-		</div>{/if}
+		{#if !data.survey}
+			<div>
+				<button type="button" class="btn ghost small" onclick={() => rows.push({ title: '', due: rows[rows.length - 1]?.due || data.due, time: '' })}>+ Another task</button>
+			</div>
+		{/if}
 	</div>
-	<Field label="Details" hint="Optional" wide>
-		<textarea name="details" rows={4}></textarea>
-	</Field>
+	<Field label="Details" wide><textarea name="details" rows={3}></textarea></Field>
 	{#if !data.survey && teamOptions.length > 0}
 		<label class="check wide">
 			<input type="checkbox" name="unassigned_team" value="1" bind:checked={unassignedTeam} />
-			Leave unassigned (general task for a team)
+			Leave unassigned (team task)
 		</label>
 	{/if}
 	{#if unassignedTeam}
-		<Field label="Team" hint="Anyone on this team can take or complete it." wide>
-			<TeamSelect name="team" teams={teamOptions} selected={data.preTeam ?? teamOptions[0]?.id ?? null} />
+		<Field label="Team" wide>
+			<select name="team">{#each teamOptions as t}<option value={String(t.id)} selected={t.id === (data.preTeam ?? teamOptions[0]?.id ?? null)}>{t.name}</option>{/each}</select>
 		</Field>
 	{:else}
 		{#if canAssign(v)}
 			<PeoplePicker
 				label="Assign to"
-				hint={`Tick a team to add everyone on it, then untick anyone who isn’t needed.${isExec(v) ? '' : ' You can assign people on the teams you lead.'}`}
 				teams={data.pickTeams}
 				pickedTeams={new Set(data.preTeam ? [data.preTeam] : [])}
 				people={data.people}
@@ -68,12 +70,11 @@
 			/>
 		{:else}
 			<input type="hidden" name="assignee" value={String(v.id)} />
-			<Field label="Team">
-				<TeamSelect name="team" teams={data.ownTeams} selected={data.preTeam} blank="No team" />
-			</Field>
+			<Field label="Team"><select name="team"><option value="">No team</option>{#each data.ownTeams as t}<option value={String(t.id)} selected={t.id === data.preTeam}>{t.name}</option>{/each}</select></Field>
 		{/if}
-		<RepeatFields days={0} until={null} />
-		<ReminderFields due={dueDate} {dueTime} today={data.today} nowMs={data.nowMs} timeZone={data.timeZone} mode="create" />
+		<fieldset class="field"><legend class="label">Repeats</legend><div class="seg full">{#each TASK_REPEATS as [val, text]}<label><input type="radio" name="repeat" value={val} checked={val === '0'} /><span>{text}</span></label>{/each}</div></fieldset>
+		<label class="field until"><span class="label">Until</span><WhenInput kind="date" name="repeat_until" value="" label="Repeat until" /></label>
+		<ReminderFields due={rows[0]?.due ?? data.due} dueTime={rows[0]?.time ?? ''} today={data.today} nowMs={data.nowMs} timeZone={data.timeZone} mode="create" />
 	{/if}
 	<div class="form-actions wide">
 		<button class="btn primary">Create task</button>
