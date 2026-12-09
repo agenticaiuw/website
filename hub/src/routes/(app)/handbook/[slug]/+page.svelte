@@ -14,6 +14,7 @@
 	import KnowledgeSocial from '$lib/components/KnowledgeSocial.svelte';
 	import Markdown from '$lib/components/Markdown.svelte';
 	import PageHead from '$lib/components/PageHead.svelte';
+	import TeamStructure from '$lib/components/TeamStructure.svelte';
 	import { formatTimestamp } from '$lib/dates';
 	import { hasDocTabs, parseDocTabs, serializeDocTabs, type DocTab } from '$lib/doc-html';
 	import { fillLive, hasLive, move } from '$lib/site';
@@ -55,9 +56,10 @@
 
 	function hydrateTabs(raw: string) {
 		useTabMarkers = hasDocTabs(raw);
-		editTabs = parseDocTabs(raw);
+		const tabs = parseDocTabs(raw);
+		editTabs = tabs;
 		const urlTab = page.url.searchParams.get('tab') ?? '';
-		activeTabId = editTabs.some((x) => x.id === urlTab) ? urlTab : (editTabs[0]?.id ?? 'main');
+		activeTabId = tabs.some((x) => x.id === urlTab) ? urlTab : (tabs[0]?.id ?? 'main');
 	}
 
 	$effect(() => {
@@ -71,14 +73,15 @@
 		rawMode = hasLive(data.latestBody);
 		const raw = storage(() => localStorage.getItem(key));
 		const saved = raw ? (JSON.parse(raw) as { body?: string }) : null;
+		let restoredDraft: string | null = null;
 		if (typeof saved?.body === 'string' && saved.body.trim() !== data.latestBody.trim()) {
-			draft = saved.body;
+			restoredDraft = saved.body;
 			restoredNotice = true;
-		} else {
-			draft = null;
-			if (raw) storage(() => { localStorage.removeItem(key); });
+		} else if (raw) {
+			storage(() => { localStorage.removeItem(key); });
 		}
-		hydrateTabs(draft ?? form?.draft ?? (editingText ? data.latestBody : (shown?.body ?? '')));
+		draft = restoredDraft;
+		hydrateTabs(restoredDraft ?? form?.draft ?? (editingText ? data.latestBody : (shown?.body ?? '')));
 	});
 
 	const viewTabs = $derived(parseDocTabs(shown?.body ?? ''));
@@ -341,6 +344,11 @@
 	</div>
 {/if}
 
+{#if data.team && data.teamStructure && !editing && !data.old}
+	<div class="kb-structure">
+		<TeamStructure team={data.team} members={data.teamStructure.members} subteams={data.teamStructure.subteams} subRoster={data.teamStructure.subRoster} root="/teams/{data.team.id}" showManageLink />
+	</div>
+{/if}
 {#if data.clubNeedsSurvey && !editing}
 	<section class="card kb-forms">
 		<h2 class="section-title">Forms</h2>
@@ -380,6 +388,7 @@
 	.doc-raw { min-height: 360px; font-family: var(--mono); font-size: 0.9rem; line-height: 1.55; }
 	.doc-save-bar { display: flex; gap: 8px; align-items: center; padding-top: 8px; border-top: 1px solid var(--line); }
 	.doc-save-bar input { flex: 1; min-width: 0; }
+	.kb-structure { margin-top: 16px; }
 	.kb-team-links, .kb-forms, .kb-more { margin-top: 16px; max-width: 46rem; }
 	.kb-team-links { display: grid; gap: 12px; }
 	.kb-edit :global(.topic-field), .kb-edit .kb-team-links { max-width: none; }

@@ -11,6 +11,7 @@ import { addPerson, addToTeam, teamBack } from '$lib/server/teams';
 import { notifyTeamAdded } from '$lib/server/reminders';
 import { loadTeamPage } from '$lib/server/teams';
 import { canManagePage } from '$lib/server/teams';
+import { rebuildWebsiteQuietly } from '$lib/server/website';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ params, url, locals: { env, viewer } }) => {
@@ -51,6 +52,7 @@ export const actions: Actions = {
 		if (!memberId) redirect(303, `/teams/${team.id}?tab=members&error=${str(form.email) && str(form.name) ? 'email' : 'missing'}`);
 		const lead = isExec(v) && str(form.lead) === '1';
 		if (await addToTeam(env.DB, team.id, memberId, lead)) await notifyTeamAdded(env, v, team.id, memberId);
+		await rebuildWebsiteQuietly(env);
 		redirect(303, teamBack(request, team.id, 'members'));
 	},
 	editMember: async ({ params, request, locals: { env, viewer: v } }) => {
@@ -72,6 +74,7 @@ export const actions: Actions = {
 			teamId ?? 0,
 			memberId ?? 0
 		);
+		await rebuildWebsiteQuietly(env);
 		redirect(303, safeRedirect(str(form.back)) || teamBack(request, teamId, 'members'));
 	},
 	removeMember: async ({ params, request, locals: { env, viewer: v } }) => {
@@ -79,6 +82,7 @@ export const actions: Actions = {
 		const teamId = id(params.id);
 		const form = await readForm(request);
 		await run(env.DB, 'DELETE FROM team_members WHERE team_id = ? AND member_id = ?', teamId ?? 0, id(form.member) ?? 0);
+		await rebuildWebsiteQuietly(env);
 		redirect(303, safeRedirect(str(form.back)) || teamBack(request, teamId, 'members'));
 	},
 	merge: async ({ params, request, locals: { env, viewer: v } }) => {
@@ -118,9 +122,11 @@ export const actions: Actions = {
 	addSubteam: async ({ params, request, locals: { env, viewer: v } }) => {
 		const team = id(params.id);
 		if (!team || !(await canManagePage(env.DB, v, team))) error(404, 'Not found');
-		const name = str((await readForm(request)).name, 100);
+		const form = await readForm(request);
+		const name = str(form.name, 100);
+		const description = str(form.description, 5000);
 		if (!name) redirect(303, `/teams/${team}?error=missing`);
-		const result = await run(env.DB, 'INSERT INTO subteams (team_id, name) SELECT id, ? FROM teams WHERE id = ? ON CONFLICT (team_id, name) DO NOTHING', name, team);
+		const result = await run(env.DB, 'INSERT INTO subteams (team_id, name, description) SELECT id, ?, ? FROM teams WHERE id = ? ON CONFLICT (team_id, name) DO NOTHING', name, description, team);
 		redirect(303, result.meta.changes ? `/teams/${team}/subteams/${result.meta.last_row_id}?ok=created` : `/teams/${team}?error=exists`);
 	},
 	removeFile: async ({ params, request, locals: { env, viewer: v } }) => {

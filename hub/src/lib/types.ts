@@ -225,7 +225,7 @@ export type AppEnv = { Bindings: Env; Variables: { viewer: Viewer } };
 export type TeamMemberRow = { team_id: number; member_id: number; is_lead: number; title: string; name: string; role: Role };
 
 export type Subteam = { id: number; team_id: number; name: string; description: string; archived: number };
-export type RosterMember = Pick<Member, 'id' | 'name' | 'email' | 'role' | 'available_hours'> & { is_lead: number; title: string; can_manage_page: number };
+export type RosterMember = Pick<Member, 'id' | 'name' | 'email' | 'role' | 'available_hours'> & { is_lead: number; title: string; club_title?: string; is_owner?: number; can_manage_page: number };
 
 /** A file or link from one of a team's meetings, for the team page's library. */
 export type LibraryItem = {

@@ -61,13 +61,72 @@ export async function createPage(db: D1Database, v: Viewer, page: { title: strin
 	return slug;
 }
 
+export type StructureMember = { id: number; name: string; role: string; is_lead: number; title: string; club_title?: string; is_owner?: number };
+export type StructureSubteam = { id: number; name: string; description: string; archived?: number };
+
+export function formatTeamStructureMarkdown(
+	kind: string,
+	members: StructureMember[],
+	subteams: StructureSubteam[],
+	subRoster: { subteam_id: number; member_id: number }[]
+): string {
+	if (kind === 'exec') {
+		if (!members.length) return '';
+		const sorted = [...members].sort(
+			(a, b) =>
+				Number(!!b.is_owner) - Number(!!a.is_owner) ||
+				Number(/vice president/i.test(b.club_title || b.title)) - Number(/vice president/i.test(a.club_title || a.title)) ||
+				a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
+		);
+		const lines = sorted.map((m) => {
+			const ttl = (m.club_title || m.title || '').trim();
+			return ttl ? `- **${m.name}** — ${ttl}` : `- **${m.name}**`;
+		});
+		return `## Executive Board\n\n${lines.join('\n')}`;
+	}
+	const active = subteams.filter((s) => !s.archived);
+	if (!active.length) return '';
+	const blocks = active.map((s) => {
+		const assigned = members.filter((m) => subRoster.some((r) => r.subteam_id === s.id && r.member_id === m.id));
+		const leads = assigned.filter((m) => !!m.is_lead);
+		const others = assigned.filter((m) => !m.is_lead);
+		const peopleParts = [
+			leads.length ? `${leads.length === 1 ? 'Lead' : 'Leads'}: ${leads.map((m) => m.name).join(', ')}` : '',
+			others.length ? `Members: ${others.map((m) => m.name).join(', ')}` : ''
+		].filter(Boolean);
+		const head = peopleParts.length ? `### ${s.name} (${peopleParts.join(' · ')})` : `### ${s.name}`;
+		return s.description.trim() ? `${head}\n${s.description.trim()}` : head;
+	});
+	return `## Subteams\n\n${blocks.join('\n\n')}`;
+}
+
 export async function knowledgeText(db: D1Database, exec: boolean, values: (db: D1Database) => Promise<Live> = async () => ({})) {
-	const rows = await all<{ title: string; area: string; audience: Audience; body: string | null; team_id: number | null }>(db, "SELECT p.title, p.area, p.audience, p.team_id, (SELECT body FROM kb_versions WHERE page_id = p.id ORDER BY id DESC LIMIT 1) AS body FROM kb_pages p LEFT JOIN teams t ON t.id = p.team_id WHERE p.removed_at = '' AND (p.audience = 'members' OR ?1) AND (p.team_id IS NULL OR (t.archived = 0 AND (t.kind != 'exec' OR ?1))) ORDER BY p.sort, p.title", exec ? 1 : 0);
-	const live = rows.some((r) => hasLive(r.body) || r.team_id != null) ? await values(db) : {};
+	const rows = await all<{ title: string; area: string; audience: Audience; body: string | null; team_id: number | null; team_kind: string | null }>(db, "SELECT p.title, p.area, p.audience, p.team_id, t.kind AS team_kind, (SELECT body FROM kb_versions WHERE page_id = p.id ORDER BY id DESC LIMIT 1) AS body FROM kb_pages p LEFT JOIN teams t ON t.id = p.team_id WHERE p.removed_at = '' AND (p.audience = 'members' OR ?1) AND (p.team_id IS NULL OR (t.archived = 0 AND (t.kind != 'exec' OR ?1))) ORDER BY p.sort, p.title", exec ? 1 : 0);
+	const teamIds = rows.map((r) => r.team_id).filter((id): id is number => id != null);
+	const [live, teamMembers, allSubteams, allSubRoster] = await Promise.all([
+		rows.some((r) => hasLive(r.body) || r.team_id != null) ? values(db) : Promise.resolve({} as Live),
+		teamIds.length
+			? all<StructureMember & { team_id: number }>(db, "SELECT tm.team_id, m.id, m.name, m.role, tm.is_lead, tm.title, COALESCE(m.title, '') AS club_title FROM team_members tm JOIN members m ON m.id = tm.member_id WHERE m.active = 1 ORDER BY m.role = 'exec' DESC, tm.is_lead DESC, m.name COLLATE NOCASE").catch(() => [])
+			: Promise.resolve([]),
+		teamIds.length
+			? all<StructureSubteam & { team_id: number }>(db, 'SELECT id, team_id, name, description, archived FROM subteams WHERE archived = 0 ORDER BY name COLLATE NOCASE').catch(() => [])
+			: Promise.resolve([]),
+		teamIds.length
+			? all<{ team_id: number; subteam_id: number; member_id: number }>(db, 'SELECT team_id, subteam_id, member_id FROM subteam_members').catch(() => [])
+			: Promise.resolve([])
+	]);
 	return rows.map((r) => {
 		const raw = docTabsToMarkdown(r.body?.trim() ?? '');
 		const overview = r.team_id != null && !raw.includes(`{{team_overview:${r.team_id}}}`) ? (live[`team_overview:${r.team_id}`] ?? '') : '';
-		const content = [overview, raw ? fillLive(raw, live) : ''].filter(Boolean).join('\n\n');
+		const structure = r.team_id != null
+			? formatTeamStructureMarkdown(
+				r.team_kind ?? 'project',
+				teamMembers.filter((m) => m.team_id === r.team_id),
+				allSubteams.filter((s) => s.team_id === r.team_id),
+				allSubRoster.filter((s) => s.team_id === r.team_id)
+			)
+			: '';
+		const content = [overview, raw ? fillLive(raw, live) : '', structure].filter(Boolean).join('\n\n');
 		return content ? `# ${r.title}${r.audience === 'execs' ? ' (execs only)' : ''}\n${r.area ? `Section: ${r.area}\n` : ''}\n${content}` : '';
 	}).filter(Boolean).join('\n\n');
 }

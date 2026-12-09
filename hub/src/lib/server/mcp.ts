@@ -499,16 +499,17 @@ const TOOLS: ToolEntry[] = [
 	def('get_team', 'Get details for a team: members, subteams, and open board tasks.', { team_id: I('Team ID') }, ['team_id'], async (env, v, args) => {
 		const team = await first<Team>(env.DB, 'SELECT * FROM teams WHERE id = ?', reqId(args, 'team_id'));
 		if (!team || (team.kind === 'exec' && !isExec(v))) throw new Error('Team not found.');
-		const [roster, subteams, board] = await Promise.all([
+		const [roster, subteams, subRoster, board] = await Promise.all([
 			all<RosterMember>(
 				env.DB,
-				`SELECT m.id, m.name, m.email, m.role, m.available_hours, tm.is_lead, tm.title, tm.can_manage_page
+				`SELECT m.id, m.name, m.email, m.role, m.available_hours, COALESCE(m.title, '') AS club_title, tm.is_lead, tm.title, tm.can_manage_page
 				 FROM team_members tm JOIN members m ON m.id = tm.member_id
 				 WHERE tm.team_id = ? AND m.active = 1
 				 ORDER BY m.role = 'exec' DESC, tm.is_lead DESC, tm.title = '', m.name COLLATE NOCASE`,
 				team.id
 			),
 			all<Subteam>(env.DB, 'SELECT * FROM subteams WHERE team_id = ? ORDER BY archived, name COLLATE NOCASE', team.id).catch(() => []),
+			all<{ subteam_id: number; member_id: number }>(env.DB, 'SELECT subteam_id, member_id FROM subteam_members WHERE team_id = ?', team.id).catch(() => []),
 			all<Pick<BoardTask, 'id' | 'title' | 'details' | 'due_date' | 'status' | 'team_name'>>(
 				env.DB,
 				"SELECT b.id, b.title, b.details, b.due_date, b.status, t.name AS team_name FROM board_tasks b JOIN teams t ON t.id = b.team_id WHERE b.team_id = ? AND b.status != 'done' ORDER BY b.due_date, b.id",
@@ -519,9 +520,18 @@ const TOOLS: ToolEntry[] = [
 			id: team.id, name: team.name, kind: team.kind, description: team.description, url: `${env.APP_URL}/teams/${team.id}`,
 			members: roster.map((m) => ({
 				id: m.id, name: m.name, ...(isExec(v) ? { email: m.email } : {}),
-				role: m.role, is_lead: !!m.is_lead, title: m.title, can_edit_page: m.role === 'exec' || !!m.can_manage_page
+				role: m.role, is_lead: !!m.is_lead, title: team.kind === 'exec' ? (m.club_title || m.title) : m.title, can_edit_page: m.role === 'exec' || !!m.can_manage_page
 			})),
-			subteams: subteams.filter((st) => !st.archived).map((st) => ({ id: st.id, name: st.name, description: st.description })),
+			subteams: subteams.filter((st) => !st.archived).map((st) => {
+				const assigned = roster.filter((m) => subRoster.some((r) => r.subteam_id === st.id && r.member_id === m.id));
+				return {
+					id: st.id,
+					name: st.name,
+					description: st.description,
+					leads: assigned.filter((m) => !!m.is_lead).map((m) => ({ id: m.id, name: m.name, title: m.title })),
+					members: assigned.map((m) => ({ id: m.id, name: m.name, is_lead: !!m.is_lead, title: m.title }))
+				};
+			}),
 			board_tasks: board.map((b) => boardJson(b, env.APP_URL))
 		};
 	}),

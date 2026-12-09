@@ -20,11 +20,18 @@
 			<div class="teams">
 				{#each visible as s (s.id)}
 					{@const list = onSubteam(s)}
+					{@const leads = list.filter((m) => !!m.is_lead)}
 					{@const dlgId = `subteam-card-${s.id}-members`}
 					<section class="card team" class:inactive={s.archived}>
 						<header class="team-head">
 							<div>
 								<h2><a class="team-card-link" href="{root}/subteams/{s.id}">{s.name}</a></h2>
+								{#if leads.length}
+									<p class="subteam-leads">
+										{leads.length === 1 ? 'Lead:' : 'Leads:'}
+										{#each leads as m, i (m.id)}{#if i}{', '}{/if}<a href="/people/{m.id}">{m.name}</a>{/each}
+									</p>
+								{/if}
 								{#if s.description}<p>{s.description}</p>{/if}{#if s.archived}<p>Archived</p>{/if}
 							</div>
 						</header>
@@ -41,8 +48,7 @@
 														<a href="/people/{m.id}">{m.name}</a>
 														{#if m.title}<span class="muted team-title">{m.title}</span>{/if}
 														{#if m.role === 'exec'}<span class="tag exec">Exec</span>{:else if m.is_lead}<span class="tag lead">Lead</span>{/if}
-														<span class="hint">{m.available_hours == null ? 'Hours not set' : `${m.available_hours} h/week`}</span>
-														{#if m.can_manage_page && m.role !== 'exec'}<span class="tag">Page editor</span>{/if}
+														{#if m.available_hours != null}<span class="hint">{m.available_hours} h/wk</span>{/if}
 													</li>
 												{/each}
 											</ul>
@@ -61,6 +67,7 @@
 					<header><h2 id="new-subteam-title">Add subteam</h2><form method="dialog"><button class="btn small">Close</button></form></header>
 					<form class="stack" method="post" action="{root}?/addSubteam">
 						<Field label="Subteam name"><input name="name" maxlength={100} required /></Field>
+						<Field label="Scope & responsibilities"><textarea name="description" maxlength={5000} rows={3}></textarea></Field>
 						<div><button class="btn small primary">Create subteam</button></div>
 					</form>
 				</div>
@@ -68,3 +75,9 @@
 		{/if}
 	</section>
 {/if}
+
+<style>
+	.subteam-leads { margin: 4px 0 0; font-size: 0.86rem; color: var(--muted); }
+	.subteam-leads a { color: var(--fg); text-decoration: none; font-weight: 500; }
+	.subteam-leads a:hover { text-decoration: underline; }
+</style>

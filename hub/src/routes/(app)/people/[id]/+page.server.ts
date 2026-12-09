@@ -175,7 +175,15 @@ export const actions: Actions = {
 			active,
 			person.id
 		);
-		if (linkedin !== (person.linkedin ?? '')) await rebuildWebsiteQuietly(env);
+		if (
+			name !== person.name ||
+			role !== person.role ||
+			title !== (person.title ?? '') ||
+			linkedin !== (person.linkedin ?? '') ||
+			active !== person.active
+		) {
+			await rebuildWebsiteQuietly(env);
+		}
 		if (!active) await run(env.DB, 'DELETE FROM sessions WHERE member_id = ?', person.id);
 		redirect(303, `${back}?ok=saved`);
 	},
@@ -187,6 +195,7 @@ export const actions: Actions = {
 		if (isOwner(person)) redirect(303, `/people/${person.id}?error=owner`);
 		if (person.role === 'exec' && !(await canManageRoles(env.DB, v))) redirect(303, `/people/${person.id}?error=owner`);
 		await deletePerson(env.DB, person.id, v.id);
+		await rebuildWebsiteQuietly(env);
 		redirect(303, '/people?ok=deleted');
 	}
 };

@@ -66,8 +66,8 @@ export const SECTIONS: Section[] = [
 	sec('board', 'Board members', 'Home', 'Board cards on Home and office hours on Join.', [
 		text('heading', 'Heading'),
 		listF('members', 'Members', 'member', 'name', [
-			{ t: 'member', k: 'member', label: 'Board member' }, text('title', 'Board title'),
-			url('linkedin', 'LinkedIn'), url('officeHours', 'Office hours booking link'), url('photo', 'Photo', true), long('blurb', 'Blurb', true)
+			{ t: 'member', k: 'member', label: 'Board member' },
+			url('officeHours', 'Office hours booking link'), url('photo', 'Photo', true), long('blurb', 'Blurb', true)
 		])
 	]),
 	sec('project', 'Hive', 'Teams', 'Hive card on Home and the Hive page.', [
@@ -205,8 +205,8 @@ export async function saveSection(db: D1Database, key: string, data: Data, membe
 	if (!row) throw error(409, 'This entry changed. Reload to see the latest version.');
 	if (key === 'board' && Array.isArray(data.members)) {
 		const stmts = (data.members as Data[])
-			.map((e) => [Number(e?.member), typeof e?.title === 'string' ? e.title.trim().slice(0, 60) : ''] as const)
-			.filter(([mid]) => Number.isInteger(mid) && mid > 0)
+			.map((e) => [Number(e?.member), typeof e?.title === 'string' ? e.title.trim().slice(0, 240) : ''] as const)
+			.filter(([mid, title]) => Number.isInteger(mid) && mid > 0 && title.length > 0)
 			.map(([mid, title]) => db.prepare('UPDATE members SET title = ? WHERE id = ? AND title != ?').bind(title, mid, title));
 		if (stmts.length) await db.batch(stmts);
 	}

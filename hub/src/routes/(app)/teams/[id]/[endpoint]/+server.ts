@@ -5,10 +5,10 @@ import { safeRedirect } from '$lib/server/auth';
 import { first, run } from '$lib/server/db';
 import { UPLOAD_LIMIT, addFiles } from '$lib/server/files';
 import { id, readForm, str } from '$lib/server/form';
-import { canEdit, canRead, commitRevision, createPage, latestVersion, pageBySlug, slugify, teamPage } from '$lib/server/knowledge';
+import { canEdit, canRead, commitRevision, createPage, formatTeamStructureMarkdown, latestVersion, pageBySlug, slugify, teamPage } from '$lib/server/knowledge';
 import { notifyBoardAssigned } from '$lib/server/reminders';
 import { assignmentIds, boardLog, boardTask, canAssignOnBoard, fields as boardFields, insertAssignments } from '$lib/server/tasks';
-import { canManagePage, teamRoster, teamSubteams } from '$lib/server/teams';
+import { canManagePage, teamRoster, teamStructure, teamSubteams } from '$lib/server/teams';
 import { liveValues } from '$lib/server/website';
 import { docTabsToMarkdown } from '$lib/doc-html';
 import { fillLive, hasLive } from '$lib/site';
@@ -31,9 +31,12 @@ export const GET: RequestHandler = async ({ params, locals: { env, viewer: v } }
 	if (params.endpoint === 'document.md') {
 		const page = await teamPage(env.DB, team.id);
 		if (!page || !canRead(v, page)) error(404, 'Document not found');
-		const source = docTabsToMarkdown((await latestVersion(env.DB, page.id))?.body ?? '');
+		const [latest, structure] = await Promise.all([latestVersion(env.DB, page.id), teamStructure(env.DB, team.id)]);
+		const source = docTabsToMarkdown(latest?.body ?? '');
 		const live = hasLive(source) || !source.trim() ? await liveValues(env.DB) : {};
-		const body = source.trim() ? (hasLive(source) ? fillLive(source, live) : source) : live[`team_overview:${team.id}`] ?? '';
+		const docBody = source.trim() ? (hasLive(source) ? fillLive(source, live) : source) : live[`team_overview:${team.id}`] ?? '';
+		const structureMd = formatTeamStructureMarkdown(team.kind, structure.members, structure.subteams, structure.subRoster);
+		const body = [docBody, structureMd].filter(Boolean).join('\n\n');
 		return new Response(`# ${page.title}\n\n${body}\n`, { headers: { 'Content-Type': 'text/markdown; charset=utf-8', 'Content-Disposition': `attachment; filename="${slugify(team.name)}.md"` } });
 	}
 	if (params.endpoint === 'context') {

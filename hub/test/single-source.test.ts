@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import { loadViewer, teams as loadTeams } from '../src/lib/server/db.ts';
 import { applyEmailBranding, loginEmail } from '../src/lib/server/emails.ts';
-import { socialCalendarSlug } from '../src/lib/server/knowledge.ts';
+import { formatTeamStructureMarkdown, knowledgeText, socialCalendarSlug } from '../src/lib/server/knowledge.ts';
 import { businessTeamId } from '../src/lib/server/outreach.ts';
 import { hubTeams, saveSection, sectionData, withHubTeams } from '../src/lib/server/site.ts';
 import { clubBranding, discordInviteCode, siteFeed, syncCommunityStats } from '../src/lib/server/website.ts';
@@ -311,5 +311,81 @@ test('syncCommunityStats fetches Discord member count, caches for 6h, and siteFe
 	assert.equal(byKey.mailing.approx, false);
 	assert.equal(byKey.team.n, 4);
 	assert.equal(byKey.team.approx, false);
+});
+
+test('siteFeed uses live members.title and members.linkedin as SSOT and saving board without title never clears members.title', async () => {
+	const { sql, db } = setupDb();
+	sql.exec("ALTER TABLE members ADD COLUMN linkedin TEXT NOT NULL DEFAULT ''");
+	sql.prepare("UPDATE members SET title = 'Founder, President, Head of Hardware', linkedin = 'https://www.linkedin.com/in/evan-live/' WHERE id = 1").run();
+	sql.prepare("UPDATE members SET title = 'Head of Business', linkedin = 'https://www.linkedin.com/in/zahra-live/' WHERE id = 2").run();
+
+	// Save board cards with stale JSON titles/linkedins (and then without title/linkedin as the simplified form does).
+	await saveSection(
+		db,
+		'board',
+		{
+			heading: 'Board',
+			members: [
+				{ member: 1, officeHours: 'https://cal.com/evan', photo: '', blurb: '' },
+				{ member: 2, officeHours: 'https://cal.com/zahra', photo: '', blurb: '' }
+			]
+		},
+		1,
+		'Update office hours only'
+	);
+
+	// members.title must NOT be wiped when board section omits title.
+	const evanRow = sql.prepare('SELECT title FROM members WHERE id = 1').get() as { title: string };
+	assert.equal(evanRow.title, 'Founder, President, Head of Hardware');
+
+	// siteFeed must emit live members.title and members.linkedin directly.
+	const feed = await siteFeed(db);
+	const boardMembers = feed.sections.board.members as { name: string; title: string; linkedin: string }[];
+	assert.deepEqual(
+		boardMembers.map((m) => ({ name: m.name, title: m.title, linkedin: m.linkedin })),
+		[
+			{ name: 'Evan Liu', title: 'Founder, President, Head of Hardware', linkedin: 'https://www.linkedin.com/in/evan-live/' },
+			{ name: 'Zahra Moosani', title: 'Head of Business', linkedin: 'https://www.linkedin.com/in/zahra-live/' }
+		]
+	);
+});
+
+test('knowledgeText and formatTeamStructureMarkdown render live subteams, scopes, leads, and exec titles from D1', async () => {
+	const { sql, db } = setupDb();
+	sql.exec(`
+		CREATE TABLE subteams (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			team_id INTEGER NOT NULL,
+			name TEXT NOT NULL,
+			description TEXT NOT NULL DEFAULT '',
+			archived INTEGER NOT NULL DEFAULT 0
+		);
+		CREATE TABLE subteam_members (
+			subteam_id INTEGER NOT NULL,
+			team_id INTEGER NOT NULL,
+			member_id INTEGER NOT NULL,
+			PRIMARY KEY (subteam_id, member_id)
+		);
+		UPDATE members SET title = 'Founder, President, Head of Hardware' WHERE id = 1;
+		UPDATE team_members SET title = 'Electrical Lead' WHERE team_id = 2 AND member_id = 3;
+		INSERT INTO subteams (id, team_id, name, description) VALUES
+			(10, 2, 'Electrical', 'RF circuits, nRF5340 BLE, and PCB design.');
+		INSERT INTO subteam_members (subteam_id, team_id, member_id) VALUES (10, 2, 3);
+	`);
+
+	const text = await knowledgeText(db, true);
+	assert.ok(text.includes('## Executive Board'));
+	assert.ok(text.includes('**Evan Liu** — Founder, President, Head of Hardware'));
+	assert.ok(text.includes('## Subteams'));
+	assert.ok(text.includes('### Electrical (Lead: Alice Builder)'));
+	assert.ok(text.includes('RF circuits, nRF5340 BLE, and PCB design.'));
+
+	const md = formatTeamStructureMarkdown(
+		'project',
+		[{ id: 3, name: 'Alice Builder', role: 'member', is_lead: 1, title: 'Electrical Lead' }],
+		[{ id: 10, name: 'Electrical', description: 'PCB design', archived: 0 }],
+		[{ subteam_id: 10, member_id: 3 }]
+	);
+	assert.equal(md, '## Subteams\n\n### Electrical (Lead: Alice Builder)\nPCB design');
 });
 

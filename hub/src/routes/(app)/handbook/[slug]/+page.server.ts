@@ -6,7 +6,7 @@ import { buildStructureDocument, latestStructureCommit, loadKbConfig, saveLayout
 import { hasDocTabs, isRichHtml, parseDocTabs, sanitizeDocHtml, serializeDocTabs } from '$lib/doc-html';
 import { hasLive } from '$lib/site';
 import { publicFields, savePublicFields, saveTeamWebsiteEntry, socialCalendar, teamWebsiteEntry } from '$lib/server/knowledge-public';
-import { headBookings, loadClubNeedsForm } from '$lib/server/teams';
+import { headBookings, loadClubNeedsForm, teamStructure } from '$lib/server/teams';
 import { liveValues, siteFeed } from '$lib/server/website';
 import { todayIn } from '$lib/dates';
 import { canRunBusiness, isExec } from '$lib/perm';
@@ -40,7 +40,7 @@ export const load: PageServerLoad = async ({ params, url, locals: { env, viewer:
 	const business = canRunBusiness(v);
 	const hasSocial = page.has_social_calendar !== undefined ? !!page.has_social_calendar : page.slug === 'business';
 	const showClubNeeds = !old && !!team && (team.kind === 'exec' || !!team.is_business);
-	const [fields, teamWebsite, social, config, structure, structureHead, teamHasBoardBookings, clubNeedsRow, clubNeedsForm] = await Promise.all([
+	const [fields, teamWebsite, social, config, structure, structureHead, teamHasBoardBookings, clubNeedsRow, clubNeedsForm, liveTeamStructure] = await Promise.all([
 		old ? [] : publicFields(db, page.id, business),
 		!old && team && team.kind === 'project' ? teamWebsiteEntry(db, team, business || editable, business) : null,
 		!old && hasSocial && business ? socialCalendar(db, todayIn(env.TIMEZONE)) : null,
@@ -51,11 +51,16 @@ export const load: PageServerLoad = async ({ params, url, locals: { env, viewer:
 			? siteFeed(db).then((f) => headBookings({ id: team.id, name: team.name }, { teams: f.sections.teams, board: f.sections.board }).length > 0).catch(() => false)
 			: Promise.resolve(false),
 		showClubNeeds && business ? first<{ n: number }>(db, 'SELECT COUNT(*) AS n FROM club_needs_responses').catch(() => null) : Promise.resolve(null),
-		showClubNeeds ? loadClubNeedsForm(db) : Promise.resolve(null)
+		showClubNeeds ? loadClubNeedsForm(db) : Promise.resolve(null),
+		!old && team ? teamStructure(db, team.id) : Promise.resolve(null)
 	]);
+	const maskedTeamStructure = liveTeamStructure
+		? { ...liveTeamStructure, members: exec || editable ? liveTeamStructure.members : liveTeamStructure.members.map((m) => ({ ...m, email: '' })) }
+		: null;
 	return {
 		fields,
 		teamWebsite,
+		teamStructure: maskedTeamStructure,
 		canSeeWebsiteHistory: business,
 		social,
 		clubNeedsSurvey: showClubNeeds ? { title: clubNeedsForm?.title ?? 'Club Needs Survey', responseCount: business ? (clubNeedsRow?.n ?? 0) : null } : null,

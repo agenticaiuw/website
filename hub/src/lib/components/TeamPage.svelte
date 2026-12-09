@@ -23,6 +23,7 @@
 	import SubteamCards from './SubteamCards.svelte';
 	import TaskList from './TaskList.svelte';
 	import TeamLibrary from './TeamLibrary.svelte';
+	import TeamStructure from './TeamStructure.svelte';
 
 	let { data, backlinks = [] }: { data: TeamPageData & { viewer: Viewer }; backlinks?: Backlink[] } = $props();
 	const v = $derived(data.viewer), team = $derived(data.team), selected = $derived(data.selected), tab = $derived(data.tab);
@@ -177,7 +178,7 @@
 						<header><h2 id="subteam-settings-title-{selected.id}">Edit subteam</h2><form method="dialog"><button class="btn small">Close</button></form></header>
 						<form method="post" action="{data.root}/subteams/{selected.id}?/save" class="stack">
 							<Field label="Name"><input name="name" required maxlength={100} value={selected.name} /></Field>
-							<Field label="Description"><textarea name="description" maxlength={5000} rows={3} value={selected.description}></textarea></Field>
+							<Field label="Scope & responsibilities"><textarea name="description" maxlength={5000} rows={3} value={selected.description}></textarea></Field>
 							<label class="check"><input type="checkbox" name="archived" value="1" checked={!!selected.archived} /> Archived</label>
 							<fieldset>
 								<legend>Members</legend>
@@ -206,9 +207,9 @@
 				<div class="stack">
 					{#if data.about?.page?.body || (!team.archived && (data.about?.pageEditable || (data.about?.canEditWebsite && data.about?.page)))}
 						{@const hasDocHeader = docTabs.length > 1 || data.resources.length > 0 || (!team.archived && (data.about?.pageEditable || (data.about?.canEditWebsite && data.about?.page)))}
-						<article class="card handbook" id="about">
+						<article class="card handbook tp-doc" id="about">
 							{#if hasDocHeader}
-								<header class="tp-head tp-doc-head">
+								<header class="tp-head" class:tp-doc-head={!!data.about?.page?.body}>
 									{#if docTabs.length > 1}
 										<nav class="seg tp-doc-tabs" aria-label="Document tabs">
 											{#each docTabs as dt (dt.id)}
@@ -238,6 +239,10 @@
 								<Markdown text={activeDocTab?.body ?? ''} />
 							{/if}
 						</article>
+					{/if}
+
+					{#if team.id > 0}
+						<TeamStructure {team} members={data.members} subteams={data.subteams} subRoster={data.subRoster} root={data.root} />
 					{/if}
 
 					{#if data.clubNeedsSurvey}
@@ -428,8 +433,9 @@
 						<ul class="team-members">
 							{#each data.members as m (m.id)}
 								{@const cal = bookingFor(m.name)}
+								{@const memberTitle = team.kind === 'exec' ? (m.club_title || m.title) : m.title}
 								<li class="tp-head">
-									<div class="tp-row"><a href="/people/{m.id}">{m.name}</a>{#if m.title}<span class="muted team-title">{m.title}</span>{/if}{#if m.role === 'exec'}<span class="tag exec">Exec</span>{:else if m.is_lead}<span class="tag lead">Lead</span>{/if}</div>
+									<div class="tp-row"><a href="/people/{m.id}">{m.name}</a>{#if memberTitle}<span class="muted team-title">{memberTitle}</span>{/if}{#if m.role === 'exec'}<span class="tag exec">Exec</span>{:else if m.is_lead}<span class="tag lead">Lead</span>{/if}</div>
 									<div class="tp-row">
 										{#if cal}<a class="link-btn small" href={cal} target="_blank" rel="noopener noreferrer">Office hours ↗</a>{/if}
 										{#if m.available_hours != null}<span class="hint">{m.available_hours} h/wk</span>{/if}
@@ -481,6 +487,7 @@
 	.tp-pmeta { padding: 10px; display: grid; gap: 5px; }
 	.tp-pname { font-size: 0.84rem; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 	.tp-frow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+	.tp-doc { max-width: none; }
 	.tp-doc-head { margin-bottom: 10px; }
 	.tp-doc-tabs { margin: 0; display: inline-flex; flex-wrap: wrap; gap: 2px; }
 	.tp-doc-tabs button { border: 0; background: transparent; color: var(--muted); font: 500 0.84rem/1.2 var(--sans); padding: 5px 10px; border-radius: 7px; cursor: pointer; }

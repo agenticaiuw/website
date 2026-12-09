@@ -24,10 +24,29 @@ export const allLeadsRoster = (db: D1Database) =>
 	all<AllLeadsMember>(db, `SELECT m.id, m.name, m.role, m.available_hours, COALESCE((SELECT group_concat(name, ', ') FROM (SELECT t.name FROM team_members tm JOIN teams t ON t.id = tm.team_id WHERE tm.member_id = m.id AND tm.is_lead = 1 AND t.archived = 0 AND m.role != 'exec' ORDER BY t.name COLLATE NOCASE)), '') AS leads FROM members m WHERE m.id IN (SELECT member_id FROM all_lead_attendees) ORDER BY m.role = 'exec' DESC, m.name COLLATE NOCASE`);
 
 export const teamRoster = (db: D1Database, team: number) =>
-	all<RosterMember>(db, "SELECT m.id, m.name, m.email, m.role, m.available_hours, tm.is_lead, tm.title, tm.can_manage_page FROM team_members tm JOIN members m ON m.id = tm.member_id WHERE tm.team_id = ? AND m.active = 1 ORDER BY m.role = 'exec' DESC, tm.is_lead DESC, tm.title = '', m.name COLLATE NOCASE", team);
+	all<RosterMember>(
+		db,
+		"SELECT m.id, m.name, m.email, m.role, m.available_hours, COALESCE(m.title, '') AS club_title, COALESCE(m.is_owner, 0) AS is_owner, tm.is_lead, tm.title, tm.can_manage_page FROM team_members tm JOIN members m ON m.id = tm.member_id WHERE tm.team_id = ? AND m.active = 1 ORDER BY m.role = 'exec' DESC, tm.is_lead DESC, tm.title = '', m.name COLLATE NOCASE",
+		team
+	).catch(() =>
+		all<RosterMember>(
+			db,
+			"SELECT m.id, m.name, m.email, m.role, m.available_hours, COALESCE(m.title, '') AS club_title, tm.is_lead, tm.title, tm.can_manage_page FROM team_members tm JOIN members m ON m.id = tm.member_id WHERE tm.team_id = ? AND m.active = 1 ORDER BY m.role = 'exec' DESC, tm.is_lead DESC, tm.title = '', m.name COLLATE NOCASE",
+			team
+		)
+	);
 
 export const teamSubteams = (db: D1Database, team: number) =>
 	all<Subteam>(db, 'SELECT * FROM subteams WHERE team_id = ? ORDER BY archived, name COLLATE NOCASE', team);
+
+export async function teamStructure(db: D1Database, teamId: number) {
+	const [members, subteams, subRoster] = await Promise.all([
+		teamRoster(db, teamId),
+		teamSubteams(db, teamId).catch(() => [] as Subteam[]),
+		all<{ subteam_id: number; member_id: number }>(db, 'SELECT subteam_id, member_id FROM subteam_members WHERE team_id = ?', teamId).catch(() => [])
+	]);
+	return { members, subteams: subteams.filter((s) => !s.archived), subRoster };
+}
 
 export const canManagePage = async (db: D1Database, viewer: Viewer, team: number) =>
 	isExec(viewer) || !!(await first(db, 'SELECT 1 FROM team_members WHERE team_id = ? AND member_id = ? AND can_manage_page = 1', team, viewer.id));

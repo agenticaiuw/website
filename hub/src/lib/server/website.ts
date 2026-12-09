@@ -10,7 +10,15 @@ const WORKFLOW = 'https://api.github.com/repos/agenticaiuw/website/actions/workf
 const STAT_KEYS = { discord: 'live_stat_discord', discordAt: 'live_stat_discord_at', mailing: 'live_stat_mailing', mailingAt: 'live_stat_mailing_at' } as const;
 const STAT_TTL = 6 * 60 * 60 * 1000, CLUB_TZ = 'America/Chicago';
 
-export const boardPeople = (db: D1Database) => all<{ id: number; name: string }>(db, "SELECT id, name FROM members WHERE active = 1 AND role = 'exec' ORDER BY name");
+export const boardPeople = (db: D1Database) =>
+	all<{ id: number; name: string; title: string; linkedin: string }>(
+		db,
+		"SELECT id, name, COALESCE(title, '') AS title, TRIM(COALESCE(linkedin, '')) AS linkedin FROM members WHERE active = 1 AND role = 'exec' ORDER BY name"
+	).catch(() =>
+		all<{ id: number; name: string; title: string }>(db, "SELECT id, name, COALESCE(title, '') AS title FROM members WHERE active = 1 AND role = 'exec' ORDER BY name").then((rows) =>
+			rows.map((r) => ({ ...r, linkedin: '' }))
+		)
+	);
 
 export const projectTeamMemberCount = async (db: D1Database) =>
 	(await first<{ n: number }>(db, "SELECT COUNT(DISTINCT tm.member_id) AS n FROM team_members tm JOIN members m ON m.id = tm.member_id JOIN teams t ON t.id = tm.team_id WHERE m.active = 1 AND t.archived = 0 AND t.kind = 'project'").catch(() => null))?.n ?? 0;
@@ -153,7 +161,14 @@ export async function siteFeed(db: D1Database, origin = 'https://hub.agenticaiuw
 		const person = board.find((p) => (card.member ? p.id === Number(card.member) : p.name === card.name));
 		if (!person) return [];
 		const headed = entries.filter((item) => item.heads.includes(person.name)), { member: _m, ...profile } = card;
-		return [{ ...profile, name: person.name, leads: headed.map((t) => t.short).join(' and '), subteam: headed[0]?.k ?? '' }];
+		return [{
+			...profile,
+			name: person.name,
+			title: person.title.trim() || String(profile.title ?? ''),
+			linkedin: person.linkedin || String(profile.linkedin ?? ''),
+			leads: headed.map((t) => t.short).join(' and '),
+			subteam: headed[0]?.k ?? ''
+		}];
 	});
 	for (const a of advisors) {
 		if (boardMembers.some((m) => m.name === a.name)) continue;
