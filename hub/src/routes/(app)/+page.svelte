@@ -144,7 +144,7 @@
 		{#if data.activeDecisions.length > 0}
 			<div class="rail-row">
 				<h2 class="section-title" style="margin: 0;">Decisions <span class="count">{data.activeDecisions.length}</span></h2>
-				<a class="link-btn small" href="/decisions">All →</a>
+				<a class="link-btn small" href="/handbook?tab=decisions">All →</a>
 			</div>
 			<ul class="dec-mini">
 				{#each data.activeDecisions as d (d.id)}

@@ -156,7 +156,8 @@ export const decidedHowLabel = (how: string) =>
 		president_override: 'Overturned by President',
 		president_veto: 'Vetoed by President',
 		majority_reject: 'Majority vote',
-		president_reject: 'President'
+		president_reject: 'President',
+		summary: 'Meeting summary'
 	})[how] ?? '';
 
 export const isActiveDecision = (s: DecisionStatus) => s === 'active' || s === 'rejected';

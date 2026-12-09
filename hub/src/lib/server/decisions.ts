@@ -108,7 +108,7 @@ async function syncVoteSummary(db: D1Database, decisionId: number): Promise<Deci
 }
 
 export async function createDecision(db: D1Database, v: Viewer, input: DecisionWriteInput, zone = 'America/Chicago'): Promise<{ id: number; status: DecisionStatus }> {
-	const title = input.title.trim().slice(0, 200);
+	const title = input.title.trim().slice(0, 600);
 	if (!title) throw new Error('Title is required');
 	if (!isExec(v) && v.leadOf.size === 0) throw new Error('Only execs and team leads can propose decisions');
 
@@ -120,7 +120,7 @@ export async function createDecision(db: D1Database, v: Viewer, input: DecisionW
 	let status = normalizeStatus(input.status ?? 'proposed');
 	let decidedHow = (input.decidedHow ?? '').trim();
 	if (status === 'active') {
-		if (decidedHow === 'majority_vote' && canManageDecision(v, { scope, team_id: teamId })) { /* backed by majority vote */ }
+		if ((decidedHow === 'majority_vote' || decidedHow === 'summary') && canManageDecision(v, { scope, team_id: teamId })) { /* backed by meeting vote or summary */ }
 		else if (president) decidedHow ||= 'president_decision';
 		else { status = 'proposed'; decidedHow = ''; }
 	}
@@ -217,7 +217,7 @@ export async function updateDecision(db: D1Database, v: Viewer, id: number, patc
 	const existing = await requireDecision(db, v, id);
 	const president = isPresident(v);
 	if (!president && !canManageDecision(v, existing)) throw new Error('You do not have permission to edit this decision');
-	const title = patch.title !== undefined ? patch.title.trim().slice(0, 200) : existing.title;
+	const title = patch.title !== undefined ? patch.title.trim().slice(0, 600) : existing.title;
 	if (!title) throw new Error('Title is required');
 	const nextScope = patch.scope !== undefined ? normalizeScope(patch.scope) : existing.scope;
 	const nextTeamId = nextScope === 'team' ? (patch.teamId !== undefined ? posId(patch.teamId) : existing.team_id) : null;
@@ -315,4 +315,150 @@ export async function meetingDecisionBlocks(db: D1Database, v: Viewer, meetingId
 		};
 	}));
 	return out;
+}
+
+export type ParsedSummaryDecision = { linkedId: number | null; text: string };
+
+/** Extracts every `Decision: ...` blockquote (HTML or Markdown) from a meeting summary. */
+export function extractSummaryDecisions(raw: string): ParsedSummaryDecision[] {
+	const src = raw.trim();
+	if (!src) return [];
+	const out: ParsedSummaryDecision[] = [];
+	const decodeEnt = (s: string) =>
+		s.replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&').replace(/&lt;/gi, '<').replace(/&gt;/gi, '>').replace(/&quot;/gi, '"').replace(/&#39;|&#x27;/gi, "'");
+	if (/<blockquote\b/i.test(src)) {
+		for (const m of src.matchAll(/<blockquote\b[^>]*>([\s\S]*?)<\/blockquote>/gi)) {
+			const inner = m[1] ?? '';
+			const linkMatch = inner.match(/href="\/decisions\/(\d+)"/i);
+			const plain = decodeEnt(inner.replace(/<br\s*\/?>/gi, ' ').replace(/<\/p>\s*<p[^>]*>/gi, ' ').replace(/<[^>]+>/g, ''))
+				.replace(/\s+/g, ' ')
+				.trim();
+			const dec = plain.match(/^decision\s*:\s*(.+)$/i);
+			const text = dec?.[1]?.trim().slice(0, 600) ?? '';
+			if (text.length >= 4) out.push({ linkedId: linkMatch ? Number(linkMatch[1]) : null, text });
+		}
+		return out;
+	}
+	for (const line of src.split(/\r?\n/)) {
+		const m = line.match(/^\s*>\s*(.+)$/);
+		if (!m) continue;
+		const linkMatch = m[1].match(/\(\/decisions\/(\d+)\)/);
+		const plain = m[1].replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/\*\*/g, '').replace(/\s+/g, ' ').trim();
+		const dec = plain.match(/^decision\s*:\s*(.+)$/i);
+		const text = dec?.[1]?.trim().slice(0, 600) ?? '';
+		if (text.length >= 4) out.push({ linkedId: linkMatch ? Number(linkMatch[1]) : null, text });
+	}
+	return out;
+}
+
+/** Syncs `Decision:` blocks in a meeting's summary into `club_decisions` without creating duplicates on autosave. */
+export async function syncSummaryDecisions(
+	db: D1Database,
+	v: Viewer,
+	meeting: { id: number; date: string; all_leads?: number | boolean; kind?: string; team_id?: number | null; team_kind?: string | null },
+	summaryHtml: string,
+	zone = 'America/Chicago'
+): Promise<void> {
+	if (!isExec(v) && v.leadOf.size === 0) return;
+	const parsed = extractSummaryDecisions(summaryHtml);
+	const existing = await all<{ id: number; title: string; decided_how: string; votes: number }>(
+		db,
+		`SELECT d.id, d.title, d.decided_how, (SELECT COUNT(*) FROM club_decision_votes dv WHERE dv.decision_id = d.id) AS votes
+		 FROM club_decisions d WHERE d.source_meeting_id = ? AND d.status != 'retired' ORDER BY d.id ASC`,
+		meeting.id
+	).catch(() => []);
+	const existingById = new Map(existing.map((r) => [r.id, r]));
+	const summaryPool = existing.filter((r) => r.decided_how === 'summary');
+	const claimed = new Set<number>();
+	const now = nowIso();
+	const def = defaultMeetingDecisionTarget(meeting);
+	const canManageDef = isPresident(v) || canManageDecision(v, { scope: def.scope, team_id: def.teamId });
+	if (!canManageDef) return;
+
+	// First handle blocks explicitly linked to /decisions/<id>.
+	const unlinked: ParsedSummaryDecision[] = [];
+	for (const item of parsed) {
+		if (item.linkedId && existingById.has(item.linkedId)) {
+			claimed.add(item.linkedId);
+			const cur = existingById.get(item.linkedId)!;
+			if (cur.title !== item.text) {
+				await run(db, 'UPDATE club_decisions SET title = ?, updated_by = ?, updated_at = ? WHERE id = ?', item.text, v.id, now, cur.id);
+			}
+		} else {
+			unlinked.push(item);
+		}
+	}
+
+	const STOP = new Set(['the', 'and', 'for', 'with', 'that', 'this', 'from', 'have', 'will', 'all', 'our', 'are', 'was', 'were', 'not', 'but', 'can', 'into', 'also', 'each', 'every', 'meeting', 'meetings', 'team', 'teams', 'club']);
+	const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+	const words = (n: string) => new Set(n.split(' ').filter((w) => w.length > 2 && !STOP.has(w)));
+	const jaccard = (a: string, b: string) => {
+		const wa = words(a), wb = words(b);
+		if (!wa.size || !wb.size) return 0;
+		let shared = 0;
+		for (const w of wa) if (wb.has(w)) shared++;
+		return shared / (wa.size + wb.size - shared);
+	};
+	const scoreMatch = (a: string, b: string, strict: boolean) => {
+		const na = norm(a), nb = norm(b);
+		if (!na || !nb) return 0;
+		if (na === nb) return 1000;
+		const j = jaccard(na, nb);
+		if (strict) return j >= 0.75 ? Math.round(j * 500) : 0;
+		if (na.startsWith(nb) || nb.startsWith(na)) return 500 + Math.min(na.length, nb.length);
+		return j >= 0.4 ? Math.round(j * 400) : 0;
+	};
+
+	const toCreate: string[] = [];
+	const remainingPool = () => summaryPool.filter((r) => !claimed.has(r.id));
+	// Pass 1: text match against unclaimed summary rows, or near-exact match against non-summary decisions.
+	const unmatched: string[] = [];
+	for (const item of unlinked) {
+		const candidates = existing.filter((r) => !claimed.has(r.id));
+		let best: (typeof candidates)[number] | null = null, bestScore = 0;
+		for (const c of candidates) {
+			const sc = scoreMatch(item.text, c.title, c.decided_how !== 'summary');
+			if (sc > bestScore) { bestScore = sc; best = c; }
+		}
+		if (best && bestScore > 0) {
+			claimed.add(best.id);
+			if (best.decided_how === 'summary' && best.title !== item.text) {
+				await run(db, 'UPDATE club_decisions SET title = ?, updated_by = ?, updated_at = ? WHERE id = ?', item.text, v.id, now, best.id);
+			}
+		} else {
+			unmatched.push(item.text);
+		}
+	}
+
+	// Pass 2: positional reuse of unclaimed summary rows (handles full rewrite while typing/autosaving).
+	for (const text of unmatched) {
+		const avail = remainingPool()[0];
+		if (avail) {
+			claimed.add(avail.id);
+			if (avail.title !== text) {
+				await run(db, 'UPDATE club_decisions SET title = ?, updated_by = ?, updated_at = ? WHERE id = ?', text, v.id, now, avail.id);
+			}
+		} else {
+			toCreate.push(text);
+		}
+	}
+
+	for (const text of toCreate) {
+		await createDecision(db, v, {
+			title: text,
+			scope: def.scope,
+			teamId: def.teamId,
+			status: 'active',
+			decidedOn: meeting.date || todayIn(zone),
+			decidedHow: 'summary',
+			sourceMeetingId: meeting.id
+		}, zone);
+	}
+
+	// Clean up unvoted summary-only rows whose `Decision:` block was completely deleted from summary.
+	for (const leftover of remainingPool()) {
+		if (leftover.votes === 0) {
+			await run(db, 'DELETE FROM club_decisions WHERE id = ?', leftover.id);
+		}
+	}
 }

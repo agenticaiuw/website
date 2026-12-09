@@ -118,7 +118,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 			if (p === '/files') redirect(301, '/handbook#archive');
 			if (p === '/site') redirect(303, '/handbook');
 			if (p === '/teams') redirect(303, '/');
-			if (p.startsWith('/decisions/') && !/^\/decisions\/\d+$/.test(p)) redirect(301, '/decisions');
+			if (p.startsWith('/decisions/') && !/^\/decisions\/\d+$/.test(p)) redirect(301, '/handbook?tab=decisions');
 		}
 	}
 

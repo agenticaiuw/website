@@ -296,7 +296,7 @@
 						{/each}
 						{#if data.decisions.length > 0}
 							<section>
-								<div class="tp-head"><h2 class="section-title">Decisions <span class="count">{data.decisions.length}</span></h2><a class="link-btn small" href={team.id ? `/decisions?scope=team&team=${team.id}` : '/decisions?scope=all_leads'}>All →</a></div>
+								<div class="tp-head"><h2 class="section-title">Decisions <span class="count">{data.decisions.length}</span></h2><a class="link-btn small" href={team.id ? `/handbook?tab=decisions&scope=team&team=${team.id}` : '/handbook?tab=decisions&scope=all_leads'}>All →</a></div>
 								<ul class="tp-dec-list">{#each data.decisions as d (d.id)}<li><a href="/decisions/{d.id}"><span>{d.title}</span><span class="pill" class:done={d.status === 'active'} class:overdue={d.status === 'rejected'}>{statusLabel(d.status)}</span></a></li>{/each}</ul>
 							</section>
 						{/if}

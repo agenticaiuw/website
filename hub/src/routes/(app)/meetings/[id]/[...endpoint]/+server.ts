@@ -5,7 +5,7 @@ import { extractEmbeddedBlocks, isRichHtml, preserveEmbeddedBlocks, sanitizeDocH
 import { meetingTeams, type Agenda, type Attachment } from '$lib/meetings';
 import { canEditMeeting, isExec } from '$lib/perm';
 import { all, first, nowIso, run } from '$lib/server/db';
-import { castDecisionVote, confirmDecision, createDecision, meetingDecisionBlocks, promoteRoundToDecision, rejectDecision, retireOrVetoDecision, updateDecision } from '$lib/server/decisions';
+import { castDecisionVote, confirmDecision, createDecision, meetingDecisionBlocks, promoteRoundToDecision, rejectDecision, retireOrVetoDecision, syncSummaryDecisions, updateDecision } from '$lib/server/decisions';
 import { id, list, readForm, str, withNotice } from '$lib/server/form';
 import {
 	adjustMeetingTimer, agendaWrites, attachmentFiles, canWrite, clearMeetingTimer, closeMeetingRound, createEmbeddedAsk,
@@ -155,6 +155,7 @@ export const POST: RequestHandler = async ({ params, request, locals: { env, vie
 			const rawSum = form.summary.slice(0, 50_000).trim();
 			const cleanSum = isRichHtml(rawSum) ? sanitizeDocHtml(rawSum).slice(0, 50_000) : rawSum;
 			await run(db, 'UPDATE meetings SET summary = ? WHERE id = ?', cleanSum, m.id);
+			await syncSummaryDecisions(db, v, m, cleanSum, env.TIMEZONE).catch(() => {});
 			return wantsJson ? json({ ok: true, summary: cleanSum }) : redirect(303, `${path}?ok=saved#summary`);
 		}
 		const raw = form.agenda ?? form.body;

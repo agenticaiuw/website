@@ -7,13 +7,15 @@ import {
 	castDecisionVote,
 	confirmDecision,
 	createDecision,
+	extractSummaryDecisions,
 	getDecisionById,
 	listDecisionVotes,
 	listVisibleDecisions,
 	promoteRoundToDecision,
 	proposeOrApplyOverturn,
 	rejectDecision,
-	retireOrVetoDecision
+	retireOrVetoDecision,
+	syncSummaryDecisions
 } from '../src/lib/server/decisions.ts';
 import { revealMeetingRound, startMeetingRound, submitRoundEntry } from '../src/lib/server/meetings.ts';
 import type { Viewer } from '../src/lib/types.ts';
@@ -212,4 +214,64 @@ test('decision target encoding/decoding and meeting defaults assign All-Lead mee
 	assert.deepEqual(decodeDecisionTarget('all_leads'), { scope: 'all_leads', teamId: null });
 	assert.deepEqual(decodeDecisionTarget('team:2'), { scope: 'team', teamId: 2 });
 	assert.deepEqual(decodeDecisionTarget('exec'), { scope: 'exec', teamId: null });
+});
+
+test('extractSummaryDecisions and syncSummaryDecisions sync Decision blockquotes without duplicating or colliding with voted decisions', async () => {
+	const db = setupDb();
+	const evan = makeViewer({ id: 1, name: 'Evan', role: 'exec', title: 'Founder and President', is_owner: 1 });
+	const meeting = { id: 86, date: '2026-12-06', all_leads: 1, kind: 'meeting', team_id: 1, team_kind: 'exec' };
+
+	// Seed existing live-voted decisions on the same meeting that share words like "team", "meetings", "club", "online".
+	await createDecision(db, evan, {
+		title: 'Should we have timelines for each team and also for the entire club?',
+		scope: 'club',
+		status: 'active',
+		decidedHow: 'majority_vote',
+		sourceMeetingId: 86
+	});
+	await createDecision(db, evan, {
+		title: 'Continue team meetings starting on Dec 20th, we can have online meetings (optional) at the same time.',
+		scope: 'club',
+		status: 'active',
+		decidedHow: 'majority_vote',
+		sourceMeetingId: 86
+	});
+
+	const longDecision =
+		'All-lead meetings will be changed into a much more efficient format: prepared agenda items and timer during the meeting, make official decisions and assign tasks during meeting, parallel written inputs for making decisions and discussions, leaving 30 minutes for small group discussions (2-3 people) after the roundtable meeting';
+	const summaryHtml = `
+		<p><strong>All-Lead Meeting Summary (12/6)</strong></p>
+		<blockquote><p><strong>Decision:</strong> Every all-lead meeting starts with written updates shared with the entire club every Sunday.</p></blockquote>
+		<blockquote><p><strong>Decision:</strong> ${longDecision}</p></blockquote>
+		<blockquote><p><strong>Decision:</strong> We&#39;ll use our built-in video conferencing for all online meetings</p></blockquote>
+	`;
+
+	const extracted = extractSummaryDecisions(summaryHtml);
+	assert.equal(extracted.length, 3);
+	assert.equal(extracted[1].text, longDecision);
+	assert.equal(extracted[2].text, "We'll use our built-in video conferencing for all online meetings");
+
+	await syncSummaryDecisions(db, evan, meeting, summaryHtml);
+	let all86 = await listVisibleDecisions(db, evan, { status: 'all', sourceMeetingId: 86 });
+	assert.equal(all86.length, 5, 'Should keep 2 voted decisions and add all 3 distinct summary decisions');
+	const synced = all86.filter((d) => d.decided_how === 'summary');
+	assert.equal(synced.length, 3);
+	assert.ok(synced.every((d) => d.scope === 'all_leads' && d.status === 'active' && d.decided_on === '2026-12-06'));
+	assert.ok(synced.some((d) => d.title === longDecision));
+
+	// Simulate autosave edit of one decision — updates in place with zero duplicates.
+	const editedHtml = summaryHtml.replace(
+		'built-in video conferencing for all online meetings',
+		'built-in video conferencing for all winter online meetings'
+	);
+	await syncSummaryDecisions(db, evan, meeting, editedHtml);
+	all86 = await listVisibleDecisions(db, evan, { status: 'all', sourceMeetingId: 86 });
+	assert.equal(all86.length, 5);
+	assert.ok(all86.some((d) => d.title === "We'll use our built-in video conferencing for all winter online meetings"));
+
+	// Removing one unvoted summary blockquote deletes that summary row without touching voted decisions.
+	const trimmedHtml = `<blockquote><p><strong>Decision:</strong> Every all-lead meeting starts with written updates shared with the entire club every Sunday.</p></blockquote>`;
+	await syncSummaryDecisions(db, evan, meeting, trimmedHtml);
+	all86 = await listVisibleDecisions(db, evan, { status: 'all', sourceMeetingId: 86 });
+	assert.equal(all86.length, 3, '2 voted decisions + 1 remaining summary decision');
 });

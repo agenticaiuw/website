@@ -36,7 +36,7 @@ export const load: PageServerLoad = async ({ params, locals: { env, viewer: v } 
 
 	return {
 		title: decision.title,
-		active: 'decisions' as const,
+		active: 'handbook' as const,
 		today,
 		decision,
 		votes,
@@ -90,7 +90,7 @@ export const actions: Actions = {
 		const parsed = str(form.target) ? decodeDecisionTarget(form.target) : { scope: normalizeScope(form.scope), teamId: id(form.team_id) };
 		return runAction(did, async () => {
 			await updateDecision(env.DB, v, did, {
-				title: str(form.title, 200),
+				title: str(form.title, 600),
 				rule: str(form.rule, 4000),
 				rationale: str(form.rationale, 4000),
 				scope: parsed.scope,
@@ -104,7 +104,7 @@ export const actions: Actions = {
 	overturn: async ({ params, request, locals: { env, viewer: v } }) => {
 		const oldId = id(params.id) ?? 0;
 		const form = await readForm(request);
-		const title = str(form.title, 200);
+		const title = str(form.title, 600);
 		if (!title) return fail(400, { error: 'Enter a title for the replacement decision.' });
 		return runAction(oldId, async () => {
 			const res = await proposeOrApplyOverturn(env.DB, v, oldId, {

@@ -278,7 +278,7 @@
 					<section class="stack" style="gap: 8px;">
 						<div class="mt-head">
 							<h2 class="section-title" style="margin:0">Decisions <span class="count">{data.ratifiedDecisions.length}</span></h2>
-							<a class="link-btn small" href="/decisions">All →</a>
+							<a class="link-btn small" href="/handbook?tab=decisions">All →</a>
 						</div>
 						<ul class="mt-dlist">
 							{#each data.ratifiedDecisions as d (d.id)}

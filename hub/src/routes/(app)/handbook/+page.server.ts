@@ -1,18 +1,31 @@
 import { redirect } from '@sveltejs/kit';
+import { isActiveDecision, isPastDecision, type DecisionScope } from '$lib/decisions';
 import { surveyArchiveKey } from '$lib/ui';
 import { visibleFiles } from '$lib/server/files';
 import { all, run } from '$lib/server/db';
+import { listVisibleDecisions } from '$lib/server/decisions';
 import { id, readForm, str } from '$lib/server/form';
 import { saveLayout } from '$lib/server/kb-structure';
 import { buildStructureDocument, latestStructureCommit, loadKbConfig } from '$lib/server/kb-structure';
 import { createPage, pagesFor, type Audience } from '$lib/server/knowledge';
+import { clubNow } from '$lib/server/meetings';
 import { SECTIONS } from '$lib/server/site';
 import { sectionData } from '$lib/server/site';
 import { isExec } from '$lib/perm';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals: { env, viewer: v } }) => {
-	const [readable, files, metadata, config, teamsSite, fieldMappings] = await Promise.all([
+export const load: PageServerLoad = async ({ url, locals: { env, viewer: v } }) => {
+	const tab: 'docs' | 'decisions' = url.searchParams.get('tab') === 'decisions' ? 'decisions' : 'docs';
+	const rawStatus = (url.searchParams.get('status') ?? 'active').trim().toLowerCase();
+	const statusTab: 'active' | 'proposed' | 'past' = rawStatus === 'proposed' || rawStatus === 'past' ? rawStatus : 'active';
+	const rawScope = (url.searchParams.get('scope') ?? 'all').trim().toLowerCase();
+	const scopeFilter: DecisionScope | 'all' =
+		rawScope === 'club' || rawScope === 'all_leads' || rawScope === 'exec' || rawScope === 'team' ? rawScope : 'all';
+	const teamFilter = id(url.searchParams.get('team'));
+	const { date: today } = clubNow(env.TIMEZONE);
+	const exec = isExec(v);
+
+	const [readable, files, metadata, config, teamsSite, fieldMappings, allVisibleDecisions, decisionTeams] = await Promise.all([
 		pagesFor(env.DB, v),
 		visibleFiles(env.DB, v),
 		all<{ id: number; published: number; edited_at: string | null }>(
@@ -27,8 +40,24 @@ export const load: PageServerLoad = async ({ locals: { env, viewer: v } }) => {
 		all<{ section: string; slug: string; title: string }>(
 			env.DB,
 			`SELECT f.section, p.slug, p.title FROM kb_website_fields f JOIN kb_pages p ON p.id = f.page_id WHERE p.removed_at = ''`
-		).catch(() => [])
+		).catch(() => []),
+		listVisibleDecisions(env.DB, v, { status: 'all', limit: 200 }),
+		all<{ id: number; name: string; kind: string }>(
+			env.DB,
+			`SELECT id, name, kind FROM teams WHERE archived = 0 ${exec ? '' : "AND kind = 'project'"} ORDER BY kind = 'exec' DESC, name COLLATE NOCASE`
+		)
 	]);
+	const decisionCounts = {
+		active: allVisibleDecisions.filter((d) => isActiveDecision(d.status)).length,
+		proposed: allVisibleDecisions.filter((d) => d.status === 'proposed').length,
+		past: allVisibleDecisions.filter((d) => isPastDecision(d.status)).length
+	};
+	const decisions = allVisibleDecisions.filter((d) => {
+		if (statusTab === 'active' ? !isActiveDecision(d.status) : statusTab === 'past' ? !isPastDecision(d.status) : d.status !== 'proposed') return false;
+		if (scopeFilter !== 'all' && d.scope !== scopeFilter) return false;
+		if (teamFilter && d.team_id !== teamFilter) return false;
+		return true;
+	});
 	const mappingBySection = new Map(fieldMappings.map((m) => [m.section, m]));
 	const websiteVars = SECTIONS.filter((s) => mappingBySection.has(s.key)).map((s) => {
 		const m = mappingBySection.get(s.key)!;
@@ -67,11 +96,19 @@ export const load: PageServerLoad = async ({ locals: { env, viewer: v } }) => {
 		area.pages.push(p);
 	}
 	const areas = [...areasMap.values()].filter((a) => a.pages.length > 0);
-	const exec = isExec(v);
 	const [structure, structureHead] = exec ? await Promise.all([buildStructureDocument(env.DB), latestStructureCommit(env.DB)]) : [null, null];
 	return {
-		title: config.terminology.hubLabel,
+		title: tab === 'decisions' ? `Decisions · ${config.terminology.hubLabel}` : config.terminology.hubLabel,
 		active: 'handbook' as const,
+		tab,
+		today,
+		statusTab,
+		scopeFilter,
+		teamFilter,
+		decisionCounts,
+		decisions,
+		decisionTeams,
+		isExec: exec,
 		zone: env.TIMEZONE,
 		terminology: config.terminology,
 		areas,

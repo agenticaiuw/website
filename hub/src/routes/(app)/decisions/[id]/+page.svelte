@@ -32,13 +32,13 @@
 	);
 </script>
 
-<div class="dd-crumb"><a class="hint" href="/decisions">← Decisions</a></div>
+<div class="dd-crumb"><a class="hint" href="/handbook?tab=decisions">← Decisions</a></div>
 
 {#if form?.error}<p class="callout bad" role="alert">{form.error}</p>{/if}
 
 {#if editing && (data.canManage || data.isPresident)}
 	<form method="post" action="?/edit" class="card stack dd-edit" data-sveltekit-reload>
-		<Field label="Decision"><input type="text" name="title" maxlength="200" required value={d.title} /></Field>
+		<Field label="Decision"><input type="text" name="title" maxlength="600" required value={d.title} /></Field>
 		<div class="dd-grid">
 			<Field label="Team / scope">
 				<select name="target" bind:value={editTarget}>
@@ -120,7 +120,7 @@
 
 {#if showOverturn && data.canOverturnPropose}
 	<form method="post" action="?/overturn" class="card stack dd-edit" data-sveltekit-reload>
-		<Field label="Replacement decision"><input type="text" name="title" maxlength="200" required /></Field>
+		<Field label="Replacement decision"><input type="text" name="title" maxlength="600" required /></Field>
 		<Field label="Your reason"><input type="text" name="vote_reason" maxlength="500" required /></Field>
 		{#if data.isPresident}<label class="check"><input type="checkbox" name="president_immediate" value="1" /> Enforce immediately</label>{/if}
 		<div class="dd-row">
