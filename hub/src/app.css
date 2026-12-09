@@ -254,11 +254,18 @@ a.icon-btn { text-decoration: none; }
 .pill.att-excused { background: color-mix(in srgb, var(--blue) 18%, var(--surface)); color: var(--blue); border: 1px solid color-mix(in srgb, var(--blue) 45%, transparent); font-weight: 600; }
 .pill.dropped { text-decoration: line-through; }
 
-.tag { display: inline-block; font-size: 11.5px; font-weight: 500; padding: 1px 8px; border-radius: 999px; background: var(--surface-2); color: var(--muted); margin-left: 6px; vertical-align: 1px; white-space: nowrap; }
+.tag { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 999px; background: var(--surface-2); color: var(--muted); margin-left: 6px; vertical-align: 1px; white-space: nowrap; }
 td > .tag:first-child { margin-left: 0; }
-.tag.exec { color: var(--accent); background: var(--danger-surface); box-shadow: inset 0 0 0 1px var(--danger-border); }
-.tag.lead { color: var(--fg); box-shadow: inset 0 0 0 1px var(--line-strong); background: transparent; }
-.tag.event { color: var(--fg); background: transparent; box-shadow: inset 0 0 0 1px var(--line-strong); }
+.tag.exec { color: #fca5a5; background: rgba(239, 68, 68, 0.16); box-shadow: inset 0 0 0 1px rgba(239, 68, 68, 0.4); }
+.tag.lead { color: #fde68a; background: rgba(245, 158, 11, 0.14); box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.38); }
+.tag.all-leads { color: #fcd34d; background: rgba(245, 158, 11, 0.15); box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.4); }
+.tag.event { color: #c4b5fd; background: rgba(139, 92, 246, 0.16); box-shadow: inset 0 0 0 1px rgba(139, 92, 246, 0.42); }
+.tag.t-orange { color: #fdba74; background: rgba(249, 115, 22, 0.16); box-shadow: inset 0 0 0 1px rgba(249, 115, 22, 0.4); }
+.tag.t-sky { color: #7dd3fc; background: rgba(14, 165, 233, 0.16); box-shadow: inset 0 0 0 1px rgba(14, 165, 233, 0.4); }
+.tag.t-teal { color: #5eead4; background: rgba(20, 184, 166, 0.16); box-shadow: inset 0 0 0 1px rgba(20, 184, 166, 0.4); }
+.tag.t-indigo { color: #a5b4fc; background: rgba(99, 102, 241, 0.17); box-shadow: inset 0 0 0 1px rgba(99, 102, 241, 0.42); }
+.tag.t-rose { color: #f9a8d4; background: rgba(236, 72, 153, 0.16); box-shadow: inset 0 0 0 1px rgba(236, 72, 153, 0.4); }
+.tag.t-green { color: #86efac; background: rgba(34, 197, 94, 0.16); box-shadow: inset 0 0 0 1px rgba(34, 197, 94, 0.4); }
 
 /* ---------- task lists ---------- */
 

@@ -19,7 +19,11 @@ export function fileKind(name: string): string {
 }
 
 export type PersonStats = { open: number; overdue: number; done: number; on_time: number; marked: number; attended: number; excused: number };
-export type BoardPerson = PersonStats & { id: number; name: string; email: string; role: Role; title: string; major?: string; active: number; is_owner?: number; team_names: string | null };
+export type PersonTeamRole = { team_id: number; team_name: string; team_kind: 'exec' | 'project'; is_lead: number; title: string };
+export type BoardPerson = PersonStats & {
+	id: number; name: string; email: string; role: Role; title: string; major?: string; active: number; is_owner?: number;
+	team_names: string | null; is_lead?: number; team_roles?: PersonTeamRole[];
+};
 export type GroupStats = Map<number, { total: number; done: number }>;
 export type Named = { name: string; email?: string };
 
@@ -85,6 +89,30 @@ export const avatarHue = (name: string) => {
 	for (const c of name.toLowerCase()) h = (h * 31 + c.charCodeAt(0)) % 360;
 	return h;
 };
+
+const TEAM_TONES: Record<string, string> = {
+	'exec board': 'exec',
+	'all leads': 'all-leads',
+	'club event': 'event',
+	hardware: 't-orange',
+	cloud: 't-sky',
+	automation: 't-teal',
+	research: 't-indigo',
+	'product design': 't-rose',
+	business: 't-green'
+};
+const FALLBACK_TONES = ['t-sky', 't-teal', 't-indigo', 't-orange', 't-rose', 't-green', 'all-leads'];
+
+export function teamTone(name: string, kind?: string): string {
+	if (kind === 'exec') return 'exec';
+	if (kind === 'all_leads') return 'all-leads';
+	if (kind === 'event') return 'event';
+	const key = name.trim().toLowerCase();
+	if (TEAM_TONES[key]) return TEAM_TONES[key];
+	let h = 0;
+	for (const c of key) h = (h * 31 + c.charCodeAt(0)) % 997;
+	return FALLBACK_TONES[h % FALLBACK_TONES.length];
+}
 
 export const OUTREACH_SCOPES = ['UW', 'External'] as const;
 export const OUTREACH_TYPES_BY_SCOPE: Record<'UW' | 'External', readonly string[]> = {
@@ -206,7 +234,7 @@ export const ERRORS: Record<string, string> = {
 	reason: 'Add a reason for canceling. It goes in the email to everyone.', 'reason-change': 'Add a reason for the new date or time. It goes in the email to everyone.',
 	summary: 'Enter a summary contribution of 1 to 10000 characters.', duration: 'Enter a duration from 1 to 1440 whole minutes.',
 	missing: 'Fill in the required fields.', 'contacts-none': 'Select at least one contact first.', hours: 'Enter a number from 0 to 168.',
-	stale: 'This item changed. Review the latest version and try again.', file: 'Choose a supported file up to 8 MiB.',
+	stale: 'This item changed. Review the latest version and try again.', file: 'Choose a supported file up to 32 MiB.',
 	'library-file': 'Choose PDF, Word, PowerPoint, Excel, text, image or audio files, up to 32 MiB at a time.',
 	'file-space': 'The attachment storage limit has been reached.', link: 'Use valid HTTPS links.', 'library-link': 'Enter a valid HTTP or HTTPS link.',
 	cal: 'Use an HTTPS link on cal.com.', selection: 'Choose active people and subteams on this team.', assignment: 'Choose at least one person or subteam.',

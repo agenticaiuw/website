@@ -4,7 +4,6 @@ import type { Env, Member } from '../types.ts';
 
 type Event = Pick<RequestEvent, 'cookies' | 'url' | 'request' | 'locals'>;
 const SESSION_COOKIE = 'hub_session', SESSION_DAYS = 60, CODE_MINUTES = 10, CODES_PER_HOUR = 5, CODE_ATTEMPTS = 5, ACTION_DAYS = 30;
-const OTHER_APPS = ['https://game.agenticaiuw.com/host', 'https://feedback.agenticaiuw.com/panel'];
 const enc = new TextEncoder();
 
 function b64url(bytes: ArrayBuffer | Uint8Array) {
@@ -96,7 +95,7 @@ export async function endSession(e: Event) {
 }
 
 export const safeRedirect = (path: unknown) =>
-	typeof path === 'string' && (OTHER_APPS.includes(path) || (path.startsWith('/') && !path.startsWith('//') && !path.startsWith('/\\'))) ? path : '/';
+	typeof path === 'string' && path.startsWith('/') && !path.startsWith('//') && !path.startsWith('/\\') ? path : '/';
 
 export async function signDoneLink(env: Env, taskId: number, memberId: number) {
 	const payload = `${taskId}.${memberId}.${Math.floor(Date.now() / 1000) + ACTION_DAYS * 86_400}`;

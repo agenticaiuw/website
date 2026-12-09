@@ -11,7 +11,7 @@ import { id, isHttpUrl, list, str } from './form.ts';
 
 export { canWrite } from '../meetings.ts';
 
-export const FILE_LIMIT = 8 * 1024 * 1024;
+export const FILE_LIMIT = 32 * 1024 * 1024;
 export const FILE_PART = 1024 * 1024;
 export const MEETING_FILE_BUDGET = 64 * FILE_PART;
 export const TOTAL_FILE_BUDGET = 256 * FILE_PART;

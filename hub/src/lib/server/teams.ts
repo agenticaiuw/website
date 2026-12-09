@@ -44,7 +44,7 @@ export function teamLibrary(db: D1Database, viewer: Viewer, team: number) {
 	);
 }
 
-export type BoardRow = Member & BoardPerson;
+export type BoardRow = Member & BoardPerson & { team_roles_json?: string | null };
 export const BOARD_SQL = `
 	SELECT m.*,
 		(SELECT ${TASK_COUNT} FROM tasks t WHERE t.assignee_id = m.id AND t.status = 'open') AS open,
@@ -54,12 +54,27 @@ export const BOARD_SQL = `
 		(SELECT COUNT(*) FROM attendance a JOIN meetings mt ON mt.id = a.meeting_id WHERE a.member_id = m.id AND mt.kind = 'meeting') AS marked,
 		(SELECT COUNT(*) FROM attendance a JOIN meetings mt ON mt.id = a.meeting_id WHERE a.member_id = m.id AND mt.kind = 'meeting' AND a.status IN ('present', 'late')) AS attended,
 		(SELECT COUNT(*) FROM attendance a JOIN meetings mt ON mt.id = a.meeting_id WHERE a.member_id = m.id AND mt.kind = 'meeting' AND a.status = 'excused') AS excused,
-		(SELECT group_concat(tm.name, ', ') FROM team_members x JOIN teams tm ON tm.id = x.team_id WHERE x.member_id = m.id AND tm.archived = 0) AS team_names
+		(SELECT group_concat(tm.name, ', ') FROM team_members x JOIN teams tm ON tm.id = x.team_id WHERE x.member_id = m.id AND tm.archived = 0) AS team_names,
+		EXISTS(SELECT 1 FROM team_members x JOIN teams tm ON tm.id = x.team_id WHERE x.member_id = m.id AND x.is_lead = 1 AND tm.archived = 0) AS is_lead,
+		(SELECT json_group_array(json_object('team_id', tm.id, 'team_name', tm.name, 'team_kind', tm.kind, 'is_lead', x.is_lead, 'title', x.title)) FROM team_members x JOIN teams tm ON tm.id = x.team_id WHERE x.member_id = m.id AND tm.archived = 0) AS team_roles_json
 	FROM members m`;
+
+function parseTeamRoles(raw?: string | null) {
+	try {
+		const list = JSON.parse(raw ?? '[]');
+		if (!Array.isArray(list)) return [];
+		return list
+			.filter((x) => x && typeof x.team_id === 'number')
+			.sort((a, b) => Number(b.team_kind === 'exec') - Number(a.team_kind === 'exec') || Number(b.is_lead) - Number(a.is_lead) || String(a.team_name).localeCompare(String(b.team_name)));
+	} catch {
+		return [];
+	}
+}
 
 export const boardPerson = (r: BoardRow): BoardPerson => ({
 	id: r.id, name: r.name, email: r.email, role: r.role, title: r.title, major: r.major, active: r.active, is_owner: r.is_owner,
-	team_names: r.team_names, open: r.open, overdue: r.overdue, done: r.done, on_time: r.on_time, marked: r.marked, attended: r.attended, excused: r.excused
+	team_names: r.team_names, is_lead: Number(r.is_lead ?? 0), team_roles: parseTeamRoles(r.team_roles_json),
+	open: r.open, overdue: r.overdue, done: r.done, on_time: r.on_time, marked: r.marked, attended: r.attended, excused: r.excused
 });
 
 export async function addPerson(db: D1Database, name: string, email: string) {

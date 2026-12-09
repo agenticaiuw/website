@@ -129,7 +129,7 @@ export const actions: Actions = {
 		const email = str(form.email, 200).toLowerCase();
 		// The role field is left out of the form for execs who can't change roles.
 		const role: Role = form.role === undefined ? person.role : str(form.role) === 'exec' ? 'exec' : 'member';
-		const title = form.title === undefined ? person.title : str(form.title, 60);
+		const title = form.title === undefined ? person.title : str(form.title, 80);
 		const active = str(form.active) === '1' ? 1 : 0;
 		if (!name) redirect(303, `${back}?error=missing`);
 		if (!isEmail(email)) redirect(303, `${back}?error=email`);

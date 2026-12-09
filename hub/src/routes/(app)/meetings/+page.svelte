@@ -6,6 +6,7 @@
 	import { formatDate, formatTimeRange } from '$lib/dates';
 	import { meetingTeams, stripTeamPrefix, teamNames, type MeetingListRow } from '$lib/meetings';
 	import { canAssign } from '$lib/perm';
+	import { teamTone } from '$lib/ui';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form?: ActionData } = $props();
@@ -39,9 +40,9 @@
 		<table class="table">
 			<thead>
 				<tr>
-					<th>Date</th>
-					<th>Title</th>
 					<th>Team</th>
+					<th>Title</th>
+					<th>Date &amp; time</th>
 					{#if ahead}
 						<th>Location</th>
 					{:else}
@@ -54,19 +55,19 @@
 				{#each rows as m (m.id)}
 					{@const label = m.all_leads ? 'All Leads' : m.kind === 'event' ? 'Club event' : teamNames(m)}
 					<tr>
+						<td class="team-tags nowrap">
+							{#if m.all_leads}
+								<a href="/teams/leads" class="tag {teamTone('All Leads', 'all_leads')}" style="text-decoration: none;">All Leads</a>
+							{:else if m.kind === 'event'}
+								<span class="tag {teamTone('Club event', 'event')}">Club event</span>
+							{:else}
+								{#each meetingTeams(m) as t}<a href="/teams/{t.id}" class="tag {teamTone(t.name, t.kind)}" style="text-decoration: none;">{t.name}</a>{/each}
+							{/if}
+						</td>
+						<td><a href="/meetings/{m.id}">{stripTeamPrefix(m.title, label, !!m.all_leads)}</a></td>
 						<td class="nowrap">
 							<div>{formatDate(m.date, today)}</div>
 							{#if m.time}<div class="hint">{formatTimeRange(m.time, m.end_time)}</div>{/if}
-						</td>
-						<td><a href="/meetings/{m.id}">{stripTeamPrefix(m.title, label, !!m.all_leads)}</a></td>
-						<td class="team-tags">
-							{#if m.all_leads}
-								<a href="/teams/leads" class="tag" style="text-decoration: none;">All Leads</a>
-							{:else if m.kind === 'event'}
-								<span class="tag event">Club event</span>
-							{:else}
-								{#each meetingTeams(m) as t}<a href="/teams/{t.id}" class="tag {t.kind}" style="text-decoration: none;">{t.name}</a>{/each}
-							{/if}
 						</td>
 						{#if ahead}
 							<td class="clip">{#if m.location}{m.location}{:else}<span class="muted">—</span>{/if}</td>

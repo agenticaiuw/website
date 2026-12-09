@@ -66,7 +66,7 @@ export const actions: Actions = {
 			 is_lead = COALESCE(?, is_lead) * (SELECT role != 'exec' FROM members WHERE id = member_id),
 			 can_manage_page = COALESCE(?, can_manage_page)
 			 WHERE team_id = ? AND member_id = ?`,
-			form.title === undefined ? null : str(form.title, 60),
+			form.title === undefined ? null : str(form.title, 80),
 			flag('lead'),
 			flag('page'),
 			teamId ?? 0,

@@ -61,7 +61,7 @@
 			<div class="person-fields-2">
 				<Field label="Name"><input name="name" required maxlength={100} value={p.name} /></Field>
 				<Field label="Email"><input type="email" name="email" required maxlength={200} value={p.email} /></Field>
-				{#if !data.onBoard}<Field label="Title"><input name="title" maxlength={60} value={p.title} /></Field>{/if}
+				<Field label="Title"><input name="title" maxlength={80} value={p.title} /></Field>
 				<Field label="Major"><input name="major" maxlength={120} value={p.major ?? ''} /></Field>
 				<Field label="Discord"><input name="discord" maxlength={100} value={p.discord} /></Field>
 				<Field label="GitHub"><input name="github" maxlength={100} value={p.github} /></Field>
@@ -94,7 +94,7 @@
 									<button class="link-btn small danger-text" formaction="/teams/{t.id}?/removeMember">Remove</button>
 								</div>
 								<div class="team-role-controls">
-									<input name="title" maxlength={60} value={t.team_title} placeholder="Role title" aria-label="Role title on {t.name}" />
+									<input name="title" maxlength={80} value={t.team_title} placeholder="Role title" aria-label="Role title on {t.name}" />
 									{#if p.role !== 'exec'}
 										<input type="hidden" name="boxes" value={[t.kind !== 'exec' && 'lead', 'page'].filter(Boolean).join(',')} />
 										{#if t.kind !== 'exec'}<label class="check"><input type="checkbox" name="lead" value="1" checked={!!t.is_lead} /> Lead</label>{/if}

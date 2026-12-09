@@ -65,7 +65,7 @@
 					<!-- svelte-ignore a11y_no_noninteractive_element_to_interactive_role -->
 					<form id="library-file-panel" role="tabpanel" aria-labelledby="library-file-tab" class="stack" method="post" enctype="multipart/form-data" action="/meetings/{m.id}/files">
 						<Field label="Name"><input name="name" required maxlength={200} /></Field>
-						<Field label="File" hint="Up to 8 MiB."><input type="file" name="file" required accept={FILE_TYPES} use:fileLimit /></Field>
+						<Field label="File" hint="Up to 32 MiB."><input type="file" name="file" required accept={FILE_TYPES} use:fileLimit={32 * 1024 * 1024} /></Field>
 						<div><button class="btn small primary">Save</button></div>
 					</form>
 					<!-- svelte-ignore a11y_no_noninteractive_element_to_interactive_role -->
