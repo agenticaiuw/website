@@ -144,16 +144,27 @@
 					const detail = (await res.text().catch(() => '')).trim();
 					return setNotice({ ok: '', err: detail && detail.length < 160 && !detail.startsWith('<') ? detail : `Could not save that change (${res.status}). Try again.` });
 				}
-				const dest = new URL(res.url || location.href, location.href);
+				let nextUrl = res.url || location.href;
+				if ((res.headers.get('content-type') ?? '').includes('application/json')) {
+					const payload = (await res.json().catch(() => null)) as { type?: string; location?: string; error?: { message?: string }; status?: number } | null;
+					if (payload?.type === 'redirect' && typeof payload.location === 'string') {
+						nextUrl = payload.location;
+					} else if (payload?.type === 'error') {
+						return setNotice({ ok: '', err: payload.error?.message || `Could not save that change (${payload.status ?? res.status}). Try again.` });
+					}
+				}
+				const dest = new URL(nextUrl, location.href);
 				if (dest.origin !== location.origin) return void (location.href = dest.href);
 				const nextNotice = read(dest);
-				if (nextNotice.ok || nextNotice.err) setNotice(nextNotice);
-				dest.searchParams.delete('ok');
-				dest.searchParams.delete('error');
+				const samePath = dest.pathname === location.pathname;
+				if (samePath) {
+					if (nextNotice.ok || nextNotice.err) setNotice(nextNotice);
+					dest.searchParams.delete('ok');
+					dest.searchParams.delete('error');
+				}
 				form.dispatchEvent(new CustomEvent('hubsubmitted', { bubbles: true }));
 				form.closest('dialog')?.close();
 				try {
-					const samePath = dest.pathname === location.pathname;
 					if (samePath && dest.search === location.search) await invalidateAll();
 					else await goto(dest.pathname + dest.search + dest.hash, { invalidateAll: true, noScroll: samePath });
 					if (samePath) requestAnimationFrame(() => window.scrollTo(scrollX, scrollY));

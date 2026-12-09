@@ -52,17 +52,19 @@
 	const showTeamMeta = $derived(!!scopeText && !titleMentionsTeam(m.title, scopeText, !!m.all_leads));
 
 	let summaryOpen = $state(false), summaryText = $state(''), summaryStatus = $state<'idle' | 'saving' | 'saved' | 'error'>('idle');
-	let summaryTimer: ReturnType<typeof setTimeout> | null = null, hydratedId = $state(0);
+	let summaryTimer: ReturnType<typeof setTimeout> | null = null, hydratedId = 0;
 
 	$effect(() => {
 		if (m.id !== hydratedId) {
 			hydratedId = m.id;
-			summaryText = m.summary ?? '';
-			summaryOpen = !!summaryText.trim();
+			const initialSummary = m.summary ?? '';
+			summaryText = initialSummary;
+			summaryOpen = !!initialSummary.trim();
 			summaryStatus = 'idle';
 		}
-		callPeers = data.callPeers ?? [];
-		callCount = callPeers.length;
+		const peers = data.callPeers ?? [];
+		callPeers = peers;
+		callCount = peers.length;
 		if (data.autoJoin) callOpen = true;
 	});
 

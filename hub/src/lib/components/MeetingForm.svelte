@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { meetingTimes, reasonBox } from '$lib/actions.js';
+	import { backdropClose, meetingTimes, reasonBox } from '$lib/actions.js';
 	import { addDays, isTime } from '$lib/dates';
 	import { isAllLeadTitle, MAX_REPEATS, meetingTeams, REPEATS } from '$lib/meetings';
 	import { canRunBusiness, isExec } from '$lib/perm';
@@ -36,6 +36,17 @@
 	const until = $derived(last ?? addDays(m?.date ?? today, 63));
 	const club = $derived((m?.kind ?? kind) === 'event');
 	const pickedTeams = $derived(new Set(club ? [] : m ? meetingTeams(m).map((t) => t.id) : [defaultTeamId ?? teamList[0]?.id].filter((x): x is number => x != null)));
+
+	let cancelDialog = $state<HTMLDialogElement | null>(null);
+	let cancelInput = $state<HTMLInputElement | null>(null);
+	let cancelFollowing = $state(false);
+	let cancelReason = $state('');
+
+	function openCancel(following: boolean) {
+		cancelFollowing = following;
+		cancelDialog?.showModal();
+		queueMicrotask(() => cancelInput?.focus());
+	}
 </script>
 
 <form method="post" {action} class="card form-grid" use:meetingTimes>
@@ -116,13 +127,35 @@
 		{#if m && (isExec(v) || m.created_by === v.id)}
 			<span class="spacer"></span>
 			{#if later > 0}
-				<button class="btn danger" formaction="/meetings/{m.id}?/delete&following=1" formnovalidate data-needs="reason" data-confirm="Cancel this and the {later} later meetings? Attendees will be emailed.">Cancel this and later</button>
+				<button type="button" class="btn danger" onclick={() => openCancel(true)}>Cancel this and later</button>
 			{/if}
 			{#if m.date >= today}
-				<button class="btn danger" formaction="/meetings/{m.id}?/delete" formnovalidate data-needs="reason" data-confirm="Cancel this meeting? Attendees will be emailed.">Cancel meeting</button>
+				<button type="button" class="btn danger" onclick={() => openCancel(false)}>Cancel meeting</button>
 			{:else}
-				<button class="btn danger" formaction="/meetings/{m.id}?/delete" formnovalidate data-confirm="Delete this past meeting and its attendance?">Delete</button>
+				<button class="btn danger" formaction="/meetings/{m.id}?/delete&following=0" formnovalidate data-confirm="Delete this past meeting and its attendance?">Delete</button>
 			{/if}
 		{/if}
 	</div>
 </form>
+
+{#if m && (isExec(v) || m.created_by === v.id) && (m.date >= today || later > 0)}
+	<dialog bind:this={cancelDialog} id="cancel-meeting-dialog" class="members-dialog" aria-labelledby="cancel-meeting-title" use:backdropClose>
+		<div class="members-dialog-content stack">
+			<header>
+				<h2 id="cancel-meeting-title">{cancelFollowing ? `Cancel this and ${later} later` : 'Cancel meeting'}</h2>
+				<button type="button" class="btn small" onclick={() => cancelDialog?.close()}>Close</button>
+			</header>
+			<form method="post" action="/meetings/{m.id}?/delete" class="stack">
+				<input type="hidden" name="following" value={cancelFollowing ? '1' : '0'} />
+				<Field label="Reason">
+					<input bind:this={cancelInput} name="reason" required maxlength={300} bind:value={cancelReason} />
+				</Field>
+				<p class="hint" style="margin: 0;">Attendees will be emailed.</p>
+				<div class="form-actions">
+					<button class="btn danger">{cancelFollowing ? `Cancel ${later + 1} meetings` : 'Cancel meeting'}</button>
+					<button type="button" class="btn ghost" onclick={() => cancelDialog?.close()}>Keep</button>
+				</div>
+			</form>
+		</div>
+	</dialog>
+{/if}

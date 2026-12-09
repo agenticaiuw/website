@@ -187,7 +187,8 @@ export const actions: Actions = {
 		const m = await requireMeeting(env, v, params.id);
 		if (!(isExec(v) || m.created_by === v.id)) error(404, 'Not found');
 		const db = env.DB, today = todayIn(env.TIMEZONE), form = await readForm(request);
-		const following = (url.searchParams.get('following') === '1' || str(form.following) === '1' || str(form.series) === '1') && !!m.series_id;
+		const explicitFollowing = url.searchParams.get('following') ?? str(form.following);
+		const following = (explicitFollowing === '1' || (explicitFollowing !== '0' && str(form.series) === '1')) && !!m.series_id;
 		const later = following ? await laterInSeries(db, m) : [];
 		const upcoming = [{ id: m.id, date: m.date }, ...later].filter((x) => x.date >= today), reason = str(form.reason, 300);
 		if (upcoming.length && !reason) redirect(303, `/meetings/${m.id}/edit?error=reason`);

@@ -165,18 +165,31 @@ export function reasonBox(box) {
 /** Page-wide listeners: confirm prompts, required-reason submitters, and menu closing. */
 export function globalBehaviors() {
 	const openMenus = () => document.querySelectorAll('details.menu[open]');
+	let pendingNeed = null;
 	const offs = [
 		on(document, 'submit', (e) => {
 			const name = e.submitter?.dataset.needs;
 			const field = name && e.target.querySelector(`[name=${name}]`);
-			if (!field || field.value.trim()) return;
+			if (!field || field.value.trim()) {
+				if (pendingNeed?.field && e.target.contains(pendingNeed.field)) pendingNeed = null;
+				return;
+			}
 			e.preventDefault();
 			e.stopImmediatePropagation();
+			pendingNeed = { form: e.target, field, submitter: e.submitter };
 			const box = field.closest('[data-reason]');
 			if (box) showReason(box, 'Reason for canceling');
 			field.required = true;
 			field.reportValidity();
 			field.focus();
+		}),
+		on(document, 'keydown', (e) => {
+			if (e.key !== 'Enter' || !pendingNeed || e.target !== pendingNeed.field) return;
+			const { form, field, submitter } = pendingNeed;
+			if (!field.value.trim() || !form.isConnected || !submitter.isConnected) return;
+			e.preventDefault();
+			pendingNeed = null;
+			form.requestSubmit(submitter);
 		}),
 		on(document, 'submit', (e) => {
 			const msg = e.submitter?.dataset.confirm || e.target.dataset.confirm;
