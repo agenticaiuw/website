@@ -166,7 +166,7 @@ export function brainSession(env: Env, message: DiscordMessage, access: Access, 
 			await store.setQuiet(channel.id, args.quiet, asker);
 			console.log("quiet channel", { channel: channel.id, quiet: args.quiet, by: message.author.id });
 			return args.quiet
-				? `#${channel.name} is quiet from now on (within a minute): you'll ignore everything there. It can be lifted by asking you from another channel.`
+				? `#${channel.name} is quiet from now on (within a minute): you'll ignore everything there. It can be lifted by asking you in a DM.`
 				: `You answer in #${channel.name} again.`;
 		},
 	};

@@ -1,16 +1,19 @@
-// Lets execs have the bot post in other channels. The model drafts the posts,
-// the exec sees a preview, and nothing is sent until they confirm in a later
+// Lets execs have the bot post in #ask-badger, now or on a schedule (every
+// other channel is read-only for Badger). The model drafts the posts, the exec
+// sees a preview, and nothing is sent until they confirm in a later
 // message, so a misread request can't post anything on its own.
 import {
 	type DiscordChannel,
 	type DiscordMessage,
 	PERMISSIONS,
+	POSTING_CHANNEL_NAME,
 	channelAudience,
 	channelPermissions,
 	fetchBotId,
 	fetchGuildChannels,
 	fetchGuildMember,
 	fetchGuildRoles,
+	isPostingChannel,
 	postMessage,
 	type FileUpload,
 } from "./discord.ts";
@@ -76,7 +79,9 @@ async function serverChannels(env: Env, guildId: string) {
 		})
 		.map((channel) => {
 			const permissions = channelPermissions(guildId, botId, me.roles, roles, channel);
-			const blocked = !(permissions & PERMISSIONS.VIEW_CHANNEL)
+			const blocked = !isPostingChannel(channel)
+				? `Badge only posts in #${POSTING_CHANNEL_NAME}; every other channel is read-only for it`
+				: !(permissions & PERMISSIONS.VIEW_CHANNEL)
 				? "the bot isn't in this channel"
 				: !(permissions & PERMISSIONS.SEND_MESSAGES)
 					? "the bot isn't allowed to send messages here"
@@ -132,7 +137,7 @@ export function postingTools(env: Env, message: DiscordMessage, memory: DurableO
 
 	const proposePosts: FunctionTool = {
 		name: "propose_posts",
-		description: `Draft messages to post in other channels, now or on a schedule. Only when ${asker}'s latest message asks for posts. Nothing is posted yet: ${asker} sees a preview under your reply (don't repeat the drafts) and must confirm. Include every post each time, since this replaces earlier drafts. Ping (@everyone, @here, a role or people) only when ${asker} asks, and set allow_pings on those.`,
+		description: `Draft messages to post in #${POSTING_CHANNEL_NAME} (the only channel you can post in), now or on a schedule. Only when ${asker}'s latest message asks for posts. Nothing is posted yet: ${asker} sees a preview under your reply (don't repeat the drafts) and must confirm. Include every post each time, since this replaces earlier drafts. Ping (@everyone, @here, a role or people) only when ${asker} asks, and set allow_pings on those.`,
 		parameters: {
 			type: "object",
 			properties: {

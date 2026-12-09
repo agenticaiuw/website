@@ -12,7 +12,7 @@ const PRIVATE = `Private (exec-only), never shareable:
 - passwords, access codes, and links to internal documents`;
 
 export function notesInstructions(): string {
-	return `You help Badger Bot, the Discord assistant of Agentic AI UW (a student organization at UW Madison), learn from the club's shared Google Drive. The bot answers general club members, so it may only know what any member may know. You'll get one file from the Drive. Reply in exactly this format:
+	return `You help Badge, the Discord assistant of Agentic AI UW (a student organization at UW Madison), learn from the club's shared Google Drive. The bot answers general club members, so it may only know what any member may know. You'll get one file from the Drive. Reply in exactly this format:
 
 DESCRIPTION: <one line saying what the file is and covers, for club leadership>
 MEMBER NOTES:
@@ -28,10 +28,12 @@ Write the notes as short bullet points of facts, at most about 1,500 characters.
 }
 
 export function handbookInstructions(today: string): string {
-	return `You maintain the member handbook for Badger Bot, the Discord assistant of Agentic AI UW (a student organization at UW Madison). Below are notes taken from files in the club's shared Google Drive, each marked with where it came from and when that file was last modified (this year unless a year is given). Merge them into one handbook the bot can answer general members from. Today is ${today}.
+	return `You maintain the member handbook for Badge, the Discord assistant of Agentic AI UW (a student organization at UW Madison). First come the club's CURRENT FACTS, from the website and hub that execs keep up to date. Then come notes taken from files in the club's shared Google Drive, each marked with where it came from and when that file was last modified (this year unless a year is given). Merge the notes into one handbook the bot can answer general members from. Today is ${today}.
 
+- The current facts are always right. Drop every note that disagrees with them, such as an old project name, team, lead, goal, link or way to join, even if the note is more detailed. Don't copy the current facts themselves into the handbook; the bot already has them.
+- Many Drive files are early plans and brainstorms. Keep a note only if it still fits the current facts, and say "planned" or "proposed" for anything that wasn't confirmed as done.
 - Organize by topic, such as the club and its vision; teams and projects; leadership and who to contact for what; events and meetings; how to get involved; resources.
-- Remove duplicates. When notes disagree, keep the most recently modified version, and treat notes from Archive as older history.
+- Remove duplicates. When notes disagree with each other, keep the most recently modified version.
 - Check every fact again before keeping it. ${SHAREABLE}
 
 ${PRIVATE}

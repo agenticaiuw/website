@@ -12,5 +12,3 @@ dist/
 # Secrets never belong in the repo
 *.env
 secrets*
-# ...except this source file, which only derives keys and holds none
-!src/secrets.ts

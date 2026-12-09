@@ -55,7 +55,7 @@ export function dashboardTool(env: Env, message: DiscordMessage, asker: string):
 			const { token } = await createToken(env, message.author.id, message.guild_id);
 			try {
 				const dm = await openDm(env.DISCORD_BOT_TOKEN, message.author.id);
-				await postMessage(env.DISCORD_BOT_TOKEN, dm.id, `Your Badger Bot dashboard (private, works for ${LINK_HOURS} hours; don't share it):\n${env.PUBLIC_URL}/dashboard#t=${token}`, {
+				await postMessage(env.DISCORD_BOT_TOKEN, dm.id, `Your Badge dashboard (private, works for ${LINK_HOURS} hours; don't share it):\n${env.PUBLIC_URL}/dashboard#t=${token}`, {
 					allowPings: false,
 				});
 			} catch {
@@ -97,7 +97,7 @@ export async function handleDashboard(request: Request, env: Env, path: string):
 		return new Response(PAGE, { headers: { ...headers, "content-type": "text/html; charset=utf-8" } });
 	}
 	const who = await viewer(env, request);
-	if (!who) return Response.json({ error: "This link is invalid or expired, or you're not an exec. Ask Badger Bot for a new one." }, { status: 401, headers });
+	if (!who) return Response.json({ error: "This link is invalid or expired, or you're not an exec. Ask Badge for a new one." }, { status: 401, headers });
 	const url = new URL(request.url);
 	const known = brainSession(env, who.message, "exec", who.name);
 	const fs = Object.fromEntries(
@@ -129,7 +129,7 @@ export async function handleDashboard(request: Request, env: Env, path: string):
 		}
 		case "/dashboard/api/prompt": {
 			const [standing, bot] = await Promise.all([known.context(), fetchBotUser(env.DISCORD_BOT_TOKEN).catch(() => null)]);
-			const prompt = instructions(bot?.global_name || bot?.username || "Badger Bot", {
+			const prompt = instructions(bot?.global_name || bot?.username || "Badge", {
 				webSearch: env.WEB_SEARCH === "on",
 				followUp: false,
 				access: "exec",
@@ -151,7 +151,7 @@ const PAGE = /* html */ `<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>Badger Bot dashboard</title>
+<title>Badge dashboard</title>
 <style>
 :root { --bg:#f7f7f5; --panel:#fff; --text:#1b1b1a; --muted:#6b6b66; --line:#e3e2dd; --accent:#c5050c; --code:#f1f0ec; }
 @media (prefers-color-scheme: dark) { :root { --bg:#141413; --panel:#1d1d1b; --text:#ecebe6; --muted:#9a9993; --line:#2f2e2b; --accent:#ff5a5f; --code:#252522; } }
@@ -190,7 +190,7 @@ th { color:var(--muted); font-weight:500; } td:nth-child(2), td:nth-child(3), th
 </style>
 </head>
 <body>
-<header><h1>Badger Bot <span>dashboard</span></h1><div class="who" id="who"></div></header>
+<header><h1>Badge <span>dashboard</span></h1><div class="who" id="who"></div></header>
 <nav id="tabs"></nav>
 <main id="main"></main>
 <script>
@@ -292,7 +292,7 @@ const nav = document.getElementById("tabs");
 for (const [name, show] of Object.entries(tabs)) {
   nav.append($("button", { textContent: name, onclick: (e) => { nav.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b === e.target)); show().catch(fail); } }));
 }
-if (!token) { fail(new Error("Open the link Badger Bot sent you in DMs.")); }
+if (!token) { fail(new Error("Open the link Badge sent you in DMs.")); }
 else {
   api("me").then((me) => {
     document.getElementById("who").textContent = me.name + " · link works until " + new Date(me.expires).toLocaleString();

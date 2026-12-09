@@ -55,7 +55,7 @@ function readProblem(view: ServerView, message: DiscordMessage, channel: Discord
 	if (!(asker & PERMISSIONS.VIEW_CHANNEL)) return `the person asking can't see #${channel.name}, so you can't share it with them`;
 	const bot = channelPermissions(guildId, view.botId, view.botRoles, roles, channel);
 	if (!(bot & PERMISSIONS.VIEW_CHANNEL) || !(bot & PERMISSIONS.READ_MESSAGE_HISTORY)) {
-		return `you haven't been added to #${channel.name}; a club lead can add Badger Bot in the channel's permissions (View Channel and Read Message History)`;
+		return `you haven't been added to #${channel.name}; a club lead can add Badge in the channel's permissions (View Channel and Read Message History)`;
 	}
 	return null;
 }

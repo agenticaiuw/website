@@ -74,6 +74,7 @@ export interface FileUpload {
 
 /** A message create request with files attached (multipart, as Discord requires). */
 async function callWithFiles<T>(token: string, path: string, payload: Record<string, unknown>, files: FileUpload[]): Promise<T> {
+	await checkPosting(token, "POST", path);
 	const form = new FormData();
 	form.append("payload_json", JSON.stringify({ ...payload, attachments: files.map((file, i) => ({ id: i, filename: file.name })) }));
 	files.forEach((file, i) => form.append(`files[${i}]`, new Blob([file.data], { type: file.type }), file.name));
@@ -86,11 +87,63 @@ async function callWithFiles<T>(token: string, path: string, payload: Record<str
 	return (await res.json()) as T;
 }
 
+/** The one server channel Badge posts in (supports renamed #ask-badge and legacy #ask-badger). */
+export const POSTING_CHANNEL_NAME = "ask-badge";
+export const POSTING_CHANNEL_NAMES = new Set(["ask-badge", "ask-badger"]);
+/** Announcement, public and private threads. */
+const THREAD_TYPES = new Set([10, 11, 12]);
+
+export class ReadOnlyChannelError extends Error {
+	constructor(channelId: string) {
+		super(`Badge only posts in #${POSTING_CHANNEL_NAME}; channel ${channelId} is read-only for it.`);
+	}
+}
+
+/** Sending or editing a message, reacting, typing, starting a thread: requests that post in a channel. */
+const POSTING_PATH = /^\/channels\/(\d+)\/(?:messages(?:\/\d+(?:\/threads|\/reactions\/[^/]+\/@me)?)?|typing|threads)$/;
+
+export function postingChannelOf(method: string, path: string): string | null {
+	if (method === "GET" || method === "DELETE") return null;
+	return POSTING_PATH.exec(path)?.[1] ?? null;
+}
+
+export function isPostingChannel(channel: Pick<DiscordChannel, "name" | "type">): boolean {
+	return Boolean(channel.name && POSTING_CHANNEL_NAMES.has(channel.name)) && (channel.type === 0 || channel.type === 5);
+}
+
+const POSTABLE_FRESH_FOR_MS = 60_000;
+const postable = new Map<string, { ok: Promise<boolean>; at: number }>();
+
+/**
+ * Whether Badger may post in a channel: #ask-badger, threads in it, and DMs.
+ * Badger is a server administrator, so Discord's own permissions can't hold it
+ * back; every request that posts is checked here instead (see `call`).
+ */
+export function canPostIn(token: string, channelId: string): Promise<boolean> {
+	const cached = postable.get(channelId);
+	if (cached && Date.now() - cached.at < POSTABLE_FRESH_FOR_MS) return cached.ok;
+	const ok = (async () => {
+		const channel = await fetchChannel(token, channelId);
+		if (channel.type === 1 || channel.type === 3) return true;
+		if (THREAD_TYPES.has(channel.type) && channel.parent_id) return isPostingChannel(await fetchChannel(token, channel.parent_id));
+		return isPostingChannel(channel);
+	})();
+	postable.set(channelId, { ok, at: Date.now() });
+	ok.catch(() => postable.delete(channelId));
+	return ok;
+}
+
+async function checkPosting(token: string, method: string, path: string): Promise<void> {
+	const channelId = postingChannelOf(method, path);
+	if (channelId && !(await canPostIn(token, channelId))) throw new ReadOnlyChannelError(channelId);
+}
+
 /** Rate-limited requests are retried after Discord's wait, this many times. */
 const RATE_LIMIT_RETRIES = 4;
 const MAX_RATE_LIMIT_WAIT_MS = 15_000;
 
 async function call<T>(token: string, method: string, path: string, body?: unknown, reason?: string): Promise<T> {
+	await checkPosting(token, method, path);
 	for (let attempt = 0; ; attempt++) {
 		const res = await fetch(`${API}${path}`, {
 			method,
@@ -328,6 +381,20 @@ export function deleteMessage(token: string, channelId: string, messageId: strin
 	return call(token, "DELETE", `/channels/${channelId}/messages/${messageId}`);
 }
 
+export function pinMessage(token: string, channelId: string, messageId: string, reason?: string): Promise<void> {
+	return call(token, "PUT", `/channels/${channelId}/pins/${messageId}`, undefined, reason);
+}
+
+export function unpinMessage(token: string, channelId: string, messageId: string, reason?: string): Promise<void> {
+	return call(token, "DELETE", `/channels/${channelId}/pins/${messageId}`, undefined, reason);
+}
+
+/** Authenticated Discord v10 REST call (still enforces #ask-badge posting rules). */
+export function discordApiCall(token: string, method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", path: string, body?: unknown, reason?: string): Promise<unknown> {
+	if (!path.startsWith("/") || path.startsWith("//")) throw new Error("Discord API path must start with /");
+	return call(token, method, path, body, reason);
+}
+
 /** Deletes 2 to 100 messages younger than two weeks in one request. */
 export function bulkDeleteMessages(token: string, channelId: string, messageIds: string[]): Promise<void> {
 	return call(token, "POST", `/channels/${channelId}/messages/bulk-delete`, { messages: messageIds });
@@ -431,7 +498,15 @@ export function stripBotMention(content: string, botId: string, roleId?: string 
 	return content.replace(new RegExp(pattern, "g"), "").trim();
 }
 
-/** A message aimed at someone else: a reply to another person, or @-ing others. */
+/**
+ * Just "@Badger", "badger?" or the like: a nudge to answer what they already
+ * said, with nothing new to answer.
+ */
+export function isNudge(message: DiscordMessage, botId: string, roleId?: string | null): boolean {
+	if (isForward(message) || message.message_reference || message.attachments?.length) return false;
+	return /^[\s?!.,]*$/.test(stripBotMention(message.content, botId, roleId).replace(/\bbadge(?:r)?(?:\s+bot)?\b/gi, ""));
+}
+
 /** A forward: its own content is empty, the forwarded message is in message_snapshots. */
 export function isForward(message: DiscordMessage): boolean {
 	return message.message_reference?.type === 1 && Boolean(message.message_snapshots?.length);
@@ -442,6 +517,7 @@ export function getMessagesAfter(token: string, channelId: string, afterId: stri
 	return call(token, "GET", `/channels/${channelId}/messages?after=${afterId}&limit=${limit}`);
 }
 
+/** A message aimed at someone else: a reply to another person, or @-ing others. */
 export function addressedToSomeoneElse(message: DiscordMessage, botId: string, botRoleId: string | null): boolean {
 	const parent = message.referenced_message;
 	if (parent && parent.author.id !== botId && parent.author.id !== message.author.id) return true;

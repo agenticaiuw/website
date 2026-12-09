@@ -10,10 +10,13 @@ import {
 	bulkDeleteMessages,
 	channelPermissions,
 	deleteMessage,
+	discordApiCall,
 	fetchBotId,
 	getChannelMessages,
 	getMessage,
+	pinMessage,
 	sentAt,
+	unpinMessage,
 } from "./discord.ts";
 import { isDiscordFileUrl } from "./documents.ts";
 import type { FunctionTool } from "./openai.ts";
@@ -118,6 +121,72 @@ export function deleteMessagesTool(env: Env, message: DiscordMessage, asker: str
 			const missing = wanted.size - found.size;
 			console.log("deleted messages", { channel: channelId, count: deleted, missing, by: message.author.id });
 			return `Deleted ${deleted} message${deleted === 1 ? "" : "s"} (from ${authors.join(", ")})${missing ? `; ${missing} weren't in that channel (likely already deleted)` : ""}.`;
+		},
+	};
+}
+
+/** Pin or unpin a message in any channel where the requesting exec has Manage Messages. */
+export function pinMessagesTool(env: Env, message: DiscordMessage, asker: string): FunctionTool {
+	const token = env.DISCORD_BOT_TOKEN;
+	return {
+		name: "pin_message",
+		description: `Pin or unpin a Discord message in a channel. Only when ${asker} asks. Pass message_id (or "replied" for the message they replied to) and action ("pin" or "unpin").`,
+		parameters: {
+			type: "object",
+			properties: {
+				channel: { type: "string", description: "Channel name or ID (default: this channel)" },
+				message_id: { type: "string", description: 'Message ID to pin/unpin, or "replied"' },
+				action: { type: "string", enum: ["pin", "unpin"], description: 'Default "pin"' },
+			},
+			required: ["message_id"],
+			additionalProperties: false,
+		},
+		async run(args) {
+			if (!message.guild_id) return "Pins can only be managed inside the server.";
+			const view = await serverView(token, message.guild_id);
+			const ref = String(args.channel ?? "").trim();
+			const channel = ref ? findChannel(view.channels, ref) : view.channels.find((c) => c.id === message.channel_id);
+			const channelId = channel?.id ?? (ref ? null : message.channel_id);
+			if (!channelId) return `There's no text channel matching "${ref}".`;
+			const rawId = String(args.message_id ?? "").trim();
+			const targetId = rawId === "replied" ? message.message_reference?.message_id ?? "" : rawId;
+			if (!/^\d{17,20}$/.test(targetId)) return "Provide a valid Discord message ID (or \"replied\").";
+			const action = args.action === "unpin" ? "unpin" : "pin";
+			const reason = `Requested by ${asker} (${message.author.id})`;
+			if (action === "unpin") {
+				await unpinMessage(token, channelId, targetId, reason);
+				return `Unpinned message ${targetId} in <#${channelId}>.`;
+			}
+			await pinMessage(token, channelId, targetId, reason);
+			return `Pinned message ${targetId} in <#${channelId}>.`;
+		},
+	};
+}
+
+/** Full Discord REST v10 admin access for execs (channels, pins, events, threads, invites, webhooks, etc.). */
+export function discordAdminTool(env: Env, message: DiscordMessage, asker: string): FunctionTool {
+	const token = env.DISCORD_BOT_TOKEN;
+	return {
+		name: "discord_api",
+		description: `Call any Discord v10 REST API endpoint as server admin on behalf of ${asker} (e.g. manage channels, categories, pins, threads, scheduled events, invites, webhooks, nicknames, slowmode). Posting messages is still restricted to #ask-badge and DMs. Example paths: /channels/{id}/pins/{msgId}, /guilds/${env.CLUB_GUILD_ID}/channels, /guilds/${env.CLUB_GUILD_ID}/scheduled-events.`,
+		parameters: {
+			type: "object",
+			properties: {
+				method: { type: "string", enum: ["GET", "POST", "PUT", "PATCH", "DELETE"] },
+				path: { type: "string", description: "Discord API v10 path starting with / (e.g. /channels/123/pins/456)" },
+				body: { type: "object", description: "Optional JSON body for POST/PUT/PATCH" },
+				reason: { type: "string", description: "Optional audit-log reason" },
+			},
+			required: ["method", "path"],
+			additionalProperties: false,
+		},
+		async run(args) {
+			if (!message.guild_id) return "Discord admin actions only run inside the club server.";
+			const method = String(args.method ?? "GET").toUpperCase() as "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+			const path = String(args.path ?? "").trim();
+			const reason = String(args.reason ?? `Requested by ${asker} (${message.author.id})`).slice(0, 200);
+			const res = await discordApiCall(token, method, path, args.body, reason);
+			return res === undefined ? `OK (${method} ${path})` : JSON.stringify(res).slice(0, 8_000);
 		},
 	};
 }

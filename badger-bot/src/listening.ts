@@ -1,15 +1,16 @@
-import { fetchGuildChannels, type DiscordMessage } from "./discord.ts";
+import { POSTING_CHANNEL_NAME, fetchGuildChannels, isPostingChannel, type DiscordMessage } from "./discord.ts";
 
-export const LISTENING_CHANNEL_NAME = "ask-badger";
+/** Badge reads every message in the one channel it posts in. */
+export const LISTENING_CHANNEL_NAME = POSTING_CHANNEL_NAME;
 
 /** A plain-text address in the dedicated channel deserves visible response handling. */
 export function addressesBadgerByName(content: string): boolean {
-	return /^(?:hey[,\s]+|hi[,\s]+)?badger(?:\s+bot)?(?:[\s,:!?]|$)/i.test(content.trim());
+	return /^(?:hey[,\s]+|hi[,\s]+)?badge(?:r)?(?:\s+bot)?(?:[\s,:!?]|$)/i.test(content.trim());
 }
 
 export async function listeningChannels(env: Env) {
 	return (await fetchGuildChannels(env.DISCORD_BOT_TOKEN, env.CLUB_GUILD_ID))
-		.filter(channel => channel.name === LISTENING_CHANNEL_NAME && [0, 5].includes(channel.type))
+		.filter(channel => isPostingChannel(channel))
 		.map(channel => ({ id: channel.id, name: channel.name }));
 }
 

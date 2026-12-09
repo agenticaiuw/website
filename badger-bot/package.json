@@ -7,7 +7,9 @@
 		"build": "cf build",
 		"deploy": "cf deploy",
 		"typecheck": "cf workers types && tsc",
-		"signin": "node scripts/chatgpt-signin.mjs"
+		"signin": "node scripts/agy-signin.mjs",
+		"signin:agy": "node scripts/agy-signin.mjs",
+		"signin:chatgpt": "node scripts/chatgpt-signin.mjs"
 	},
 	"devDependencies": {
 		"@cloudflare/vite-plugin": "beta",

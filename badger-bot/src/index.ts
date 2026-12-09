@@ -1,5 +1,7 @@
 import { addressesBadgerByName, decideReadMode, isListeningChannel, listeningChannels } from "./listening.ts";
 import { ChatGPTError } from "./openai.ts";
+import { askAgyCLI, finishAgyLogin, hasAgyAuth, startAgyLogin } from "./agy-cli.ts";
+import { verifyMcpBridgeToken } from "./mcp-bridge.ts";
 import { checkModel } from "./model-check.ts";
 import { DiscordGateway } from "./gateway.ts";
 export { DiscordGateway } from "./gateway.ts";
@@ -10,14 +12,18 @@ import {
 	type DiscordMessage,
 	addReaction,
 	addressedToSomeoneElse,
+	canPostIn,
 	fetchBotId,
 	fetchBotRoleId,
 	fetchGuildMember,
 	getMessage,
+	getRecentMessages,
 	isForward,
+	send,
+	sentAt,
+	showTyping,
 } from "./discord.ts";
-import { responder } from "./responder.ts";
-import { dailyReview } from "./review.ts";
+import { FORWARD_COMMENT_WITHIN_MS, responder } from "./responder.ts";
 import { activity } from "./activity.ts";
 import { brain } from "./brain.ts";
 import { serveApp } from "./apps.ts";
@@ -35,7 +41,6 @@ export { Brain } from "./brain.ts";
 export { ChatGPTPlan } from "./chatgpt-plan.ts";
 export { ClubDrive } from "./club-drive.ts";
 export { ChannelMemory } from "./memory.ts";
-export { DailyReview } from "./review.ts";
 export { Responder } from "./responder.ts";
 export { TranscriptCache } from "./transcript-cache.ts";
 
@@ -116,6 +121,14 @@ async function onMessage(message: DiscordMessage, env: Env): Promise<void> {
 	// Quiet channels: an exec asked the bot to stay out, so nothing here is answered.
 	if ((await quietChannels(env).catch(() => new Set<string>())).has(message.channel_id)) return;
 	const token = env.DISCORD_BOT_TOKEN;
+	// A DM is always meant for the bot.
+	const isDm = !message.guild_id;
+	// Every channel but #ask-badger is read-only for Badger: it reads them, and answers nothing there.
+	// Someone who @s it there is pinged in #ask-badger and asked to message it there.
+	if (!isDm && !(await canPostIn(token, message.channel_id).catch(() => false))) {
+		await sendToAskBadger(message, env).catch((error) => console.error("couldn't point them to #ask-badger", error));
+		return;
+	}
 	const botId = await fetchBotId(token);
 	const mentionsBot = message.mentions?.some((user) => user.id === botId) ?? false;
 	const parent = message.referenced_message;
@@ -134,14 +147,6 @@ async function onMessage(message: DiscordMessage, env: Env): Promise<void> {
 		Boolean(parent?.mentions?.some((user) => user.id === botId) || (botRoleId && parent?.mention_roles?.includes(botRoleId))) &&
 		!message.mention_everyone &&
 		!message.mentions?.some((user) => user.id !== botId && user.id !== parent?.author.id);
-	// A forward of one of the bot's own messages is for the bot (and so is a comment sent with it).
-	const forwardsBot =
-		isForward(message) &&
-		(await getMessage(token, message.message_reference?.channel_id ?? message.channel_id, message.message_reference?.message_id ?? "")
-			.then((original) => original.author.id === botId)
-			.catch(() => false));
-	// A DM is always meant for the bot.
-	const isDm = !message.guild_id;
 	const prefetch = prefetchTranscripts(message, env);
 
 	// #ask-badger is read even without a mention, a recent conversation, or an answer.
@@ -149,12 +154,22 @@ async function onMessage(message: DiscordMessage, env: Env): Promise<void> {
 		console.error("couldn't resolve listening channel", error);
 		return false;
 	});
+	// A forward of one of the bot's own messages is for the bot (and so is a comment sent with it).
+	const forwardsBot =
+		isForward(message) &&
+		(await getMessage(token, message.message_reference?.channel_id ?? message.channel_id, message.message_reference?.message_id ?? "")
+			.then((original) => original.author.id === botId)
+			.catch(() => false));
+	// Anything forwarded into #ask-badger is for the bot too, and so is a comment sent with it.
+	const forward = forwardsBot || (listening && isForward(message));
+	const addressed = isDm || mentionsBot || mentionsBotRole || repliesToBot || repliesToMention || forward;
+	const forwardComment = listening && !addressed && (await commentsOnForward(message, token));
 	const now = Date.now();
 	const namedAddress = listening && addressesBadgerByName(message.content);
 	const mode = await decideReadMode({
 		listening,
 		namedAddress,
-		direct: isDm || mentionsBot || mentionsBotRole || repliesToBot || repliesToMention || forwardsBot,
+		direct: addressed || forwardComment,
 		hasContent: message.content.trim() !== "" || Boolean(message.attachments?.length) || isForward(message),
 		addressedElsewhere: addressedToSomeoneElse(message, botId, botRoleId),
 		coolingDown: now - (lastAnswered.get(message.author.id) ?? 0) < COOLDOWN_MS,
@@ -175,15 +190,42 @@ async function onMessage(message: DiscordMessage, env: Env): Promise<void> {
 					? "role"
 					: repliesToBot
 						? "reply"
-						: forwardsBot
+						: forward
 							? "forward"
-							: "reply-to-mention";
+							: forwardComment
+								? "forward-comment"
+								: "reply-to-mention";
 	console.log("mention", { via, guild: message.guild_id, channel: message.channel_id, messageId: message.id });
-	// Acknowledge an @ right away; a follow-up might not need an answer, and a forward may come with a comment.
-	if (!followUp && !forwardsBot) await addReaction(token, message.channel_id, message.id, "👍").catch((error) => console.error("couldn't react", error));
+	// Always react with 👍 to show Badge read the message and immediately start typing.
+	await Promise.all([
+		addReaction(token, message.channel_id, message.id, "👍").catch((error) => console.error("couldn't react", error)),
+		showTyping(token, message.channel_id).catch(() => {}),
+	]);
 	await prefetch;
 	if (isDm) await asClubMember(message, env);
-	await responder(env, message.id).start(message, botRoleId, followUp, forwardsBot, ambient);
+	await responder(env, message.id).start(message, botRoleId, followUp, forward, ambient);
+}
+
+/** If the message @s Badger, pings its sender in #ask-badger to message Badger there. */
+async function sendToAskBadger(message: DiscordMessage, env: Env): Promise<void> {
+	const token = env.DISCORD_BOT_TOKEN;
+	const botId = await fetchBotId(token);
+	const botRoleId = message.mention_roles?.length && message.guild_id ? await fetchBotRoleId(token, message.guild_id, botId).catch(() => null) : null;
+	const tagged = message.mentions?.some((user) => user.id === botId) || (botRoleId !== null && message.mention_roles?.includes(botRoleId));
+	if (!tagged || message.guild_id !== env.CLUB_GUILD_ID) return;
+	const [ask] = await listeningChannels(env);
+	if (!ask) return;
+	const id = message.author.id;
+	await send(token, ask.id, `<@${id}> I saw you tag me in <#${message.channel_id}>. I only answer in this channel, so message me here!`, [], undefined, [id]);
+	console.log("pointed to #ask-badger", { from: message.channel_id, messageId: message.id });
+}
+
+/** Whether this is the comment Discord sends right after its sender's forward. */
+async function commentsOnForward(message: DiscordMessage, token: string): Promise<boolean> {
+	const [previous] = await getRecentMessages(token, message.channel_id, message.id, 1).catch(() => []);
+	return Boolean(
+		previous && isForward(previous) && previous.author.id === message.author.id && sentAt(message.id) - sentAt(previous.id) < FORWARD_COMMENT_WITHIN_MS,
+	);
 }
 
 export default {
@@ -222,11 +264,58 @@ export default {
 			return Response.json(await (url.searchParams.has("cache") ? transcriptCache(env, videoId).get(videoId) : fetchTranscript(videoId)));
 		}
 
+		// Authenticated Streamable HTTP MCP bridge for Gemini CLI running inside the Sandbox VM.
+		const mcpMatch = /^\/internal\/mcp\/responder\/([^/]+)\/([^/]+)$/.exec(url.pathname);
+		if (mcpMatch && request.method === "POST") {
+			const messageId = decodeURIComponent(mcpMatch[1]);
+			const sessionId = decodeURIComponent(mcpMatch[2]);
+			if (!(await verifyMcpBridgeToken(env.DISCORD_BOT_TOKEN, sessionId, request.headers.get("authorization")))) {
+				return new Response("Unauthorized", { status: 401 });
+			}
+			const rpcBody = await request.json().catch(() => null);
+			if (!rpcBody) return new Response("Bad Request", { status: 400 });
+			const { found, response } = await responder(env, messageId).handleMcp(sessionId, rpcBody);
+			if (!found) return new Response("Session not found", { status: 404 });
+			if (response === null) return new Response(null, { status: 202 });
+			return Response.json(response);
+		}
+
+		// Authenticated Antigravity CLI Remote SSH OAuth sign-in inside the Sandbox VM (no API keys).
+		if ((url.pathname === "/internal/agy-auth/start" || url.pathname === "/internal/agy-auth/code") && request.method === "POST") {
+			const presented = request.headers.get("x-badger-internal") ?? "";
+			if (!safeEqual(presented, await sharedSecret(env.DISCORD_BOT_TOKEN, "internal agy auth"))) {
+				return new Response("Unauthorized", { status: 401 });
+			}
+			try {
+				if (url.pathname.endsWith("/start")) {
+					return Response.json(await startAgyLogin(env));
+				}
+				const body = (await request.json().catch(() => ({}))) as { code?: string };
+				return Response.json(await finishAgyLogin(env, String(body.code ?? "")));
+			} catch (error) {
+				return Response.json({ ok: false, error: error instanceof Error ? error.message : String(error) }, { status: 500 });
+			}
+		}
+
 		// A fixed, authenticated model probe; never posts to Discord or runs tools.
 		if (url.pathname === "/internal/model-check" && request.method === "POST") {
 			const presented = request.headers.get("x-badger-internal") ?? "";
 			if (!safeEqual(presented, await sharedSecret(env.DISCORD_BOT_TOKEN, "internal model check"))) {
 				return new Response("Unauthorized", { status: 401 });
+			}
+			if (await hasAgyAuth(env)) {
+				try {
+					const text = await askAgyCLI({
+						env,
+						instructions: "Reply with exactly OK.",
+						turns: [{ role: "user", text: "Connection check." }],
+						timeoutMs: 90_000,
+					});
+					return Response.json({ ok: true, backend: "agy-cli", model: (env as Env & { AGY_MODEL?: string }).AGY_MODEL ?? "gemini-4-neon-medium", text });
+				} catch (error) {
+					const code = error instanceof ChatGPTError ? error.code : "probe_failed";
+					return Response.json({ ok: false, backend: "agy-cli", code, error: error instanceof Error ? error.message : String(error) }, { status: 502 });
+				}
 			}
 			const plan = chatgptPlan(env);
 			if (url.searchParams.get("diagnostics") === "1") {
@@ -275,7 +364,7 @@ export default {
 				.catch(() => null);
 			const defaultReadChannels = await listeningChannels(env).catch(() => []);
 			const moderation = await mentionPermissionStatus(env).catch(() => ({ error: "Discord permission check failed" }));
-			return Response.json({ status, connectedAt, reconnectAttempts, health, execRoles, quietChannels, moderation, defaultReadChannels, memberMessaging: { tool: "dm_members", access: "exec", maxRecipientsPerRequest: 20, deliveryReceipts: true, replyMentions: "explicit-users-only", memberNames: "server-nickname-first" } });
+			return Response.json({ status, connectedAt, reconnectAttempts, health, backend: (await hasAgyAuth(env)) ? "agy-cli" : "chatgpt-plan", execRoles, quietChannels, moderation, defaultReadChannels, memberMessaging: { tool: "dm_members", access: "exec", maxRecipientsPerRequest: 20, deliveryReceipts: true, replyMentions: "explicit-users-only", memberNames: "server-nickname-first" } });
 		}
 
 		// Safe to expose: it only connects this bot, and does nothing when already connected.
@@ -283,7 +372,7 @@ export default {
 			return Response.json(await ensureConnected(env));
 		}
 
-		return new Response("Badger Bot is running. Mention it in Discord to ask a question.");
+		return new Response("Badge is running. Mention it in Discord to ask a question.");
 	},
 
 	async scheduled(_controller, env, ctx) {
@@ -299,11 +388,6 @@ export default {
 			activity(env)
 				.ensureScanned()
 				.catch((error) => console.error("activity scan check failed", error)),
-		);
-		ctx.waitUntil(
-			dailyReview(env)
-				.ensureScheduled()
-				.catch((error) => console.error("couldn't schedule the daily review", error)),
 		);
 		// Until done: links sessions saved before deletions were tracked, dropping those whose messages are gone.
 		ctx.waitUntil(

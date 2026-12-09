@@ -7,7 +7,7 @@ import { activity } from "./activity.ts";
 import { brain as brainStore } from "./brain.ts";
 import type { BrainSession } from "./brain-tools.ts";
 import { type ServerView, canSee, listChannels, readChannel, serverView } from "./channel-reader.ts";
-import { CLUB_INFO } from "./club-info.ts";
+import { clubInfo } from "./club-info.ts";
 import { hubHandbook, hubMeetings } from "./hub.ts";
 import { isDiscordFileUrl, readAttachmentUrl } from "./documents.ts";
 import { MAX_OPENED_IMAGES, isImageLink, openImage } from "./media.ts";
@@ -83,7 +83,7 @@ export function fileSystem(options: FileSystemOptions): FunctionTool[] {
 	const channelName = async (channelId: string) => (await view())?.channels.find((c) => c.id === channelId)?.name ?? "a thread or DM";
 
 	const root = [
-		"club/  club info, its meetings and events (live from the hub), and the member handbook",
+		"club/  the club as it is now, its meetings and events (live from the hub), and the member handbook",
 		"channels/  this server's channels; read one for its messages (to look through a lot of history at once, run search_messages from /tools)",
 		"memory/  what you remember (one file per memory)",
 		"sessions/  your past conversations: what was asked, looked up and answered",
@@ -106,7 +106,7 @@ export function fileSystem(options: FileSystemOptions): FunctionTool[] {
 		const q = query.toLowerCase();
 		switch (top) {
 			case "club":
-				return "info.md  club facts from the website\nmeetings.md  meetings and events from the hub, the only place the schedule is kept: the next two weeks, or from=/to= dates (YYYY-MM-DD)\nhandbook.md  the club's Handbook, live from the hub: how the club works, meetings, money, plans and decisions (always right)";
+				return "info.md  the club as it is now (live from the website and hub; always right)\nmeetings.md  meetings and events from the hub, the only place the schedule is kept: the next two weeks, or from=/to= dates (YYYY-MM-DD)\nhandbook.md  the club's Handbook, live from the hub: how the club works, meetings, money, plans and decisions (always right)";
 			case "channels":
 				return listChannels(env, message, query);
 			case "memory": {
@@ -195,7 +195,7 @@ export function fileSystem(options: FileSystemOptions): FunctionTool[] {
 		const name = rest.join("/");
 		switch (top) {
 			case "club":
-				if (/^info(\.md)?$/.test(name)) return CLUB_INFO;
+				if (/^info(\.md)?$/.test(name)) return clubInfo();
 				if (/^meetings(\.md)?$/.test(name)) return hubMeetings(env, message, exec, args.from, args.to);
 				if (/^handbook(\.md)?$/.test(name)) return hubHandbook(env, exec);
 				return "Files here: info.md, meetings.md, handbook.md.";

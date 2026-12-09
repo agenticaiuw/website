@@ -7,11 +7,13 @@ import { byCreation, isNewer, loadContext } from "./context.ts";
 import { dashboardTool } from "./dashboard.ts";
 import { type DiscordMessage, type FileUpload, displayName, fetchBotId, fetchBotUser, getMessage, reply, showTyping } from "./discord.ts";
 import { attachFileTool, loadDocuments } from "./documents.ts";
+import { type McpBridgeHook, askAgyCLI, hasAgyAuth } from "./agy-cli.ts";
+import { hubMcpTools } from "./hub.ts";
 import { searchMessagesTool } from "./channel-reader.ts";
 import { loadImages } from "./media.ts";
 import { memberTools } from "./members.ts";
 import { type Exchange, channelMemory } from "./memory.ts";
-import { deleteMessagesTool } from "./moderation.ts";
+import { deleteMessagesTool, discordAdminTool, pinMessagesTool } from "./moderation.ts";
 import { ChatGPTError, type FunctionTool, askChatGPT } from "./openai.ts";
 import { postingTools, previewPosts } from "./posting.ts";
 import { audienceOf, sendPrivatelyTool } from "./privacy.ts";
@@ -170,18 +172,25 @@ async function conversationFor(
 
 async function botName(token: string): Promise<string> {
 	const me = await fetchBotUser(token).catch(() => null);
-	return me?.global_name || me?.username || "Badger Bot";
+	return me?.global_name || me?.username || "Badge";
 }
 
 /**
- * Asks ChatGPT about a message that mentioned the bot (or followed up on a
- * conversation with it) and replies to it.
+ * Asks Badge (Gemini CLI in the Sandbox VM when configured, or ChatGPT fallback)
+ * about a message that mentioned the bot (or followed up on a conversation with it)
+ * and replies to it.
+ * Returns the IDs of the reply's messages, or none if it stayed quiet.
  */
-export async function answerMention(message: DiscordMessage, botRoleId: string | null, env: Env, options: { followUp: boolean; ambient?: boolean }): Promise<void> {
+export async function answerMention(
+	message: DiscordMessage,
+	botRoleId: string | null,
+	env: Env,
+	options: { followUp: boolean; ambient?: boolean; mcp?: McpBridgeHook },
+): Promise<string[]> {
 	const token = env.DISCORD_BOT_TOKEN;
 	const botId = await fetchBotId(token);
 	// Discord's typing indicator lasts about 10 seconds; answers can take longer.
-	const typing = () => options.ambient ? Promise.resolve() : showTyping(token, message.channel_id).catch(() => {});
+	const typing = () => showTyping(token, message.channel_id).catch(() => {});
 	await typing();
 	const keepTyping = setInterval(typing, 8_000);
 
@@ -223,6 +232,7 @@ export async function answerMention(message: DiscordMessage, botRoleId: string |
 		const actions = [
 			attachFileTool(outbox),
 			searchMessagesTool(env, message),
+			...hubMcpTools(env, message),
 			...(access === "exec"
 				? [
 						...(posting?.tools ?? []),
@@ -230,6 +240,8 @@ export async function answerMention(message: DiscordMessage, botRoleId: string |
 						known.quietChannels,
 						...memberTools(env, message.guild_id ?? ""),
 						deleteMessagesTool(env, message, asker),
+						pinMessagesTool(env, message, asker),
+						discordAdminTool(env, message, asker),
 						sendPrivatelyTool(env, message, asker, privately),
 						dmMembersTool(env, message, asker, memory),
 						replyMentionTool(env, message, allowedReplyMentions),
@@ -240,29 +252,44 @@ export async function answerMention(message: DiscordMessage, botRoleId: string |
 					]
 				: []),
 		];
-		text = await askChatGPT({
-			usageGate: chatgptPlan(env),
-			accessToken: await chatgptPlan(env).getAccessToken(),
-			model: env.OPENAI_MODEL,
-			reasoningEffort: env.OPENAI_REASONING_EFFORT,
-			instructions: (prompt = instructions(await botName(token), {
-				webSearch,
-				followUp: options.followUp,
-				ambient: options.ambient,
-				access,
-				asker,
-				rules: standing.rules,
-				agentSkills: standing.agentSkills,
-				audience,
-				...(posting && { posting: { pending } }),
-			})),
-			turns,
+		const builtPrompt = (prompt = instructions(await botName(token), {
 			webSearch,
-			functions: traced(fileSystem({ env, message, access, brain: known, vm, actions, oldestShown: conversation.oldestId, openedImages }), calls),
-			timeoutMs: vm ? VM_ANSWER_TIMEOUT_MS : ANSWER_TIMEOUT_MS,
-			outcome,
-			openedImages,
-		});
+			followUp: options.followUp,
+			ambient: options.ambient,
+			access,
+			asker,
+			rules: standing.rules,
+			agentSkills: standing.agentSkills,
+			audience,
+			...(posting && { posting: { pending } }),
+		}));
+		const vfsTools = fileSystem({ env, message, access, brain: known, vm, actions, oldestShown: conversation.oldestId, openedImages });
+		const vfsNames = new Set(vfsTools.map((t) => t.name));
+		const directActions = actions.filter((a) => !vfsNames.has(a.name));
+		const tracedTools = traced([...vfsTools, ...directActions], calls);
+		const timeoutMs = vm ? VM_ANSWER_TIMEOUT_MS : ANSWER_TIMEOUT_MS;
+		text = (await hasAgyAuth(env))
+			? await askAgyCLI({
+					env,
+					instructions: builtPrompt,
+					turns,
+					functions: tracedTools,
+					timeoutMs,
+					mcp: options.mcp,
+				})
+			: await askChatGPT({
+					usageGate: chatgptPlan(env),
+					accessToken: await chatgptPlan(env).getAccessToken(),
+					model: env.OPENAI_MODEL,
+					reasoningEffort: env.OPENAI_REASONING_EFFORT,
+					instructions: builtPrompt,
+					turns,
+					webSearch,
+					functions: tracedTools,
+					timeoutMs,
+					outcome,
+					openedImages,
+				});
 		const attached = outbox.length + (vm?.attachments.length ?? 0) > 0;
 		// Work happened even if no text came back, so remember the exchange for "continue".
 		answered = Boolean(text || posting?.state.proposed || posting?.state.sent || attached || calls.length);
@@ -297,7 +324,7 @@ export async function answerMention(message: DiscordMessage, botRoleId: string |
 	if (options.followUp && !acted && text.trim().toLowerCase().replace(/[.!]$/, "") === NO_REPLY) {
 		console.log(readFailed ? "read attempt failed without reply" : "read without reply", { messageId: message.id, channel: message.channel_id, ambient: Boolean(options.ambient) });
 		await vm?.finish();
-		return;
+		return [];
 	}
 	// They deleted their message while the answer was being written: don't
 	// post it, and forget anything saved along the way (memories, say).
@@ -305,7 +332,7 @@ export async function answerMention(message: DiscordMessage, botRoleId: string |
 		console.log("question deleted before the answer", { messageId: message.id });
 		await forgetDeleted(env, message.channel_id, [message.id]);
 		await vm?.finish();
-		return;
+		return [];
 	}
 	text = withRequestedMentions(text, allowedReplyMentions);
 	const answerIds = await reply(token, message, text, files, [...allowedReplyMentions]).catch(async (error) => {
@@ -344,4 +371,5 @@ export async function answerMention(message: DiscordMessage, botRoleId: string |
 		.catch((error) => console.error("couldn't save the answer trace", error));
 	// After replying, so nobody waits on it: keep the VM's files and refresh the agent skill index.
 	await vm?.finish();
+	return answerIds;
 }

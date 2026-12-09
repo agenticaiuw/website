@@ -42,7 +42,8 @@ export default defineConfig({
 			ClubDrive: exports.durableObject({ storage: "sqlite" }),
 			Brain: exports.durableObject({ storage: "sqlite" }),
 			Activity: exports.durableObject({ storage: "sqlite" }),
-			DailyReview: exports.durableObject({ storage: "sqlite" }),
+			// The once-a-day read-through, removed for now; this deletes it and its storage.
+			DailyReview: exports.durableObject({ state: "deleted" }),
 			Sandbox: exports.durableObject({ storage: "sqlite", container: workspace }),
 			// A short-lived test object; this deletes it and its storage.
 			TranscriptFetcher: exports.durableObject({ state: "deleted" }),
@@ -61,8 +62,6 @@ export default defineConfig({
 			BRAIN: bindings.durableObject({ worker: "badger-bot", exportName: "Brain" }),
 			// Message counts per member, for execs' activity view.
 			ACTIVITY: bindings.durableObject({ worker: "badger-bot", exportName: "Activity" }),
-			// Once a day, reads new messages and replies where it clearly helps.
-			DAILY_REVIEW: bindings.durableObject({ worker: "badger-bot", exportName: "DailyReview" }),
 			SANDBOX: bindings.durableObject({ worker: "badger-bot", exportName: "Sandbox" }),
 			// The VM's /workspace, saved between sessions.
 			WORKSPACE_BUCKET: bindings.r2({ name: "badger-workspace" }),
@@ -73,9 +72,9 @@ export default defineConfig({
 			DISCORD_BOT_TOKEN: bindings.secret(),
 			// Signs the bot's reads of the hub (its meetings); the hub has the same value as BADGER_TOKEN.
 			HUB_TOKEN: bindings.secret(),
-			// The optional CHATGPT_CREDENTIALS secret (written by `npm run signin`)
-			// seeds CHATGPT_PLAN; it isn't declared so the bot can deploy before sign-in.
+			// Antigravity CLI (`agy`) runs inside the Sandbox VM using account OAuth (no API keys).
 			PUBLIC_URL: bindings.text(publicUrl),
+			AGY_MODEL: bindings.text("gemini-4-neon-medium"),
 			OPENAI_MODEL: bindings.text("gpt-6-astra"),
 			OPENAI_REASONING_EFFORT: bindings.text("low"),
 			// "on" lets the model search the web when a question needs current information.

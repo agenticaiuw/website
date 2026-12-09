@@ -31,7 +31,7 @@ function fixture(){
   }
   if(path==='/users/@me/channels') {if(s.blocked.has(body.recipient_id))return Response.json({code:50007},{status:403});return Response.json({id:'dm-'+body.recipient_id});}
   if(path.endsWith('/messages')) {const id=path.split('/')[2].replace('dm-','');if(s.unknown.has(id))throw new Error('network disconnected');s.sent.push({id,body});return Response.json({id:'888888888888888888'});}
-  if(path===`/channels/${ch}`) return Response.json({id:ch,type:s.channelType,permission_overwrites:[]});
+  if(path===`/channels/${ch}`) return Response.json({id:ch,type:s.channelType,name:'ask-badger',permission_overwrites:[]});
   throw new Error('unexpected '+path);
  };
  const st=storage(); const memory=new ChannelMemory({storage:st},env);

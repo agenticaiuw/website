@@ -13,6 +13,14 @@ const CLEANUP_EVERY_MS = 24 * 60 * 60_000;
 const DRAFTS_KEEP_MS = 30 * 60_000;
 /** Deleted messages are remembered this long, so an answer still being written doesn't save them again. */
 const DELETED_KEEP_MS = 60 * 60_000;
+/** A queued answer still unfinished after this long has died (answers that use the VM take up to 10 minutes). */
+const ANSWER_STALE_MS = 13 * 60_000;
+
+/** A message waiting for (or getting) an answer. */
+interface Queued {
+	id: string;
+	at: number;
+}
 
 export interface DmDelivery {
 	status: "pending" | "sent" | "failed" | "unknown";
@@ -153,6 +161,39 @@ export class ChannelMemory extends DurableObject<Env> {
 		if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + CLEANUP_EVERY_MS);
 	}
 
+	/**
+	 * One answer at a time for each person here, oldest message first. Queued
+	 * when the message is taken up; answerDone when it's answered or skipped.
+	 */
+	async queueAnswer(userId: string, messageId: string, now = Date.now()): Promise<void> {
+		const queue = (await this.queued(userId, now)).filter((q) => q.id !== messageId);
+		queue.push({ id: messageId, at: now });
+		await this.ctx.storage.put(`queue:${userId}`, queue);
+		if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(now + CLEANUP_EVERY_MS);
+	}
+
+	/** Whether an earlier message of theirs here is still waiting for its answer. */
+	async answerAhead(userId: string, messageId: string, now = Date.now()): Promise<boolean> {
+		return (await this.queued(userId, now)).some((q) => BigInt(q.id) < BigInt(messageId));
+	}
+
+	/** `repliedAt` is when the reply was posted, if one was. */
+	async answerDone(userId: string, messageId: string, repliedAt?: number, now = Date.now()): Promise<void> {
+		const queue = (await this.queued(userId, now)).filter((q) => q.id !== messageId);
+		if (queue.length) await this.ctx.storage.put(`queue:${userId}`, queue);
+		else await this.ctx.storage.delete(`queue:${userId}`);
+		if (repliedAt && repliedAt > (await this.lastReplyTo(userId))) await this.ctx.storage.put(`replied:${userId}`, repliedAt);
+	}
+
+	/** When Badger last posted a reply to them here (0 if not in the last day). */
+	async lastReplyTo(userId: string): Promise<number> {
+		return (await this.ctx.storage.get<number>(`replied:${userId}`)) ?? 0;
+	}
+
+	private async queued(userId: string, now: number): Promise<Queued[]> {
+		return ((await this.ctx.storage.get<Queued[]>(`queue:${userId}`)) ?? []).filter((q) => now - q.at < ANSWER_STALE_MS);
+	}
+
 	/** Daily: forget conversations older than a week. */
 	async alarm(): Promise<void> {
 		const cutoff = Date.now() - KEEP_FOR_MS;
@@ -171,9 +212,16 @@ export class ChannelMemory extends DurableObject<Env> {
 		const deliveries = await this.ctx.storage.list<DmDelivery>({ prefix: "dm:" });
 		const oldDeliveries = [...deliveries].filter(([, delivery]) => delivery.at < cutoff).map(([key]) => key);
 		keys.push(...oldDeliveries);
+		const queues = await this.ctx.storage.list<Queued[]>({ prefix: "queue:" });
+		const emptied = [...queues].filter(([, queue]) => queue.every((q) => Date.now() - q.at >= ANSWER_STALE_MS)).map(([key]) => key);
+		keys.push(...emptied);
+		const replies = await this.ctx.storage.list<number>({ prefix: "replied:" });
+		const oldReplies = [...replies].filter(([, at]) => Date.now() - at >= CLEANUP_EVERY_MS).map(([key]) => key);
+		keys.push(...oldReplies);
 		for (let i = 0; i < keys.length; i += 128) await this.ctx.storage.delete(keys.slice(i, i + 128));
 		const remaining =
-			exchanges.size - stale.length + talking.size - ended.length + drafts.size - expired.length + deleted.size - lapsed.length + deliveries.size - oldDeliveries.length;
+			exchanges.size - stale.length + talking.size - ended.length + drafts.size - expired.length + deleted.size - lapsed.length + deliveries.size - oldDeliveries.length +
+			queues.size - emptied.length + replies.size - oldReplies.length;
 		if (remaining > 0) await this.ctx.storage.setAlarm(Date.now() + CLEANUP_EVERY_MS);
 		else await this.ctx.storage.deleteAll();
 	}

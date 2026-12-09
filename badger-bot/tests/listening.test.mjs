@@ -50,7 +50,7 @@ test('only actual ask-badger channel in club guild opts in; bot messages exclude
 });
 test('ambient prompt permits silence and does not pretend user is a recent follow-up',()=>{
  const prompt=instructions('Badger',{webSearch:false,followUp:true,ambient:true,access:'member',asker:'Student',rules:'',agentSkills:''});
- assert.ok(prompt.includes('#ask-badger'));assert.ok(prompt.includes(NO_REPLY));assert.ok(prompt.includes('Badger try again'));assert.ok(!prompt.includes("someone you were just talking with"));
+ assert.ok(prompt.includes('#ask-badge'));assert.ok(prompt.includes(NO_REPLY));assert.ok(prompt.includes('Badge try again'));assert.ok(!prompt.includes("someone you were just talking with"));
 });
 test('ordinary follow-up prompt remains unchanged',()=>{
  const prompt=instructions('Badger',{webSearch:false,followUp:true,access:'member',asker:'Student',rules:'',agentSkills:''});

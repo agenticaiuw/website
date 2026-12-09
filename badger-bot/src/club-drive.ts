@@ -1,7 +1,9 @@
 import { DurableObject } from "cloudflare:workers";
 import type { Access } from "./access.ts";
+import { askAgyCLI, hasAgyAuth } from "./agy-cli.ts";
 import { chatgptPlan } from "./chatgpt-plan.ts";
 import { type DriveEntry, type DriveKind, readEntry, walkDrive } from "./drive.ts";
+import { clubInfo } from "./club-info.ts";
 import { handbookInstructions, notesInstructions, parseNotes } from "./drive-notes.ts";
 import { ChatGPTError, askChatGPT } from "./openai.ts";
 
@@ -61,6 +63,11 @@ const KIND_LABELS: Record<DriveKind, string> = {
 async function sha256(text: string): Promise<string> {
 	const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
 	return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** Files in the Drive's Archive folder: kept as history, never used as current facts. */
+export function isArchived(path: string): boolean {
+	return /^archive\//i.test(path);
 }
 
 function today(): string {
@@ -133,6 +140,7 @@ export class ClubDrive extends DurableObject<Env> {
 			listedAt: listedAt ? new Date(listedAt).toISOString() : null,
 			handbookAt: handbookAt ? new Date(handbookAt).toISOString() : null,
 			handbookCharacters: (this.meta("handbook") ?? "").length,
+			listError: this.meta("list_error") || null,
 		};
 	}
 
@@ -195,7 +203,15 @@ export class ClubDrive extends DurableObject<Env> {
 		const now = Date.now();
 		const listedAt = Number(this.meta("listed_at") ?? 0);
 		if (now - listedAt >= SYNC_EVERY_MS) {
-			await this.list();
+			try {
+				await this.list();
+				this.setMeta("list_error", "");
+			} catch (error) {
+				// Keep working from the files already read (notes, handbook), and list again next hour.
+				console.error("drive listing failed", error);
+				this.setMeta("list_error", String(error));
+				this.setMeta("listed_at", now);
+			}
 			return now;
 		}
 		const unread = this.sql.exec<FileRow>("SELECT * FROM files WHERE needs_read = 1 LIMIT ?", READS_PER_STEP).toArray();
@@ -284,25 +300,34 @@ export class ClubDrive extends DurableObject<Env> {
 
 	/** Has the model write each file's member-safe notes. Returns false if any failed. */
 	private async writeNotes(rows: FileRow[]): Promise<boolean> {
-		const accessToken = await chatgptPlan(this.env).getAccessToken();
+		const useAgy = await hasAgyAuth(this.env);
+		const accessToken = useAgy ? "" : await chatgptPlan(this.env).getAccessToken();
 		const results = await Promise.allSettled(
 			rows.map(async (row) => {
 				const text = row.text ?? "";
-				const reply = await askChatGPT({
-					usageGate: chatgptPlan(this.env),
-					accessToken,
-					model: this.env.OPENAI_MODEL,
-					reasoningEffort: NOTES_EFFORT,
-					instructions: notesInstructions(),
-					turns: [
-						{
-							role: "user",
-							text: `File: ${row.path}\nType: ${KIND_LABELS[row.kind]}\nLast modified: ${row.modified}\nLink: ${row.url}\n\n${text.slice(0, MAX_NOTES_INPUT_CHARS)}${text.length > MAX_NOTES_INPUT_CHARS ? "\n[Cut off here.]" : ""}`,
-						},
-					],
-					webSearch: false,
-					timeoutMs: MODEL_TIMEOUT_MS,
-				});
+				const turns = [
+					{
+						role: "user" as const,
+						text: `File: ${row.path}\nType: ${KIND_LABELS[row.kind]}\nLast modified: ${row.modified}\nLink: ${row.url}\n\n${text.slice(0, MAX_NOTES_INPUT_CHARS)}${text.length > MAX_NOTES_INPUT_CHARS ? "\n[Cut off here.]" : ""}`,
+					},
+				];
+				const reply = useAgy
+					? await askAgyCLI({
+							env: this.env,
+							instructions: notesInstructions(),
+							turns,
+							timeoutMs: MODEL_TIMEOUT_MS,
+						})
+					: await askChatGPT({
+							usageGate: chatgptPlan(this.env),
+							accessToken,
+							model: this.env.OPENAI_MODEL,
+							reasoningEffort: NOTES_EFFORT,
+							instructions: notesInstructions(),
+							turns,
+							webSearch: false,
+							timeoutMs: MODEL_TIMEOUT_MS,
+						});
 				const { description, notes } = parseNotes(reply);
 				this.sql.exec(
 					"UPDATE files SET description = ?, member_notes = ?, notes_hash = ?, note_failures = 0 WHERE id = ? AND hash = ?",
@@ -325,30 +350,42 @@ export class ClubDrive extends DurableObject<Env> {
 		return results.every((result) => result.status === "fulfilled");
 	}
 
-	/** The member notes the handbook is built from, and a fingerprint to tell when they change. */
+	/**
+	 * What the handbook is built from: the club's current facts, then the member notes
+	 * of every file outside Archive. The fingerprint changes when either does.
+	 */
 	private async handbookSource(): Promise<{ text: string; files: number; fingerprint: string }> {
 		const rows = this.sql
 			.exec<Pick<FileRow, "path" | "modified" | "member_notes">>(
 				"SELECT path, modified, member_notes FROM files WHERE member_notes != '' ORDER BY path",
 			)
-			.toArray();
-		const text = rows.map((row) => `## From ${row.path} (last modified ${row.modified})\n${row.member_notes}`).join("\n\n");
+			.toArray()
+			.filter((row) => !isArchived(row.path));
+		const notes = rows.map((row) => `## From ${row.path} (last modified ${row.modified})\n${row.member_notes}`).join("\n\n");
+		const text = notes && `# CURRENT FACTS (always right)\n${await clubInfo()}\n\n# NOTES FROM DRIVE FILES\n${notes}`;
 		return { text, files: rows.length, fingerprint: await sha256(text) };
 	}
 
 	private async writeHandbook(notes: string, files: number): Promise<void> {
 		let handbook = "";
 		if (notes) {
-			handbook = await askChatGPT({
-				usageGate: chatgptPlan(this.env),
-				accessToken: await chatgptPlan(this.env).getAccessToken(),
-				model: this.env.OPENAI_MODEL,
-				reasoningEffort: NOTES_EFFORT,
-				instructions: handbookInstructions(today()),
-				turns: [{ role: "user", text: notes }],
-				webSearch: false,
-				timeoutMs: MODEL_TIMEOUT_MS,
-			});
+			handbook = (await hasAgyAuth(this.env))
+				? await askAgyCLI({
+						env: this.env,
+						instructions: handbookInstructions(today()),
+						turns: [{ role: "user", text: notes }],
+						timeoutMs: MODEL_TIMEOUT_MS,
+					})
+				: await askChatGPT({
+						usageGate: chatgptPlan(this.env),
+						accessToken: await chatgptPlan(this.env).getAccessToken(),
+						model: this.env.OPENAI_MODEL,
+						reasoningEffort: NOTES_EFFORT,
+						instructions: handbookInstructions(today()),
+						turns: [{ role: "user", text: notes }],
+						webSearch: false,
+						timeoutMs: MODEL_TIMEOUT_MS,
+					});
 			if (!handbook) throw new Error("the model wrote an empty handbook");
 		}
 		this.setMeta("handbook", handbook.slice(0, MAX_HANDBOOK_CHARS));

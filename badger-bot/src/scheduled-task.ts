@@ -4,8 +4,9 @@
 import { accessFor } from "./access.ts";
 import type { JobRow } from "./brain.ts";
 import { brainSession } from "./brain-tools.ts";
+import { askAgyCLI, hasAgyAuth } from "./agy-cli.ts";
 import { chatgptPlan } from "./chatgpt-plan.ts";
-import { type DiscordMessage, fetchGuildMember, postMessage } from "./discord.ts";
+import { type DiscordMessage, POSTING_CHANNEL_NAME, canPostIn, fetchGuildMember, postMessage } from "./discord.ts";
 import { askChatGPT } from "./openai.ts";
 import { SKIP_POST, taskInstructions } from "./prompt.ts";
 import { fileSystem } from "./vfs.ts";
@@ -14,6 +15,7 @@ const TASK_TIMEOUT_MS = 5 * 60_000;
 
 export async function runJob(env: Env, job: JobRow): Promise<string> {
 	const token = env.DISCORD_BOT_TOKEN;
+	if (!(await canPostIn(token, job.channel_id))) return `skipped: Badge only posts in #${POSTING_CHANNEL_NAME}, and #${job.channel_name} is read-only for it`;
 	const member = await fetchGuildMember(token, job.guild_id, job.created_by_id).catch(() => null);
 	if (!member) return "skipped: whoever set it up isn't in the server anymore";
 	// Stands in for a message from the exec who set it up, in the target channel.
@@ -33,18 +35,27 @@ export async function runJob(env: Env, job: JobRow): Promise<string> {
 		const brain = brainSession(env, asker, access, job.created_by_name);
 		const { rules } = await brain.context();
 		const webSearch = env.WEB_SEARCH === "on";
-		text = await askChatGPT({
-			usageGate: chatgptPlan(env),
-			accessToken: await chatgptPlan(env).getAccessToken(),
-			model: env.OPENAI_MODEL,
-			reasoningEffort: env.OPENAI_REASONING_EFFORT,
-			instructions: taskInstructions({ creator: job.created_by_name, channelName: job.channel_name, rules, webSearch }),
-			turns: [{ role: "user", text: `Instructions for this scheduled post:\n${job.content}` }],
-			webSearch,
-			// Look-ups only (ls and read): a scheduled post can't change anything.
-			functions: fileSystem({ env, message: asker, access, brain, vm: null, actions: [], oldestShown: "", readOnly: true }),
-			timeoutMs: TASK_TIMEOUT_MS,
-		});
+		const builtInstructions = taskInstructions({ creator: job.created_by_name, channelName: job.channel_name, rules, webSearch });
+		const turns = [{ role: "user" as const, text: `Instructions for this scheduled post:\n${job.content}` }];
+		text = (await hasAgyAuth(env))
+			? await askAgyCLI({
+					env,
+					instructions: builtInstructions,
+					turns,
+					timeoutMs: TASK_TIMEOUT_MS,
+				})
+			: await askChatGPT({
+					usageGate: chatgptPlan(env),
+					accessToken: await chatgptPlan(env).getAccessToken(),
+					model: env.OPENAI_MODEL,
+					reasoningEffort: env.OPENAI_REASONING_EFFORT,
+					instructions: builtInstructions,
+					turns,
+					webSearch,
+					// Look-ups only (ls and read): a scheduled post can't change anything.
+					functions: fileSystem({ env, message: asker, access, brain, vm: null, actions: [], oldestShown: "", readOnly: true }),
+					timeoutMs: TASK_TIMEOUT_MS,
+				});
 		if (!text || text.trim().replace(/[.!]$/, "").toLowerCase() === SKIP_POST) return "skipped: nothing to post this time";
 	}
 	const ids = await postMessage(token, job.channel_id, text, { allowPings: job.allow_pings === 1 });
