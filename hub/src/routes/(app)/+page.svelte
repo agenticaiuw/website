@@ -30,8 +30,7 @@
 	sub={openCount ? `${openCount} open task${openCount === 1 ? '' : 's'}${overdueCount ? `, ${overdueCount} overdue` : ''}` : undefined}
 >
 	{#snippet actions()}
-		<button type="button" class="btn" aria-haspopup="dialog" aria-controls="new-doc" use:opensDialog={'new-doc'}>New document</button>
-		<a class="btn primary" href="/tasks/new">New task</a>
+		<button type="button" class="btn primary" aria-haspopup="dialog" aria-controls="new-doc" use:opensDialog={'new-doc'}>New document</button>
 	{/snippet}
 </PageHead>
 
@@ -63,11 +62,11 @@
 				<div class="live-main">
 					<span class="live-pill"><span class="live-dot" aria-hidden="true"></span>{lm.startingSoon ? 'Starting soon' : 'Happening now'}</span>
 					<h2><a href="/meetings/{lm.id}">{lm.title}</a></h2>
-					<div class="live-meta">
-						{#if lm.time}<span>{formatTimeRange(lm.time, lm.end_time)}</span>{/if}
-						{#if lm.location}<span class="muted">{lm.location}</span>{/if}
-						{#if lm.host_name}<span class="hint">{lm.host_name}</span>{/if}
-					</div>
+					<dl class="meta-list live-dl">
+						{#if lm.time}<dt>Time</dt><dd>{formatTimeRange(lm.time, lm.end_time)}</dd>{/if}
+						{#if lm.location}<dt>Location</dt><dd>{lm.location}</dd>{/if}
+						{#if lm.host_name}<dt>Host</dt><dd>{lm.host_name}</dd>{/if}
+					</dl>
 				</div>
 				<div class="live-actions">
 					<a class="btn primary" href="/meetings/{lm.id}">Open meeting →</a>
@@ -141,7 +140,7 @@
 			</div>
 			<ul class="dec-mini">
 				{#each data.activeDecisions as d (d.id)}
-					<li><a href="/decisions/{d.id}"><span>{d.title}</span><span class="hint"><span class="pill" class:done={d.status === 'active'} class:overdue={d.status === 'rejected'}>{statusLabel(d.status)}</span> {scopeLabel(d)}{d.owner_name ? ` · ${d.owner_name}` : ''}</span></a></li>
+					<li><a href="/decisions/{d.id}"><span>{d.title}</span><span class="dec-sub"><span class="pill" class:done={d.status === 'active'} class:overdue={d.status === 'rejected'}>{statusLabel(d.status)}</span><span class="hint">{scopeLabel(d)}</span></span></a></li>
 				{/each}
 			</ul>
 		{/if}
@@ -178,7 +177,9 @@
 	.live-main h2 { margin: 0; font-size: clamp(1.3rem, 2.2vw, 1.7rem); line-height: 1.2; }
 	.live-main h2 a { color: var(--fg); text-decoration: none; }
 	.live-main h2 a:hover { text-decoration: underline; }
-	.live-meta, .live-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+	.live-dl { flex: none; margin-top: 4px; gap: 3px 12px; font-size: 13.5px; }
+	.live-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+	.dec-sub { display: inline-flex; align-items: center; gap: 8px; margin-top: 3px; }
 	.ci-on { border-color: var(--good); color: var(--good); }
 	.rail-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 22px 0 8px; }
 	.dec-mini { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }

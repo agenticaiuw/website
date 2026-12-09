@@ -13,12 +13,11 @@
 	import MeetingCall, { type CallPeerSummary } from '$lib/components/MeetingCall.svelte';
 	import MeetingFiles from '$lib/components/MeetingFiles.svelte';
 	import MemberSelect from '$lib/components/MemberSelect.svelte';
-	import PageHead from '$lib/components/PageHead.svelte';
 	import TaskList from '$lib/components/TaskList.svelte';
 	import WhenInput from '$lib/components/WhenInput.svelte';
 	import { formatDate, formatTimeRange } from '$lib/dates';
 	import { formatVoteSummary, scopeLabel, statusLabel } from '$lib/decisions';
-	import { attendanceLabel, meetingTeams, STATUSES } from '$lib/meetings';
+	import { attendanceLabel, meetingTeams, STATUSES, teamNames, titleMentionsTeam } from '$lib/meetings';
 	import { netIds } from '$lib/ui';
 	import type { PageData } from './$types';
 
@@ -41,7 +40,10 @@
 	type View = (typeof TABS)[number][0];
 	let view = $derived<View>(data.selectedView);
 	let presenting = $state(false), presentSize = $state(1.3), agendaRef = $state<MeetingAgenda | null>(null);
+	let agendaMode = $state<'before' | 'during'>('before'), saveStatus = $state<'idle' | 'saving' | 'saved' | 'error'>('idle'), savedAt = $state('');
 	let callOpen = $state(false), callPeers = $state<CallPeerSummary[]>([]), callCount = $state(0);
+	const scopeText = $derived(m.all_leads ? 'All Leads' : m.kind === 'event' ? 'Club event' : teamNames(m));
+	const showTeamMeta = $derived(!!scopeText && !titleMentionsTeam(m.title, scopeText, !!m.all_leads));
 
 	let summaryOpen = $state(false), summaryText = $state(''), summaryStatus = $state<'idle' | 'saving' | 'saved' | 'error'>('idle');
 	let summaryTimer: ReturnType<typeof setTimeout> | null = null, hydratedId = $state(0);
@@ -136,29 +138,45 @@
 
 {#snippet tabNav(extraClass = '')}
 	<!-- svelte-ignore a11y_no_noninteractive_element_to_interactive_role -->
-	<nav class="seg meeting-tabs {extraClass}" role="tablist" aria-label="Meeting views" bind:this={tabList}>
+	<nav class="mt-tabs {extraClass}" role="tablist" aria-label="Meeting views" bind:this={tabList}>
 		{#each TABS as [val, tabId, panel, label], i}
 			<a id={tabId} role="tab" aria-controls={panel} aria-selected={view === val} tabindex={view === val ? 0 : -1} href={val === 'meeting' ? `/meetings/${m.id}` : `/meetings/${m.id}?view=${val}`} onclick={(e) => select(val, e)} onkeydown={(e) => key(e, i)}>{label}</a>
 		{/each}
 	</nav>
 {/snippet}
 
-<PageHead eyebrow={m.all_leads ? 'All Leads' : m.kind === 'event' ? 'Club event' : ''} title={m.title}>
-	{#snippet sub()}
-		{formatDate(m.date, today)}{#if m.time}{`, ${formatTimeRange(m.time, m.end_time)}`}{/if}{#if m.location}{` · ${m.location}`}{/if}{#if m.host_id && m.host_name}{' · '}<a href="/people/{m.host_id}">{m.host_name}</a>{/if}{#if m.all_leads}{' · '}<a href="/teams/leads">All Leads</a>{:else if meetingTeams(m).length}{' · '}{#each meetingTeams(m) as t, i}{#if i}, {/if}<a href="/teams/{t.id}">{t.name}</a>{/each}{/if}
-	{/snippet}
-	{#snippet actions()}
-		{#if !callOpen && (!data.ended || callCount > 0)}
-			<button type="button" class="btn" class:primary={data.started || callCount > 0} onclick={() => (callOpen = true)}>
-				{#if callCount > 0}<span class="call-dot" aria-hidden="true"></span>Join call ({callCount}){:else}Join call{/if}
-			</button>
+<header class="detail-head">
+	<div class="detail-head-main">
+		<h1>{m.title}</h1>
+		{#if (!callOpen && (!data.ended || callCount > 0)) || data.editable}
+			<div class="actions">
+				{#if !callOpen && (!data.ended || callCount > 0)}
+					<button type="button" class="btn small" class:primary={data.started || callCount > 0} onclick={() => (callOpen = true)}>
+						{#if callCount > 0}<span class="call-dot" aria-hidden="true"></span>Join call ({callCount}){:else}Join call{/if}
+					</button>
+				{/if}
+				{#if data.editable}
+					{#if m.date >= today}<form method="post" action="/meetings/{m.id}?/announce" class="inline" data-confirm="Email everyone on this meeting now?"><button class="btn small">Email everyone</button></form>{/if}
+					<a class="btn small" href="/meetings/{m.id}/edit">Edit</a>
+				{/if}
+			</div>
 		{/if}
-		{#if data.editable}
-			{#if m.date >= today}<form method="post" action="/meetings/{m.id}?/announce" class="inline" data-confirm="Email everyone on this meeting now?"><button class="btn">Email everyone</button></form>{/if}
-			<a class="btn" href="/meetings/{m.id}/edit">Edit</a>
+	</div>
+	<dl class="meta-list">
+		<dt>Date</dt><dd>{formatDate(m.date, today)}</dd>
+		{#if m.time}<dt>Time</dt><dd>{formatTimeRange(m.time, m.end_time)}</dd>{/if}
+		{#if m.location}<dt>Location</dt><dd>{m.location}</dd>{/if}
+		{#if m.host_id && m.host_name}<dt>Host</dt><dd><a href="/people/{m.host_id}">{m.host_name}</a></dd>{/if}
+		{#if showTeamMeta}
+			<dt>{m.kind === 'event' ? 'Type' : 'Team'}</dt>
+			<dd>
+				{#if m.all_leads}<a href="/teams/leads">All Leads</a>
+				{:else if m.kind === 'event'}Club event
+				{:else}{#each meetingTeams(m) as t, i}{#if i}, {/if}<a href="/teams/{t.id}">{t.name}</a>{/each}{/if}
+			</dd>
 		{/if}
-	{/snippet}
-</PageHead>
+	</dl>
+</header>
 
 <MeetingCall meetingId={m.id} meetingTitle={m.title} viewerName={v.name} initialPeers={callPeers} bind:open={callOpen} onCountChange={(n) => (callCount = n)} />
 
@@ -187,7 +205,21 @@
 			</div>
 		</header>
 	{:else}
-		{@render tabNav()}
+		<div class="mt-bar">
+			{@render tabNav()}
+			{#if view === 'meeting'}
+				<div class="mt-bar-tools">
+					{#if saveStatus === 'saving'}<span class="hint">Saving…</span>
+					{:else if saveStatus === 'saved'}<span class="hint">Saved {savedAt}</span>
+					{:else if saveStatus === 'error'}<button type="button" class="link-btn small" style="color:var(--danger)" onclick={() => agendaRef?.retrySave()}>Retry save</button>{/if}
+					<div class="mt-mode" role="group" aria-label="Writing mode">
+						<button type="button" class:on={agendaMode === 'before'} aria-pressed={agendaMode === 'before'} onclick={() => (agendaMode = 'before')}>Agenda</button>
+						<button type="button" class:on={agendaMode === 'during'} class:notes={agendaMode === 'during'} aria-pressed={agendaMode === 'during'} onclick={() => (agendaMode = 'during')}>Notes</button>
+					</div>
+					<button type="button" class="btn small ghost" onclick={() => agendaRef?.startPresent()}>Present</button>
+				</div>
+			{/if}
+		</div>
 	{/if}
 
 	<div class:present-stage={presenting}>
@@ -195,7 +227,7 @@
 			{#key m.id}
 				<div class:grid-2={hasAside && !presenting} class:wide-left={hasAside && !presenting}>
 					<div class="stack">
-						<MeetingAgenda bind:this={agendaRef} bind:presenting {presentSize} {m} content={data.content} revisions={data.summary} updates={data.updates} started={data.started} ended={data.ended} zone={data.zone} viewerId={v.id} canEditUpdates={data.editable} mayWriteUpdate={data.mayUpdate} requestsUpdates={data.requestsUpdates} {roster} {actionPeople} defaultDue={data.defaultDue} liveState={data.liveState} />
+						<MeetingAgenda bind:this={agendaRef} bind:presenting bind:mode={agendaMode} bind:saveStatus bind:savedAt {presentSize} {m} content={data.content} revisions={data.summary} updates={data.updates} started={data.started} ended={data.ended} zone={data.zone} viewerId={v.id} canEditUpdates={data.editable} mayWriteUpdate={data.mayUpdate} requestsUpdates={data.requestsUpdates} {roster} {actionPeople} defaultDue={data.defaultDue} liveState={data.liveState} />
 					</div>
 					{#if hasAside && !presenting}
 						<aside class="stack">
@@ -330,7 +362,18 @@
 	.is-presenting { position: fixed; inset: 0; z-index: 200; background: var(--bg); display: flex; flex-direction: column; overflow-y: auto; }
 	.present-bar { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 10px 24px; background: color-mix(in srgb, var(--surface) 94%, var(--bg)); border-bottom: 1px solid var(--line); backdrop-filter: blur(12px); }
 	.present-meta, .present-controls { display: inline-flex; align-items: center; gap: 6px 10px; flex-wrap: wrap; }
-	.present-tabs { width: auto !important; margin: 0 !important; display: inline-flex !important; }
+	.present-tabs { display: inline-flex; gap: 4px; }
+	.mt-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding-bottom: 10px; margin-bottom: 18px; border-bottom: 1px solid var(--line); }
+	.mt-tabs { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+	.mt-tabs a { display: inline-flex; align-items: center; padding: 6px 12px; border-radius: 8px; text-decoration: none; color: var(--muted); font: 500 14px/1.2 var(--sans); }
+	.mt-tabs a:hover, .mt-tabs a[aria-selected='true'] { color: var(--fg); background: var(--surface-2); }
+	.mt-tabs a[aria-selected='true'] { font-weight: 600; }
+	.mt-bar-tools { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+	.mt-mode { display: inline-flex; gap: 2px; }
+	.mt-mode button { border: 0; background: transparent; color: var(--muted); font: 500 0.8rem/1.2 var(--sans); padding: 5px 10px; border-radius: 7px; cursor: pointer; }
+	.mt-mode button:hover { color: var(--fg); }
+	.mt-mode button.on { background: var(--surface-2); color: var(--fg); font-weight: 600; }
+	.mt-mode button.notes { background: color-mix(in srgb, var(--blue) 18%, transparent); color: var(--blue); }
 	.present-stage { width: min(1060px, 100%); margin: 0 auto; padding: 26px 28px 180px; }
 	.mt-stack { display: flex; flex-direction: column; gap: 18px; }
 	.mt-stack[hidden] { display: none; }

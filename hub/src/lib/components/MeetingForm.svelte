@@ -11,7 +11,7 @@
 
 	type Person = { id: number; name: string; email: string };
 	let {
-		v, teamList, people, picked, teamsOf, m = undefined, kind, action, today, later = 0, every = 7, last = undefined
+		v, teamList, people, picked, teamsOf, m = undefined, kind, action, today, later = 0, every = 7, last = undefined, defaultAllLeads = false, defaultTeamId = null
 	}: {
 		v: Viewer;
 		teamList: { id: number; name: string }[];
@@ -25,15 +25,17 @@
 		later?: number;
 		every?: number;
 		last?: string;
+		defaultAllLeads?: boolean;
+		defaultTeamId?: number | null;
 	} = $props();
 
 	let meetingTitle = $derived(m?.title ?? '');
-	let leadsOnly = $derived(!!m?.all_leads);
+	let leadsOnly = $derived(m ? !!m.all_leads : defaultAllLeads);
 	let publishWebsite = $derived(!!m?.publish_website);
 	const allLeads = $derived(leadsOnly || isAllLeadTitle(meetingTitle));
 	const until = $derived(last ?? addDays(m?.date ?? today, 63));
 	const club = $derived((m?.kind ?? kind) === 'event');
-	const pickedTeams = $derived(new Set(club ? [] : m ? meetingTeams(m).map((t) => t.id) : [teamList[0]?.id]));
+	const pickedTeams = $derived(new Set(club ? [] : m ? meetingTeams(m).map((t) => t.id) : [defaultTeamId ?? teamList[0]?.id].filter((x): x is number => x != null)));
 </script>
 
 <form method="post" {action} class="card form-grid" use:meetingTimes>

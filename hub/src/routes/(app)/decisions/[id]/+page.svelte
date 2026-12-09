@@ -72,40 +72,42 @@
 		</div>
 	</form>
 {:else}
-	<header class="dd-head">
-		<div class="dd-head-main">
-			<h1 class="dd-title">{d.title}</h1>
-			<div class="dd-meta">
+	<header class="detail-head">
+		<div class="detail-head-main">
+			<div class="dd-title-row">
+				<h1 class="dd-title">{d.title}</h1>
 				<span class="pill" class:done={d.status === 'active'} class:overdue={d.status === 'rejected'}>{statusLabel(d.status)}</span>
-				<span>{scopeLabel(d)}</span>
-				{#if d.decided_how}<span>{decidedHowLabel(d.decided_how)}</span>{/if}
-				{#if d.owner_name}<span>Owner: <a href="/people/{d.owner_id}">{d.owner_name}</a></span>{/if}
-				{#if d.decided_on}<span>{formatDate(d.decided_on, data.today)}</span>{/if}
-				{#if d.source_meeting_id && d.source_meeting_title}<a href="/meetings/{d.source_meeting_id}">{d.source_meeting_title}</a>{/if}
-				{#if d.kb_slug}<a href="/handbook/{d.kb_slug}">Doc →</a>{/if}
 			</div>
-		</div>
-		{#if data.canManage || data.isPresident || hasActions}
-			<div class="dd-row">
-				{#if d.status === 'proposed' && (data.canManage || data.isPresident)}
-					{#if stats.hasMajority || data.isPresident}
-						<form method="post" action="?/confirm" data-sveltekit-reload><button class="btn primary small">Decide Yes</button></form>
+			{#if data.canManage || data.isPresident || hasActions}
+				<div class="dd-row">
+					{#if d.status === 'proposed' && (data.canManage || data.isPresident)}
+						{#if stats.hasMajority || data.isPresident}
+							<form method="post" action="?/confirm" data-sveltekit-reload><button class="btn primary small">Decide Yes</button></form>
+						{/if}
+						<form method="post" action="?/reject" data-sveltekit-reload><button class="btn danger small">Decide No</button></form>
 					{/if}
-					<form method="post" action="?/reject" data-sveltekit-reload><button class="btn danger small">Decide No</button></form>
-				{/if}
-				{#if isActiveDecision(d.status) && data.canOverturnPropose}
-					<button type="button" class="btn small" onclick={() => (showOverturn = !showOverturn)}>Replace</button>
-				{/if}
-				{#if isActiveDecision(d.status) && data.isPresident}
-					<form method="post" action="?/retire" data-sveltekit-reload onsubmit={(e) => { if (!confirm('Retire this decision?')) e.preventDefault(); }}>
-						<button class="btn ghost small">Retire</button>
-					</form>
-				{/if}
-				{#if data.canManage || data.isPresident}
-					<button type="button" class="btn small" onclick={() => (editing = true)}>Edit</button>
-				{/if}
-			</div>
-		{/if}
+					{#if isActiveDecision(d.status) && data.canOverturnPropose}
+						<button type="button" class="btn small" onclick={() => (showOverturn = !showOverturn)}>Replace</button>
+					{/if}
+					{#if isActiveDecision(d.status) && data.isPresident}
+						<form method="post" action="?/retire" data-sveltekit-reload onsubmit={(e) => { if (!confirm('Retire this decision?')) e.preventDefault(); }}>
+							<button class="btn ghost small">Retire</button>
+						</form>
+					{/if}
+					{#if data.canManage || data.isPresident}
+						<button type="button" class="btn small" onclick={() => (editing = true)}>Edit</button>
+					{/if}
+				</div>
+			{/if}
+		</div>
+		<dl class="meta-list">
+			<dt>Scope</dt><dd>{scopeLabel(d)}</dd>
+			{#if d.decided_how}<dt>Method</dt><dd>{decidedHowLabel(d.decided_how)}</dd>{/if}
+			{#if d.owner_name}<dt>Owner</dt><dd><a href="/people/{d.owner_id}">{d.owner_name}</a></dd>{/if}
+			{#if d.decided_on}<dt>Date</dt><dd>{formatDate(d.decided_on, data.today)}</dd>{/if}
+			{#if d.source_meeting_id && d.source_meeting_title}<dt>Meeting</dt><dd><a href="/meetings/{d.source_meeting_id}">{d.source_meeting_title}</a></dd>{/if}
+			{#if d.kb_slug}<dt>Document</dt><dd><a href="/handbook/{d.kb_slug}">Open →</a></dd>{/if}
+		</dl>
 	</header>
 
 	{#if hasExtraRule || d.rationale}
@@ -182,10 +184,9 @@
 
 <style>
 	.dd-crumb { margin-bottom: 10px; }
-	.dd-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 14px 20px; margin-bottom: 20px; }
-	.dd-head-main { flex: 1 1 320px; min-width: 0; display: grid; gap: 10px; }
+	.dd-title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 	.dd-title { margin: 0; font-size: clamp(1.35rem, 2.2vw, 1.85rem); line-height: 1.25; }
-	.dd-meta, .dd-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 0.85rem; color: var(--muted); }
+	.dd-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 	.dd-body, .dd-edit, .dd-votes { max-width: 52rem; margin-bottom: 18px; }
 	.dd-text { margin: 0; white-space: pre-wrap; line-height: 1.55; }
 	.dd-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }

@@ -3,29 +3,29 @@
 	import { page } from '$app/state';
 	import KnowledgeFields from '$lib/components/KnowledgeFields.svelte';
 	import PageHead from '$lib/components/PageHead.svelte';
-	import WhenInput from '$lib/components/WhenInput.svelte';
 	import { formatDate, formatTimeRange } from '$lib/dates';
-	import { meetingTeams } from '$lib/meetings';
-	import type { MeetingListRow } from '$lib/meetings';
+	import { meetingTeams, stripTeamPrefix, teamNames, type MeetingListRow } from '$lib/meetings';
 	import { canAssign } from '$lib/perm';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form?: ActionData } = $props();
 	const v = $derived(data.viewer);
 	const today = $derived(data.today);
-	// Shown as soon as a box is ticked, before the new list arrives.
 	let teamCount = $derived(data.selectedTeams.length);
 
-	// Filters apply as they change, without reloading the page. Without JavaScript there's a button.
+	function tabHref(nextView: 'upcoming' | 'past') {
+		const params = new URLSearchParams(page.url.searchParams);
+		if (nextView === 'upcoming') params.delete('view');
+		else params.set('view', 'past');
+		return `/meetings${params.size ? `?${params}` : ''}`;
+	}
+
 	function filter(e: Event) {
-		const form = e.currentTarget as HTMLFormElement;
-		teamCount = form.querySelectorAll('input[name="team"]:checked').length;
-		const params = new URLSearchParams(new FormData(form) as unknown as Record<string, string>);
+		const formEl = e.currentTarget as HTMLFormElement;
+		teamCount = formEl.querySelectorAll('input[name="team"]:checked').length;
+		const params = new URLSearchParams(new FormData(formEl) as unknown as Record<string, string>);
 		if (!params.get('kind')) params.delete('kind');
-		if (!params.get('date')) {
-			params.delete('date');
-			params.delete('date_mode');
-		}
+		if (params.get('view') !== 'past') params.delete('view');
 		goto(`/meetings${params.size ? `?${params}` : ''}`, { replaceState: true, keepFocus: true, noScroll: true });
 	}
 </script>
@@ -34,17 +34,16 @@
 	{#if !m.marked}<span class="muted">Not taken</span>{:else}{m.kind === 'event' ? `${m.present} came` : `${m.present}/${m.marked} present`}{/if}
 {/snippet}
 
-<!-- Upcoming rows say where; past rows say who came and what came of it. -->
 {#snippet table(rows: MeetingListRow[], ahead: boolean)}
 	<div class="table-wrap">
 		<table class="table">
 			<thead>
 				<tr>
 					<th>Date</th>
-					<th>Meeting</th>
+					<th>Title</th>
 					<th>Team</th>
 					{#if ahead}
-						<th>Where</th>
+						<th>Location</th>
 					{:else}
 						<th>Attendance</th>
 						<th>Action items</th>
@@ -53,17 +52,21 @@
 			</thead>
 			<tbody>
 				{#each rows as m (m.id)}
+					{@const label = m.all_leads ? 'All Leads' : m.kind === 'event' ? 'Club event' : teamNames(m)}
 					<tr>
 						<td class="nowrap">
-							{formatDate(m.date, today)}
-							{#if m.time}<small class="muted">{' '}{formatTimeRange(m.time, m.end_time)}</small>{/if}
+							<div>{formatDate(m.date, today)}</div>
+							{#if m.time}<div class="hint">{formatTimeRange(m.time, m.end_time)}</div>{/if}
 						</td>
-						<td>
-							<a href="/meetings/{m.id}">{m.title}</a>
-							{#if m.kind === 'event'}<span class="tag event">Club event</span>{/if}
-						</td>
+						<td><a href="/meetings/{m.id}">{stripTeamPrefix(m.title, label, !!m.all_leads)}</a></td>
 						<td class="team-tags">
-							{#each meetingTeams(m) as t}<a href="/teams/{t.id}" class="tag {t.kind}" style="text-decoration: none;">{t.name}</a>{/each}
+							{#if m.all_leads}
+								<a href="/teams/leads" class="tag" style="text-decoration: none;">All Leads</a>
+							{:else if m.kind === 'event'}
+								<span class="tag event">Club event</span>
+							{:else}
+								{#each meetingTeams(m) as t}<a href="/teams/{t.id}" class="tag {t.kind}" style="text-decoration: none;">{t.name}</a>{/each}
+							{/if}
 						</td>
 						{#if ahead}
 							<td class="clip">{#if m.location}{m.location}{:else}<span class="muted">—</span>{/if}</td>
@@ -78,7 +81,7 @@
 	</div>
 {/snippet}
 
-<PageHead title="Meetings">
+<PageHead title="Meetings / Events">
 	{#snippet actions()}
 		{#if canAssign(v)}
 			<a class="btn" href="/meetings/new?kind=event">New event</a>
@@ -86,9 +89,15 @@
 		{/if}
 	{/snippet}
 </PageHead>
-<div class="toolbar">
-	<form method="get" action="/meetings" class="meeting-team-filter" onchange={filter} onsubmit={(e) => e.preventDefault()}>
-		<div class="seg" aria-label="Meeting type">
+
+<div class="me-bar">
+	<nav class="seg" aria-label="Timeframe">
+		<a href={tabHref('upcoming')} aria-current={data.view === 'upcoming' ? 'page' : undefined}>Upcoming{#if data.upcomingCount}{' '}({data.upcomingCount}){/if}</a>
+		<a href={tabHref('past')} aria-current={data.view === 'past' ? 'page' : undefined}>Past{#if data.past.length}{' '}({data.past.length}){/if}</a>
+	</nav>
+	<form method="get" action="/meetings" class="me-filters" onchange={filter} onsubmit={(e) => e.preventDefault()}>
+		{#if data.view === 'past'}<input type="hidden" name="view" value="past" />{/if}
+		<div class="seg" aria-label="Event type">
 			<label><input type="radio" name="kind" value="" checked={!data.events} /><span>All</span></label>
 			<label><input type="radio" name="kind" value="event" checked={data.events} /><span>Club events</span></label>
 		</div>
@@ -100,25 +109,22 @@
 				{/each}
 			</div>
 		</details>
-		<label class="sr-only" for="meeting-date-mode">Date comparison</label>
-		<select id="meeting-date-mode" name="date_mode" aria-label="Date comparison">
-			<option value="before" selected={data.dateMode === 'before'}>Before</option><option value="after" selected={data.dateMode === 'after'}>After</option><option value="on" selected={data.dateMode === 'on'}>On</option>
-		</select>
-		<WhenInput kind="date" name="date" value={data.date} label="Meeting date" />
-		<noscript><button class="btn small">Apply filters</button></noscript>
+		<noscript><button class="btn small">Apply</button></noscript>
 	</form>
 </div>
+
 <div id="meeting-filter-results" aria-live="polite">
-	<h2 class="section-title">Upcoming</h2>
-	{#if data.soon.length}{@render table(data.soon, true)}{:else}<p class="empty">{data.later.length ? 'Nothing in the next three weeks.' : 'Nothing scheduled.'}</p>{/if}
-	{#if data.later.length > 0}
-		<details class="more">
-			<summary>{data.later.length} more after {formatDate(data.cutoff, today)}</summary>
-			{@render table(data.later, true)}
-		</details>
+	{#if data.view === 'upcoming'}
+		{#if data.soon.length}{@render table(data.soon, true)}{:else}<p class="empty">{data.later.length ? 'Nothing in the next three weeks.' : 'Nothing scheduled.'}</p>{/if}
+		{#if data.later.length > 0}
+			<details class="more">
+				<summary>{data.later.length} more after {formatDate(data.cutoff, today)}</summary>
+				{@render table(data.later, true)}
+			</details>
+		{/if}
+	{:else}
+		{#if data.past.length}{@render table(data.past, false)}{:else}<p class="empty">No past meetings or events.</p>{/if}
 	{/if}
-	<h2 class="section-title">Past</h2>
-	{#if data.past.length}{@render table(data.past, false)}{:else}<p class="empty">None yet.</p>{/if}
 </div>
 
 {#if data.eventsField}
@@ -127,3 +133,8 @@
 		<KnowledgeFields field={data.eventsField} here="/meetings" action="/meetings" live={data.live} result={form ?? null} />
 	</details>
 {/if}
+
+<style>
+	.me-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 14px; margin-bottom: 18px; }
+	.me-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+</style>

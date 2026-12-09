@@ -203,14 +203,11 @@
 </script>
 
 <div class="kb-crumb">
-	{#if data.team}<a class="hint" href="/teams/{data.team.id}">← {data.team.name}</a><span class="hint" aria-hidden="true">·</span>{/if}
-	<a class="hint" href="/handbook">{data.team ? t.hubLabel : `← ${t.hubLabel}`}</a>
+	{#if data.team && data.team.name.toLowerCase() !== p.title.toLowerCase()}<a class="hint" href="/teams/{data.team.id}">← {data.team.name}</a><span class="hint" aria-hidden="true">/</span>{/if}
+	<a class="hint" href="/handbook">← {t.hubLabel}</a>
 </div>
 
-<PageHead eyebrow={p.area} title={p.title}>
-	{#snippet sub()}
-		{#if p.audience === 'execs'}Execs only · {/if}{#if data.team}<a href="/teams/{data.team.id}">{data.team.name}</a> · {/if}{#if shown}{shown.name ?? 'Someone'}, {formatTimestamp(shown.edited_at, data.zone)}{/if}
-	{/snippet}
+<PageHead eyebrow={p.area} title={p.title} sub={p.audience === 'execs' ? 'Execs only' : undefined}>
 	{#snippet actions()}
 		{#if editing}
 			<a class="btn ghost" href={currentTabs.length > 1 ? `${here}?tab=${encodeURIComponent(currentTab.id)}` : here} onclick={confirmDiscard}>Done</a>

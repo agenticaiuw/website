@@ -36,7 +36,8 @@
 					<span class="library-icon" aria-hidden="true">{icon(kind)}</span>
 					<div class="library-file-info">
 						<a href={file.url ?? path} target={file.url ? '_blank' : undefined} rel={file.url ? 'noopener noreferrer' : undefined} data-sveltekit-reload>{file.name}</a>
-						<span class="hint">{kind} · {#if file.author_id && file.author_name}<a href="/people/{file.author_id}">{file.author_name}</a>{:else}{file.author_name ?? 'Unknown'}{/if} · {#if file.created_at}<time datetime={file.created_at}>{when.format(new Date(file.created_at))}</time>{:else}Date unknown{/if}</span>
+						{#if file.author_name}<span class="hint">Added by {#if file.author_id}<a href="/people/{file.author_id}">{file.author_name}</a>{:else}{file.author_name}{/if}</span>{/if}
+						{#if file.created_at}<span class="hint"><time datetime={file.created_at}>{when.format(new Date(file.created_at))}</time></span>{/if}
 					</div>
 					{#if file.media_type.startsWith('audio/')}<audio controls preload="none" src="{path}?play=1"></audio>{/if}
 					{#if writable(file)}

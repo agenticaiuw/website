@@ -64,7 +64,9 @@
 
 	let slashOpen = $state(false), slashQuery = $state(''), slashLine = $state('');
 	let imageInputEl = $state<HTMLInputElement | null>(null), uploadingImage = $state(false), uploadError = $state('');
-	let stickyTop = $state(0);
+	let stickyTop = $state(0), editorFocused = $state(false);
+	let blurTimer: ReturnType<typeof setTimeout> | null = null;
+	const toolbarVisible = $derived(!readOnly && showToolbar && (mode === 'doc' || editorFocused || inlineComposer !== 'none'));
 
 	const liveTimer = $derived(liveBlockStore?.liveTimer ?? null);
 	const liveRemainingSec = $derived(liveBlockStore?.liveRemainingSec ?? 0);
@@ -487,6 +489,14 @@
 					return false;
 				}
 			},
+			onFocus() {
+				if (blurTimer) (clearTimeout(blurTimer), (blurTimer = null));
+				editorFocused = true;
+			},
+			onBlur() {
+				if (blurTimer) clearTimeout(blurTimer);
+				blurTimer = setTimeout(() => { if (!editor?.isFocused && inlineComposer === 'none') editorFocused = false; }, 160);
+			},
 			onTransaction({ editor: trEd }) { txTick++; if (trEd.isFocused) lastCursorAfterPos = computeLineAfterPos(trEd); },
 			onUpdate({ editor: updated }) {
 				const next = normalizeHtml(updated.getHTML());
@@ -523,7 +533,7 @@
 		}
 	});
 
-	onDestroy(() => { editor?.destroy(); editor = null; });
+	onDestroy(() => { if (blurTimer) clearTimeout(blurTimer); editor?.destroy(); editor = null; });
 	$effect(() => { if (editor && editor.isEditable !== !readOnly) editor.setEditable(!readOnly); });
 
 	$effect(() => {
@@ -544,7 +554,6 @@
 	});
 
 	const isActive = (name: string, attrs?: Record<string, unknown>) => (void txTick, editor ? editor.isActive(name, attrs) : false);
-	const canRun = (fn: (ed: Editor) => boolean) => (void txTick, editor ? fn(editor) : false);
 </script>
 
 {#snippet tbBtn(label: string, title: string, onclick: () => void, cls = '', active = false, disabled = false)}
@@ -562,15 +571,13 @@
 {/snippet}
 
 <div class="gdoc-wrap" class:gdoc-present={inPresent} class:gdoc-readonly={readOnly} class:gdoc-compact={compact} class:gdoc-has-item-live={enableItemLive && (itemSlots?.length ?? 0) > 0} class:gdoc-timer-running={enableItemLive && hasLiveTimer}>
-	{#if !readOnly && showToolbar}
+	{#if toolbarVisible}
 		<div class="gdoc-toolbar-dock" style="--gdoc-sticky-top:{stickyTop}px;">
 			<div class="gdoc-toolbar" role="toolbar" aria-label="Formatting">
 				<div class="tb-group">
 					{@render tbBtn('○', mode === 'doc' ? 'Checklist' : 'Agenda item', () => runToolbar((ed) => ed.chain().focus().toggleTaskList().run()), '', isActive('taskList') && !isActive('bulletList') && !isActive('orderedList'))}
-					{@render tbBtn('•≡', 'Bullet list', () => runToolbar((ed) => toggleListSmart(ed, 'bulletList')), '', isActive('bulletList'))}
+					{@render tbBtn('•', 'Bullet list', () => runToolbar((ed) => toggleListSmart(ed, 'bulletList')), '', isActive('bulletList'))}
 					{@render tbBtn('1.', 'Numbered list', () => runToolbar((ed) => toggleListSmart(ed, 'orderedList')), 'tb-text', isActive('orderedList'))}
-					{@render tbBtn('⇤', 'Outdent (⇧Tab)', () => runToolbar(outdentList), '', false, !canRun((ed) => ed.can().liftListItem('taskItem') || ed.can().liftListItem('listItem')))}
-					{@render tbBtn('⇥', 'Indent (Tab)', () => runToolbar(indentList), '', false, !canRun((ed) => ed.can().sinkListItem('taskItem') || ed.can().sinkListItem('listItem')))}
 				</div>
 				<span class="tb-sep" aria-hidden="true"></span>
 				<div class="tb-group">
@@ -580,10 +587,9 @@
 				</div>
 				<span class="tb-sep" aria-hidden="true"></span>
 				<div class="tb-group">
-					{@render tbBtn('Note', 'Blue note', () => runToolbar((ed) => ed.chain().focus().toggleBlockquote().run()), 'tb-text', isActive('blockquote'))}
+					{@render tbBtn('Note', 'Note', () => runToolbar((ed) => ed.chain().focus().toggleBlockquote().run()), 'tb-text', isActive('blockquote'))}
 					{@render tbBtn('Link', 'Link (⌘K)', promptForLink, 'tb-text', isActive('link'))}
 					{@render tbBtn(uploadingImage ? 'Uploading…' : 'Image', 'Insert image', () => imageInputEl?.click(), 'tb-text', false, uploadingImage)}
-					{@render tbBtn('/ Insert', 'Slash menu (/)', () => editor && openSlashMenu(editor), 'tb-text tb-slash')}
 					{#if enableItemLive && canManageLive && liveBlockStore?.onCreateAsk && liveBlockStore?.onCreateDecision}
 						<span class="tb-sep" aria-hidden="true"></span>
 						{@render tbBtn('+ Ask', 'Embed question', () => toggleInlineComposer('ask'), 'tb-text', inlineComposer === 'ask')}
@@ -593,10 +599,12 @@
 			</div>
 			{#if inlineComposer !== 'none'}{@render composerForm()}{/if}
 		</div>
-		<input bind:this={imageInputEl} type="file" accept="image/*" multiple hidden onchange={(e) => { const f = Array.from(e.currentTarget.files ?? []); if (f.length) uploadFilesInline(f); }} />
-		{#if uploadError}<p class="gdoc-upload-err">{uploadError}</p>{/if}
 	{:else if inlineComposer !== 'none' && !readOnly}
 		<div class="inline-composer-sticky">{@render composerForm()}</div>
+	{/if}
+	{#if !readOnly}
+		<input bind:this={imageInputEl} type="file" accept="image/*" multiple hidden onchange={(e) => { const f = Array.from(e.currentTarget.files ?? []); if (f.length) uploadFilesInline(f); }} />
+		{#if uploadError}<p class="gdoc-upload-err">{uploadError}</p>{/if}
 	{/if}
 
 	<div class="gdoc-stage" bind:this={stageEl}>
@@ -661,19 +669,17 @@
 <style>
 	.gdoc-wrap { display: flex; flex-direction: column; gap: 10px; }
 	.gdoc-compact { gap: 4px; }
-	.gdoc-toolbar-dock { position: sticky; top: var(--gdoc-sticky-top, 0px); z-index: 15; margin: -8px -4px 0; padding: 8px 4px 6px; background: color-mix(in srgb, var(--surface) 92%, transparent); backdrop-filter: blur(12px); }
-	.gdoc-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; padding: 4px 6px; border-radius: 9px; background: color-mix(in srgb, var(--raised) 82%, var(--surface)); border: 1px solid color-mix(in srgb, var(--line-strong) 80%, transparent); box-shadow: 0 8px 20px -12px rgb(0 0 0 / 0.65); }
+	.gdoc-toolbar-dock { position: sticky; top: var(--gdoc-sticky-top, 0px); z-index: 15; margin: 0; padding: 4px 0 8px; background: color-mix(in srgb, var(--bg) 92%, transparent); border-bottom: 1px solid var(--line); backdrop-filter: blur(10px); }
+	.gdoc-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }
 	.tb-group { display: inline-flex; align-items: center; gap: 2px; }
-	.tb-sep { width: 1px; height: 18px; margin: 0 4px; background: var(--line); }
-	.tb-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; height: 28px; padding: 0 7px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--fg); font: 500 0.85rem/1 var(--sans); cursor: pointer; }
-	.tb-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--fg) 10%, transparent); }
+	.tb-sep { width: 1px; height: 15px; margin: 0 5px; background: var(--line); }
+	.tb-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 26px; padding: 0 6px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--muted); font: 500 0.82rem/1 var(--sans); cursor: pointer; }
+	.tb-btn:hover:not(:disabled) { color: var(--fg); background: color-mix(in srgb, var(--fg) 8%, transparent); }
 	.tb-btn:disabled { opacity: 0.35; cursor: default; }
-	.tb-btn.active { background: color-mix(in srgb, var(--blue, #60a5fa) 22%, var(--surface)); border-color: color-mix(in srgb, var(--blue, #60a5fa) 45%, var(--line)); color: var(--blue, #60a5fa); }
-	.tb-text { font-size: 0.78rem; font-weight: 600; }
+	.tb-btn.active { background: color-mix(in srgb, var(--blue, #60a5fa) 18%, transparent); color: var(--blue, #60a5fa); }
+	.tb-text { font-size: 0.78rem; font-weight: 500; }
 	.tb-bold { font-weight: 800; }
 	.tb-italic { font-style: italic; font-family: Georgia, serif; }
-	.tb-slash { color: var(--muted); }
-	.tb-slash:hover:not(:disabled) { color: var(--fg); }
 	.inline-composer-sticky { position: fixed; top: 66px; left: 50%; transform: translateX(-50%); width: min(760px, calc(100vw - 32px)); z-index: 10040; }
 	.inline-composer { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; padding: 8px 10px; border-radius: 9px; border: 1px solid color-mix(in srgb, var(--blue, #60a5fa) 45%, var(--line-strong)); background: color-mix(in srgb, var(--surface) 96%, var(--bg)); box-shadow: 0 10px 28px -10px rgb(0 0 0 / 0.75); }
 	.inline-composer input { flex: 1 1 200px; min-width: 0; height: 30px; padding: 0 9px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font-size: 0.86rem; }

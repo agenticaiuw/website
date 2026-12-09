@@ -2,7 +2,6 @@
 	import BoardTaskList from '$lib/components/BoardTaskList.svelte';
 	import Field from '$lib/components/Field.svelte';
 	import Markdown from '$lib/components/Markdown.svelte';
-	import PageHead from '$lib/components/PageHead.svelte';
 	import TaskList from '$lib/components/TaskList.svelte';
 	import { formatDate } from '$lib/dates';
 	import { isExec, isOwner } from '$lib/perm';
@@ -12,32 +11,39 @@
 	let { data }: { data: PageData } = $props();
 	const v = $derived(data.viewer), p = $derived(data.person), back = $derived(`/people/${p.id}`);
 	let editing = $state(false);
-
-	type Part = { text: string; github?: boolean; linkedin?: boolean; teams?: boolean };
-	const parts = $derived(
-		([
-			(isExec(v) || data.self) && p.email ? { text: p.email } : null,
-			p.major ? { text: p.major } : null,
-			p.discord ? { text: `Discord: ${p.discord}` } : null,
-			p.github ? { text: p.github, github: true } : null,
-			p.linkedin ? { text: p.linkedin, linkedin: true } : null,
-			data.memberships.length ? { text: '', teams: true } : null
-		] as (Part | null)[]).filter((x): x is Part => !!x)
-	);
+	const showEmail = $derived((isExec(v) || data.self) && !!p.email);
+	const hasMeta = $derived(showEmail || !!p.major || !!p.discord || !!p.github || !!p.linkedin || data.memberships.length > 0);
 	const hasWork = $derived(data.open.length > 0 || data.closed.length > 0 || data.shared.length > 0 || data.writtenUpdates.length > 0 || data.meetingMentions.length > 0);
 	const hasAside = $derived(data.meetings.length > 0);
 </script>
 
-<PageHead eyebrow={p.title || (isOwner(p) ? 'Owner' : p.role === 'exec' ? 'Exec' : 'Member')} title={p.name} sub={parts.length ? sub : undefined}>
-	{#snippet actions()}
-		{#if data.canEdit}<button type="button" class="btn" onclick={() => (editing = !editing)}>{editing ? 'Done' : 'Edit'}</button>{/if}
-		{#if isExec(v)}<a class="btn primary" href="/tasks/new?assignee={p.id}">Assign task</a>{/if}
-	{/snippet}
-</PageHead>
-
-{#snippet sub()}
-	{#each parts as part, i}{#if i}{' · '}{/if}{#if part.github}<span class="nowrap">GitHub: <a href="https://github.com/{encodeURIComponent(part.text)}" rel="noopener">{part.text}</a></span>{:else if part.linkedin}<span class="nowrap"><a href={part.text} target="_blank" rel="noopener noreferrer">LinkedIn ↗</a></span>{:else if part.teams}{#each data.memberships as t, j}{#if j}{', '}{/if}<a href="/teams/{t.id}">{t.name}</a>{#if t.is_lead || t.team_title}{' '}({[t.is_lead && 'lead', t.team_title].filter(Boolean).join(', ')}){/if}{/each}{:else}{part.text}{/if}{/each}
-{/snippet}
+<header class="detail-head">
+	<div class="detail-head-main">
+		<div>
+			<p class="eyebrow">{p.title || (isOwner(p) ? 'Owner' : p.role === 'exec' ? 'Exec' : 'Member')}</p>
+			<h1>{p.name}</h1>
+		</div>
+		{#if data.canEdit || isExec(v)}
+			<div class="actions">
+				{#if data.canEdit}<button type="button" class="btn small" onclick={() => (editing = !editing)}>{editing ? 'Done' : 'Edit'}</button>{/if}
+				{#if isExec(v)}<a class="btn small primary" href="/tasks/new?assignee={p.id}">Assign task</a>{/if}
+			</div>
+		{/if}
+	</div>
+	{#if hasMeta}
+		<dl class="meta-list">
+			{#if showEmail}<dt>Email</dt><dd>{p.email}</dd>{/if}
+			{#if p.major}<dt>Major</dt><dd>{p.major}</dd>{/if}
+			{#if p.discord}<dt>Discord</dt><dd>{p.discord}</dd>{/if}
+			{#if p.github}<dt>GitHub</dt><dd><a href="https://github.com/{encodeURIComponent(p.github)}" rel="noopener">{p.github}</a></dd>{/if}
+			{#if p.linkedin}<dt>LinkedIn</dt><dd><a href={p.linkedin} target="_blank" rel="noopener noreferrer">Profile ↗</a></dd>{/if}
+			{#if data.memberships.length}
+				<dt>{data.memberships.length === 1 ? 'Team' : 'Teams'}</dt>
+				<dd>{#each data.memberships as t, j}{#if j}{', '}{/if}<a href="/teams/{t.id}">{t.name}</a>{#if t.is_lead || t.team_title}{' '}({[t.is_lead && 'lead', t.team_title].filter(Boolean).join(', ')}){/if}{/each}</dd>
+			{/if}
+		</dl>
+	{/if}
+</header>
 
 {#if isExec(v) || data.self}
 	<div class="stats">

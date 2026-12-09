@@ -6,7 +6,6 @@
 	import Backlinks from '$lib/components/Backlinks.svelte';
 	import Markdown from '$lib/components/Markdown.svelte';
 	import Fields from '$lib/components/OutreachFields.svelte';
-	import PageHead from '$lib/components/PageHead.svelte';
 	import WhenInput from '$lib/components/WhenInput.svelte';
 	import { formatTimestamp } from '$lib/dates';
 	import { outreachStatusTone } from '$lib/ui';
@@ -20,7 +19,7 @@
 			(n, i, a) => !!n && a.findIndex((x) => x.toLowerCase() === n.toLowerCase()) === i
 		)
 	);
-	const sub = $derived([r.scope === 'UW' ? 'Internal (UW)' : r.scope, r.kind, allNames.join(', ')].filter(Boolean).join(' · '));
+	const scopeText = $derived(r.scope === 'UW' ? 'Internal (UW)' : r.scope);
 
 	let editing = $state(false);
 	let saving = $state(false);
@@ -249,16 +248,28 @@
 	</div>
 {/snippet}
 
-<PageHead eyebrow="Outreach" title={r.organization || r.name} sub={sub || false}>
-	{#snippet actions()}
-		<a class="btn ghost" href="/outreach">Back</a>
-		<form method="post" action="?/togglePriority" use:enhance style="display:contents;">
-			<input type="hidden" name="priority" value={data.inPriority ? 'Archive' : 'Focus'} />
-			<button class="btn {data.inPriority ? 'ghost' : ''}">{data.inPriority ? 'In priority' : '+ Priority'}</button>
-		</form>
-		<button type="button" class="btn {editing ? 'ghost' : 'primary'}" onclick={() => (editing = !editing)}>{editing ? 'Cancel' : 'Edit'}</button>
-	{/snippet}
-</PageHead>
+<header class="detail-head">
+	<div class="detail-head-main">
+		<div>
+			<p class="eyebrow"><a href="/outreach" style="color:inherit;text-decoration:none;">Outreach</a></p>
+			<h1>{r.organization || r.name}</h1>
+		</div>
+		<div class="actions">
+			<form method="post" action="?/togglePriority" use:enhance style="display:contents;">
+				<input type="hidden" name="priority" value={data.inPriority ? 'Archive' : 'Focus'} />
+				<button class="btn small {data.inPriority ? 'ghost' : ''}">{data.inPriority ? 'In priority' : '+ Priority'}</button>
+			</form>
+			<button type="button" class="btn small {editing ? 'ghost' : 'primary'}" onclick={() => (editing = !editing)}>{editing ? 'Cancel' : 'Edit'}</button>
+		</div>
+	</div>
+	{#if scopeText || r.kind || allNames.length}
+		<dl class="meta-list">
+			{#if scopeText}<dt>Scope</dt><dd>{scopeText}</dd>{/if}
+			{#if r.kind}<dt>Type</dt><dd>{r.kind}</dd>{/if}
+			{#if allNames.length}<dt>{allNames.length === 1 ? 'Contact' : 'Contacts'}</dt><dd>{allNames.join(', ')}</dd>{/if}
+		</dl>
+	{/if}
+</header>
 
 <div class="o-wrap stack">
 	{#if editing}

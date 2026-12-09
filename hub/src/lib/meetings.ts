@@ -36,6 +36,33 @@ export const teamNames = (m: Parameters<typeof meetingTeams>[0]) => {
 };
 
 export const isAllLeadTitle = (title: string) => /^all[\s-]+leads?[\s-]+meeting$/i.test(title.trim());
+
+/** True when the meeting title already names its team/scope (avoids repeating "All Leads" or "Hardware"). */
+export function titleMentionsTeam(title: string, teamLabel: string, allLeads = false): boolean {
+	if (!teamLabel) return false;
+	const t = title.toLowerCase(), raw = teamLabel.toLowerCase();
+	if (t.includes(raw)) return true;
+	if (allLeads && /all[\s-]?leads?/i.test(title)) return true;
+	const firstWord = raw.split(/\s+/)[0];
+	return !!firstWord && firstWord.length >= 4 && t.includes(firstWord);
+}
+
+/** Strips a redundant leading "<Team> (Team)?" prefix when the team is already shown alongside it. */
+export function stripTeamPrefix(title: string, teamLabel: string, allLeads = false): string {
+	const trimmed = title.trim();
+	if (!teamLabel) return trimmed;
+	const candidates = [teamLabel];
+	const firstWord = teamLabel.split(/\s+/)[0];
+	if (firstWord && firstWord.length >= 4 && firstWord.toLowerCase() !== teamLabel.toLowerCase()) candidates.push(firstWord);
+	if (allLeads) candidates.push('All-Lead', 'All Leads', 'All Lead');
+	for (const c of candidates) {
+		const escRe = c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+		const m = trimmed.match(new RegExp(`^${escRe}(?:\\s+team)?(?:\\s*[:\\-–—]\\s*|\\s+)(.+)$`, 'i'));
+		const rest = m?.[1]?.trim() ?? '';
+		if (rest && (rest.split(/\s+/).length >= 2 || rest.length >= 10)) return rest;
+	}
+	return trimmed;
+}
 export const requestsWrittenUpdates = (m: Pick<MeetingRow, 'kind' | 'all_leads' | 'team_kind'> & { invite_only?: number }) =>
 	m.kind === 'meeting' && !m.invite_only && (!!m.all_leads || m.team_kind === 'exec');
 

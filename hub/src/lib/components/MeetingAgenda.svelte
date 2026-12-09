@@ -16,13 +16,16 @@
 		roster?: { id: number; name: string; status?: string | null }[];
 		actionPeople?: { id: number; name: string }[];
 		defaultDue?: string; liveState?: MeetingLiveSnapshot; presenting?: boolean; presentSize?: number;
+		mode?: 'before' | 'during'; saveStatus?: 'idle' | 'saving' | 'saved' | 'error'; savedAt?: string;
 		children?: Snippet;
 	};
 
 	let {
 		m, content, revisions = [], updates = [], started = false, ended = false, zone = 'America/Chicago',
 		viewerId = 0, canEditUpdates = false, mayWriteUpdate = false, requestsUpdates = false,
-		roster = [], actionPeople = [], defaultDue = '', liveState, presenting = $bindable(false), presentSize = 1.3, children
+		roster = [], actionPeople = [], defaultDue = '', liveState, presenting = $bindable(false), presentSize = 1.3,
+		mode = $bindable<'before' | 'during'>('before'), saveStatus = $bindable<'idle' | 'saving' | 'saved' | 'error'>('idle'), savedAt = $bindable(''),
+		children
 	}: Props = $props();
 
 	const asNoteLines = (text: string) =>
@@ -66,7 +69,7 @@
 	});
 	const submittedCount = $derived(updateCards.filter((u) => u.body.trim().length > 0).length);
 
-	let updatesOpen = $state(false), mode = $state<'before' | 'during'>('before'), presentAddedIds = $state<number[]>([]);
+	let updatesOpen = $state(false), presentAddedIds = $state<number[]>([]);
 	let updateEditors: Record<number, AgendaDocEditor | null> = {};
 	let agendaEditor = $state<AgendaDocEditor | null>(null), liveBar = $state<MeetingLiveBar | null>(null);
 	let liveTimerState = $state<LiveTimerState | null>(null), liveRemainingSec = $state(0), canManageLive = $state(false);
@@ -96,7 +99,6 @@
 		if (liveState && !liveBlockStore.snap.serverNow) liveBlockStore.snap = liveState;
 	});
 
-	let saveStatus = $state<'idle' | 'saving' | 'saved' | 'error'>('idle'), savedAt = $state('');
 	let saveTimer: ReturnType<typeof setTimeout> | null = null, pendingText: string | null = null, lastLocalEditAt = 0;
 	const seenBlockKeys = new Set<string>(), removedBlockKeys = new Set<string>();
 	const updateTimers = new Map<number, ReturnType<typeof setTimeout>>();
@@ -215,6 +217,12 @@
 	}
 
 	export const flushBeforeExit = () => flushSave();
+	export const retrySave = () => flushSave();
+	export function startPresent() {
+		presentAddedIds = updateCards.filter((u) => u.body.trim()).map((u) => u.member_id);
+		updatesOpen = presentAddedIds.length > 0 || canEditUpdates;
+		presenting = true;
+	}
 
 	onMount(() => {
 		const nowStarted = hasStartedNow();
@@ -240,7 +248,7 @@
 		<details class="agenda-updates" class:present-updates={presenting} id={presenting ? undefined : 'updates'} bind:open={updatesOpen}>
 			<summary class="agenda-updates-summary" id={presenting ? undefined : 'write-update'}>
 				<span class="agenda-updates-title">Written updates</span>
-				<span class="updates-count">{submittedCount}/{updateCards.length} submitted</span>
+				<span class="updates-count">{submittedCount}/{updateCards.length}</span>
 				{#if hasUpdatesTimer && liveTimerState}
 					<!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
 					<span class="upd-timer-pill" class:is-warn={updatesTimerWarn} class:is-expired={updatesTimerExpired} onclick={(e) => (e.preventDefault(), e.stopPropagation())}>
@@ -253,19 +261,21 @@
 							<button type="button" class="upd-tctl" title="Stop timer" onclick={() => liveBar?.clearTimer()}>×</button>
 						{/if}
 					</span>
-				{:else if canManageLive}
-					<button type="button" class="upd-timer-btn" onclick={(e) => (e.preventDefault(), e.stopPropagation(), (updatesTimerMenu = !updatesTimerMenu))}>Timer</button>
 				{/if}
 			</summary>
-			{#if updatesTimerMenu && canManageLive}
-				<form class="upd-timer-bar" onsubmit={(e) => (e.preventDefault(), startUpdatesTimer(updatesTimerMin))}>
-					<span class="hint">Written updates timer:</span>
-					{#each [2, 3, 5, 10] as mins}<button type="button" class="btn small" onclick={() => startUpdatesTimer(mins)}>{mins}m</button>{/each}
-					<input type="number" min="1" max="180" bind:value={updatesTimerMin} aria-label="Minutes" />
-					<span class="hint">min</span>
-					<button type="submit" class="btn small primary">Start</button>
-					<button type="button" class="btn small ghost" onclick={() => (updatesTimerMenu = false)}>Cancel</button>
-				</form>
+			{#if canManageLive && !hasUpdatesTimer}
+				{#if updatesTimerMenu}
+					<form class="upd-timer-bar" onsubmit={(e) => (e.preventDefault(), startUpdatesTimer(updatesTimerMin))}>
+						<span class="hint">Timer:</span>
+						{#each [2, 3, 5, 10] as mins}<button type="button" class="btn small" onclick={() => startUpdatesTimer(mins)}>{mins}m</button>{/each}
+						<input type="number" min="1" max="180" bind:value={updatesTimerMin} aria-label="Minutes" />
+						<span class="hint">min</span>
+						<button type="submit" class="btn small primary">Start</button>
+						<button type="button" class="btn small ghost" onclick={() => (updatesTimerMenu = false)}>Cancel</button>
+					</form>
+				{:else}
+					<div class="upd-tools"><button type="button" class="link-btn small" onclick={() => (updatesTimerMenu = true)}>Start timer</button></div>
+				{/if}
 			{/if}
 			{#if shownUpdates.length}
 				<div class="agenda-updates-list">
@@ -301,28 +311,21 @@
 {/if}
 
 {#snippet mainDoc(updatesEl: Snippet | null)}
-	<section class="card stack meeting-doc meeting-before-card" class:is-during-mode={mode === 'during'} class:is-present-doc={presenting} style={presenting ? `--present-size: ${presentSize}rem;` : undefined} aria-label="Agenda and meeting notes" id="agenda">
-		<div class="agenda-heading">
-			<div class="agenda-title-group">
-				<h2 class="section-title" style="margin:0;">Agenda &amp; notes</h2>
-				{#if saveStatus === 'saving'}<span class="save-pill">Saving…</span>
-				{:else if saveStatus === 'saved'}<span class="save-pill">Saved {savedAt}</span>
-				{:else if saveStatus === 'error'}<button type="button" class="save-pill save-pill-err" onclick={flushSave}>Retry save</button>{/if}
-			</div>
-			<div class="agenda-controls">
-				{#if presenting && canManageLive}
-					<button type="button" class="btn small ghost" onmousedown={(e) => e.preventDefault()} onclick={() => agendaEditor?.openInlineComposer('ask')}>+ Ask</button>
-					<button type="button" class="btn small ghost" onmousedown={(e) => e.preventDefault()} onclick={() => agendaEditor?.openInlineComposer('decision')}>+ Decision</button>
-				{/if}
-				<div class="seg mode-toggle" role="group" aria-label="Writing mode">
-					<button type="button" class:active={mode === 'before'} aria-pressed={mode === 'before'} onclick={() => (mode = 'before')}>Agenda</button>
-					<button type="button" class:active={mode === 'during'} class:during-btn={mode === 'during'} aria-pressed={mode === 'during'} onclick={() => (mode = 'during')}>Notes</button>
+	<section class="stack meeting-doc" class:is-during-mode={mode === 'during'} class:is-present-doc={presenting} style={presenting ? `--present-size: ${presentSize}rem;` : undefined} aria-label="Agenda and meeting notes" id="agenda">
+		{#if presenting}
+			<div class="agenda-heading">
+				<div class="agenda-controls">
+					{#if canManageLive}
+						<button type="button" class="btn small ghost" onmousedown={(e) => e.preventDefault()} onclick={() => agendaEditor?.openInlineComposer('ask')}>+ Ask</button>
+						<button type="button" class="btn small ghost" onmousedown={(e) => e.preventDefault()} onclick={() => agendaEditor?.openInlineComposer('decision')}>+ Decision</button>
+					{/if}
+					<div class="seg mode-toggle" role="group" aria-label="Writing mode">
+						<button type="button" class:active={mode === 'before'} aria-pressed={mode === 'before'} onclick={() => (mode = 'before')}>Agenda</button>
+						<button type="button" class:active={mode === 'during'} class:during-btn={mode === 'during'} aria-pressed={mode === 'during'} onclick={() => (mode = 'during')}>Notes</button>
+					</div>
 				</div>
-				{#if !presenting}
-					<button type="button" class="btn small ghost" onclick={() => { presentAddedIds = updateCards.filter((u) => u.body.trim()).map((u) => u.member_id); updatesOpen = presentAddedIds.length > 0 || canEditUpdates; presenting = true; }}>Present</button>
-				{/if}
 			</div>
-		</div>
+		{/if}
 
 		{@render updatesEl?.()}
 
@@ -360,23 +363,23 @@
 {/snippet}
 
 <style>
-	.agenda-title-group, .agenda-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-	.save-pill { font-size: 0.76rem; color: var(--muted); background: transparent; border: 0; padding: 0; }
-	.save-pill-err { color: var(--bad, #f87171); cursor: pointer; text-decoration: underline; }
+	.meeting-doc { gap: 10px; }
+	.agenda-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-left: auto; }
 	.mode-toggle { display: inline-flex; padding: 2px; gap: 2px; }
 	.mode-toggle button { border: 0; background: transparent; color: var(--muted); font: 600 0.78rem/1.2 var(--sans); padding: 5px 10px; border-radius: 7px; cursor: pointer; }
 	.mode-toggle button.active { background: var(--raised); color: var(--fg); }
 	.mode-toggle button.during-btn { background: color-mix(in srgb, var(--blue) 22%, var(--surface)); color: var(--blue); }
-	.is-during-mode { border-color: color-mix(in srgb, var(--blue) 32%, var(--line)); }
-	.is-present-doc { border: 0; background: transparent; padding: 0; box-shadow: none; }
-	.agenda-updates { display: flex; flex-direction: column; gap: 10px; margin: 2px 0 10px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
-	.present-updates { margin: 0 0 22px; padding-bottom: 20px; }
-	.agenda-updates-summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer; list-style: none; user-select: none; }
+	.is-present-doc { padding: 0; }
+	.agenda-updates { display: flex; flex-direction: column; gap: 8px; padding: 4px 0 10px; border-bottom: 1px solid var(--line); }
+	.present-updates { margin: 0 0 18px; padding-bottom: 16px; }
+	.agenda-updates-summary { display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none; user-select: none; color: var(--muted); font-size: 0.9rem; }
+	.agenda-updates-summary:hover { color: var(--fg); }
 	.agenda-updates-summary::-webkit-details-marker { display: none; }
 	.agenda-updates-summary::after { content: '▸'; font-size: 0.8rem; color: var(--muted); transition: transform 0.14s ease; }
 	.agenda-updates[open] > .agenda-updates-summary::after { transform: rotate(90deg); }
-	.updates-count { margin-left: auto; margin-right: 6px; font-size: 0.78rem; color: var(--muted); }
-	.agenda-updates-title { font-size: 0.8rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+	.updates-count { margin-left: auto; font-size: 0.8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+	.agenda-updates-title { font-weight: 500; }
+	.upd-tools { display: flex; justify-content: flex-end; }
 	.agenda-updates-list { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
 	.agenda-update-item { padding: 10px 14px; border-radius: 10px; background: color-mix(in srgb, var(--surface-2) 75%, var(--bg)); border: 1px solid var(--line); }
 	.update-item-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }

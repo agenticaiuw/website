@@ -18,18 +18,15 @@ const SOON_DAYS = 21;
 export const load: PageServerLoad = async ({ url, locals: { env, viewer: v } }) => {
 	const { date: today, time: nowTime } = clubNow(env.TIMEZONE);
 	const q = url.searchParams;
+	const view = q.get('view') === 'past' ? 'past' : 'upcoming';
 	const events = q.get('kind') === 'event';
 	const selectedTeams = [...new Set(q.getAll('team').flatMap((value) => value.split(',')).map(Number).filter((n) => Number.isInteger(n) && n > 0))];
-	const dateMode = ['before', 'after', 'on'].includes(q.get('date_mode') ?? '') ? q.get('date_mode')! : 'on';
-	const rawDate = q.get('date') ?? '';
-	const date = isDate(rawDate) ? rawDate : '';
 	const where = [visible(v, MEETING_VISIBLE)];
 	const params: (string | number)[] = [v.id, today, nowTime];
 	// A meeting moves from upcoming to past when it ends, not at midnight.
 	const upcomingNow = notOver('m', '?2', '?3');
 	if (events) where.push("m.kind = 'event'");
 	if (selectedTeams.length) where.push(`m.id IN (SELECT meeting_id FROM meeting_teams WHERE team_id IN (SELECT value FROM json_each(?${params.push(JSON.stringify(selectedTeams))})))`);
-	if (date) where.push(`m.date ${dateMode === 'before' ? '<' : dateMode === 'after' ? '>' : '='} ?${params.push(date)}`);
 	const business = canRunBusiness(v);
 	const [upcoming, past, teamList, eventsField, live] = await Promise.all([
 		all<MeetingListRow>(env.DB, `${LIST_SELECT} WHERE ${where.join(' AND ')} AND ${upcomingNow} ORDER BY m.date, m.time LIMIT 300`, ...params),
@@ -40,14 +37,14 @@ export const load: PageServerLoad = async ({ url, locals: { env, viewer: v } }) 
 	]);
 	const cutoff = addDays(today, SOON_DAYS);
 	return {
-		title: 'Meetings',
+		title: 'Meetings / Events',
 		active: 'meetings' as const,
 		today,
 		cutoff,
+		view,
 		events,
 		selectedTeams,
-		dateMode,
-		date,
+		upcomingCount: upcoming.length,
 		soon: upcoming.filter((m) => m.date <= cutoff),
 		later: upcoming.filter((m) => m.date > cutoff),
 		past,

@@ -83,9 +83,8 @@
 									<a href={item.url ?? `/meetings/${item.meeting_id}/files/${item.id}`} target={item.url ? '_blank' : undefined} rel={item.url ? 'noopener noreferrer' : undefined}
 										>{item.name}</a
 									>
-									<span class="hint"
-										>{kind(item)} · Added by {#if item.author_id && item.author_name}<a href="/people/{item.author_id}">{item.author_name}</a>{:else}{item.author_name ?? 'Unknown'}{/if} · <a href="/meetings/{item.meeting_id}?view=library">{item.meeting_title}</a> · Meeting created by {#if item.creator_id && item.creator_name}<a href="/people/{item.creator_id}">{item.creator_name}</a>{:else}{item.creator_name ?? 'Unknown'}{/if}</span
-									>
+									<span class="hint"><a href="/meetings/{item.meeting_id}?view=library">{item.meeting_title}</a></span>
+									{#if item.author_name}<span class="hint">Added by {#if item.author_id}<a href="/people/{item.author_id}">{item.author_name}</a>{:else}{item.author_name}{/if}</span>{/if}
 								</div>
 							</li>
 						{/each}

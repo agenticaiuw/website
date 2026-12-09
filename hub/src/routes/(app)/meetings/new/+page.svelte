@@ -6,5 +6,5 @@
 	let { data }: { data: PageData } = $props();
 </script>
 
-<PageHead eyebrow="Meetings" title={data.title} />
-<MeetingForm v={data.viewer} teamList={data.teamList} people={data.people} picked={data.picked} teamsOf={data.teamsOf} kind={data.kind} action="/meetings" today={data.today} />
+<PageHead eyebrow="Meetings / Events" title={data.title} />
+<MeetingForm v={data.viewer} teamList={data.teamList} people={data.people} picked={data.picked} teamsOf={data.teamsOf} kind={data.kind} defaultAllLeads={data.allLeads} defaultTeamId={data.initialTeamId} action="/meetings" today={data.today} />

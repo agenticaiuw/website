@@ -31,7 +31,7 @@
 	const viewer = $derived(data.viewer);
 	const links = $derived.by((): [NavKey, string, string][] => [
 		['home', '/', 'Home'],
-		['meetings', '/meetings', 'Meetings'],
+		['meetings', '/meetings', 'Meetings / Events'],
 		['decisions', '/decisions', 'Decisions'],
 		['handbook', '/handbook', data.kbLabel || 'Knowledge base'],
 		...(canRunBusiness(viewer) ? ([['inbox', '/email', 'Email']] as [NavKey, string, string][]) : [])

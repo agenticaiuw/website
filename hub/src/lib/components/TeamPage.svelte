@@ -140,7 +140,7 @@
 
 <PageHead title={selected?.name ?? team.name} sub={team.archived || selected?.archived ? 'Archived' : undefined}>
 	{#snippet actions()}
-		{#if !selected && data.manager && !team.archived}<a class="btn" href="/meetings/new">New meeting</a>{/if}
+		{#if !selected && data.manager && !team.archived}<a class="btn" href={team.id ? `/meetings/new?team=${team.id}` : '/meetings/new?all_leads=1'}>New meeting</a>{/if}
 		{#if selected && data.editable}<button type="button" class="btn" aria-haspopup="dialog" aria-controls="subteam-settings-{selected.id}" use:opensDialog={`subteam-settings-${selected.id}`}>Edit</button>{/if}
 		{#if data.canCreate}<button type="button" class="btn primary" aria-haspopup="dialog" aria-controls="new-team-task" use:opensDialog={'new-team-task'}>New task</button>{/if}
 	{/snippet}
@@ -205,34 +205,36 @@
 			<div class:grid-2={hasRail} class:wide-left={hasRail}>
 				<div class="stack">
 					{#if data.about?.page?.body || (!team.archived && (data.about?.pageEditable || (data.about?.canEditWebsite && data.about?.page)))}
+						{@const hasDocHeader = docTabs.length > 1 || data.resources.length > 0 || (!team.archived && (data.about?.pageEditable || (data.about?.canEditWebsite && data.about?.page)))}
 						<article class="card handbook" id="about">
-							<header class="tp-head">
-								<h2 class="section-title">{team.name}</h2>
-								<div class="tp-row">
-									{#if data.resources.length > 0}
-										<nav class="team-resource-links" aria-label="Team links">
-											{#each data.resources as [label, url]}
-												<a href={url} target="_blank" rel="noopener noreferrer" aria-label={label} title={label}>
-													<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d={label === 'Discord'
-														? 'M19.7 5.3A18 18 0 0 0 15.3 4l-.5 1a16.5 16.5 0 0 0-5.6 0l-.5-1a18 18 0 0 0-4.4 1.3C1.5 9.5.8 13.6 1.2 17.6a18 18 0 0 0 5.4 2.7l1.2-1.9-1.8-.9.4-.3a12.8 12.8 0 0 0 11.2 0l.4.3-1.8.9 1.2 1.9a18 18 0 0 0 5.4-2.7c.5-4.6-.8-8.7-3.1-12.3ZM8.5 15.2c-1.1 0-2-1-2-2.2s.9-2.2 2-2.2 2 1 2 2.2-.9 2.2-2 2.2Zm7 0c-1.1 0-2-1-2-2.2s.9-2.2 2-2.2 2 1 2 2.2-.9 2.2-2 2.2Z'
-														: 'M12 .8a11.2 11.2 0 0 0-3.54 21.83c.56.1.77-.24.77-.54v-2.15c-3.14.68-3.8-1.33-3.8-1.33-.51-1.3-1.25-1.65-1.25-1.65-1.02-.7.08-.69.08-.69 1.13.08 1.72 1.16 1.72 1.16 1 1.71 2.62 1.22 3.26.93.1-.72.39-1.22.7-1.5-2.51-.29-5.15-1.26-5.15-5.58 0-1.23.44-2.24 1.15-3.03-.12-.28-.5-1.43.11-2.98 0 0 .94-.3 3.08 1.16a10.7 10.7 0 0 1 5.6 0c2.14-1.46 3.08-1.16 3.08-1.16.61 1.55.23 2.7.11 2.98.71.79 1.15 1.8 1.15 3.03 0 4.33-2.65 5.29-5.17 5.57.4.35.76 1.03.76 2.08v3.16c0 .3.2.65.77.54A11.2 11.2 0 0 0 12 .8Z'} /></svg>
-												</a>
+							{#if hasDocHeader}
+								<header class="tp-head tp-doc-head">
+									{#if docTabs.length > 1}
+										<nav class="seg tp-doc-tabs" aria-label="Document tabs">
+											{#each docTabs as dt (dt.id)}
+												<button type="button" class:on={dt.id === activeDocTab?.id} onclick={() => (docTabId = dt.id)}>{dt.title}</button>
 											{/each}
 										</nav>
-									{/if}
-									{#if !team.archived && (data.about?.pageEditable || (data.about?.canEditWebsite && data.about?.page))}
-										<a class="btn small" href={data.about?.page ? `/handbook/${data.about.page.slug}?edit` : `${data.root}/context`}>{data.about?.page?.body || !data.about?.pageEditable ? 'Edit' : 'Add document'}</a>
-									{/if}
-								</div>
-							</header>
+									{:else}<span></span>{/if}
+									<div class="tp-row">
+										{#if data.resources.length > 0}
+											<nav class="team-resource-links" aria-label="Team links">
+												{#each data.resources as [label, url]}
+													<a href={url} target="_blank" rel="noopener noreferrer" aria-label={label} title={label}>
+														<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d={label === 'Discord'
+															? 'M19.7 5.3A18 18 0 0 0 15.3 4l-.5 1a16.5 16.5 0 0 0-5.6 0l-.5-1a18 18 0 0 0-4.4 1.3C1.5 9.5.8 13.6 1.2 17.6a18 18 0 0 0 5.4 2.7l1.2-1.9-1.8-.9.4-.3a12.8 12.8 0 0 0 11.2 0l.4.3-1.8.9 1.2 1.9a18 18 0 0 0 5.4-2.7c.5-4.6-.8-8.7-3.1-12.3ZM8.5 15.2c-1.1 0-2-1-2-2.2s.9-2.2 2-2.2 2 1 2 2.2-.9 2.2-2 2.2Zm7 0c-1.1 0-2-1-2-2.2s.9-2.2 2-2.2 2 1 2 2.2-.9 2.2-2 2.2Z'
+															: 'M12 .8a11.2 11.2 0 0 0-3.54 21.83c.56.1.77-.24.77-.54v-2.15c-3.14.68-3.8-1.33-3.8-1.33-.51-1.3-1.25-1.65-1.25-1.65-1.02-.7.08-.69.08-.69 1.13.08 1.72 1.16 1.72 1.16 1 1.71 2.62 1.22 3.26.93.1-.72.39-1.22.7-1.5-2.51-.29-5.15-1.26-5.15-5.58 0-1.23.44-2.24 1.15-3.03-.12-.28-.5-1.43.11-2.98 0 0 .94-.3 3.08 1.16a10.7 10.7 0 0 1 5.6 0c2.14-1.46 3.08-1.16 3.08-1.16.61 1.55.23 2.7.11 2.98.71.79 1.15 1.8 1.15 3.03 0 4.33-2.65 5.29-5.17 5.57.4.35.76 1.03.76 2.08v3.16c0 .3.2.65.77.54A11.2 11.2 0 0 0 12 .8Z'} /></svg>
+													</a>
+												{/each}
+											</nav>
+										{/if}
+										{#if !team.archived && (data.about?.pageEditable || (data.about?.canEditWebsite && data.about?.page))}
+											<a class="btn small" href={data.about?.page ? `/handbook/${data.about.page.slug}?edit` : `${data.root}/context`}>{data.about?.page?.body || !data.about?.pageEditable ? 'Edit' : 'Add document'}</a>
+										{/if}
+									</div>
+								</header>
+							{/if}
 							{#if data.about?.page?.body}
-								{#if docTabs.length > 1}
-									<nav class="seg tp-doc-tabs" aria-label="Document tabs">
-										{#each docTabs as dt (dt.id)}
-											<button type="button" class:on={dt.id === activeDocTab?.id} onclick={() => (docTabId = dt.id)}>{dt.title}</button>
-										{/each}
-									</nav>
-								{/if}
 								<Markdown text={activeDocTab?.body ?? ''} />
 							{/if}
 						</article>
@@ -274,11 +276,11 @@
 
 				{#if hasRail}
 					<aside class="tp-rail">
-						{#if comingUp.length > 0}<section><h2 class="section-title">Upcoming</h2><MeetingList meetings={comingUp} today={data.today} hideTeam /></section>{/if}
+						{#if comingUp.length > 0}<section><h2 class="section-title">Upcoming</h2><MeetingList meetings={comingUp} today={data.today} hideTeam stripTeam={team.name} /></section>{/if}
 						{#if lastMeeting.length > 0}
 							<section>
 								<div class="tp-head"><h2 class="section-title">Last meeting</h2><a class="link-btn small" href="{data.root}?tab=meetings">All →</a></div>
-								<MeetingList meetings={lastMeeting} today={data.today} hideTeam />
+								<MeetingList meetings={lastMeeting} today={data.today} hideTeam stripTeam={team.name} />
 							</section>
 						{/if}
 						{#each openTasks as part (part.label)}
@@ -294,7 +296,7 @@
 						{/each}
 						{#if data.decisions.length > 0}
 							<section>
-								<div class="tp-head"><h2 class="section-title">Decisions <span class="count">{data.decisions.length}</span></h2><a class="link-btn small" href="/decisions?scope=team&team={team.id}">All →</a></div>
+								<div class="tp-head"><h2 class="section-title">Decisions <span class="count">{data.decisions.length}</span></h2><a class="link-btn small" href={team.id ? `/decisions?scope=team&team=${team.id}` : '/decisions?scope=all_leads'}>All →</a></div>
 								<ul class="tp-dec-list">{#each data.decisions as d (d.id)}<li><a href="/decisions/{d.id}"><span>{d.title}</span><span class="pill" class:done={d.status === 'active'} class:overdue={d.status === 'rejected'}>{statusLabel(d.status)}</span></a></li>{/each}</ul>
 							</section>
 						{/if}
@@ -305,11 +307,12 @@
 			<Kanban tasks={data.tasks} legacy={data.legacy} viewer={v} today={data.today} back="{data.root}?tab=tasks" />
 		{:else if tab === 'meetings'}
 			<div class="grid-2">
-				<section><h2 class="section-title">Upcoming</h2><MeetingList meetings={data.upcoming} today={data.today} hideTeam /></section>
-				<section><h2 class="section-title">Recent</h2>{#if data.recent.length}<MeetingList meetings={data.recent} today={data.today} hideTeam />{:else}<p class="empty">No recent meetings.</p>{/if}</section>
+				<section><h2 class="section-title">Upcoming</h2><MeetingList meetings={data.upcoming} today={data.today} hideTeam stripTeam={team.name} /></section>
+				<section><h2 class="section-title">Recent</h2>{#if data.recent.length}<MeetingList meetings={data.recent} today={data.today} hideTeam stripTeam={team.name} />{:else}<p class="empty">No recent meetings.</p>{/if}</section>
 			</div>
 		{:else if tab === 'files'}
 			<div class="stack">
+				{#if data.canUploadFile || data.teamFiles.length > 0 || !data.library.length}
 				<section class="card stack" id="team-files">
 					<header class="tp-head">
 						<h2 class="section-title">{selectedFolder || 'Files'} <span class="count">{visibleTeamFiles.length}</span></h2>
@@ -393,11 +396,12 @@
 					{/if}
 					{#if !visibleTeamFiles.length}<p class="empty">{selectedFolder ? `No files in ${selectedFolder}.` : 'No files yet.'}</p>{/if}
 				</section>
+				{/if}
 				<TeamLibrary items={data.library} root={data.root} subteams={data.selectedIds} filters={data.libraryFilters} />
 			</div>
 		{:else if tab === 'members'}
 			<div class="stack">
-				{#if execs.length || leads.length}
+				{#if team.id > 0 && (execs.length || leads.length)}
 					<div class="tp-row" style="gap: 6px 18px; font-size: 0.92rem;">
 						{#if execs.length}<span><span class="muted">{team.kind === 'exec' ? 'Execs' : execs.length === 1 ? 'Head' : 'Heads'}:</span> {#each execs as m, i}{#if i > 0}{', '}{/if}<a href="/people/{m.id}">{m.name}</a>{/each}</span>{/if}
 						{#if leads.length}<span><span class="muted">{leads.length === 1 ? 'Lead' : 'Leads'}:</span> {#each leads as m, i}{#if i > 0}{', '}{/if}<a href="/people/{m.id}">{m.name}</a>{/each}</span>{/if}
@@ -409,7 +413,7 @@
 					</div>
 				{/if}
 
-				{#if team.kind !== 'exec'}<SubteamCards root={data.root} subteams={data.subteams} members={data.members} subRoster={data.subRoster} editable={data.editable} />{/if}
+				{#if team.kind !== 'exec' && team.id > 0}<SubteamCards root={data.root} subteams={data.subteams} members={data.members} subRoster={data.subRoster} editable={data.editable} />{/if}
 
 				<section class="card stack">
 					<header class="tp-head">
@@ -481,7 +485,8 @@
 	.tp-pmeta { padding: 10px; display: grid; gap: 5px; }
 	.tp-pname { font-size: 0.84rem; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 	.tp-frow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
-	.tp-doc-tabs { margin: 8px 0 12px; display: inline-flex; flex-wrap: wrap; gap: 2px; }
+	.tp-doc-head { margin-bottom: 10px; }
+	.tp-doc-tabs { margin: 0; display: inline-flex; flex-wrap: wrap; gap: 2px; }
 	.tp-doc-tabs button { border: 0; background: transparent; color: var(--muted); font: 500 0.84rem/1.2 var(--sans); padding: 5px 10px; border-radius: 7px; cursor: pointer; }
 	.tp-doc-tabs button.on { background: var(--raised); color: var(--fg); font-weight: 600; }
 </style>

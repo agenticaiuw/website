@@ -23,7 +23,6 @@
 	const overview = $derived(data.overview);
 	const total = $derived(data.copies.filter((t) => t.status !== 'dropped').length);
 	const done = $derived(data.copies.filter((t) => t.status === 'done').length);
-	const team = $derived(task.team_name ?? 'Task');
 	// Who a reminder goes to: everyone on it who hasn't finished, except you.
 	const pending = $derived((shared ? data.copies : [task]).filter((t) => t.status === 'open' && t.assignee_id !== v.id));
 </script>
@@ -47,7 +46,7 @@
 	</form>
 {/snippet}
 
-<PageHead eyebrow={shared && !overview && task.assignee_id !== v.id ? `${team} · ${task.assignee_name}’s copy` : team} title={task.title}>
+<PageHead eyebrow={shared && !overview && task.assignee_id !== v.id ? `${task.assignee_name}’s copy` : ''} title={task.title}>
 	{#snippet actions()}
 		{#if canManageTask(v, task)}<a class="btn" href="/tasks/{task.id}/edit">Edit</a>{/if}
 	{/snippet}
