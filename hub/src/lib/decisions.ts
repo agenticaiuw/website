@@ -74,18 +74,22 @@ export const normalizeStatus = (raw: unknown): DecisionStatus => {
 
 export function normalizeDecisionVote(raw: unknown): DecisionVoteChoice | '' {
 	const s = String(raw ?? '').trim().toLowerCase();
-	if (s === 'agree' || s === 'support' || s === 'approve' || s === 'up') return 'agree';
-	if (s === 'tweak' || s === 'refine' || s === 'amend' || s === 'nuance' || s === 'sideways') return 'tweak';
-	if (s === 'disagree' || s === 'oppose' || s === 'object' || s === 'concern' || s === 'down') return 'disagree';
+	if (s === 'yes' || s === 'agree' || s === 'support' || s === 'approve' || s === 'up') return 'agree';
+	if (s === 'refine' || s === 'tweak' || s === 'amend' || s === 'nuance' || s === 'sideways') return 'tweak';
+	if (s === 'no' || s === 'disagree' || s === 'oppose' || s === 'object' || s === 'concern' || s === 'down') return 'disagree';
 	return '';
 }
 
-export const voteLabel = (c: DecisionVoteChoice) => (c === 'agree' ? 'Support' : c === 'tweak' ? 'Refine' : 'Oppose');
+export const voteLabel = (c: DecisionVoteChoice) => (c === 'agree' ? 'Yes' : c === 'tweak' ? 'Refine' : 'No');
 
 export function formatVoteSummary(summary: string): string {
 	if (!summary) return '';
 	const legacy = /👍\s*(\d+)\s*·\s*✋\s*(\d+)\s*·\s*👎\s*(\d+)/.exec(summary);
-	return legacy ? `${legacy[1]} Support · ${legacy[2]} Refine · ${legacy[3]} Oppose` : summary.replace(/[👍✋👎]\s*/g, '');
+	if (legacy) return `${legacy[1]} Yes · ${legacy[2]} Refine · ${legacy[3]} No`;
+	return summary
+		.replace(/[👍✋👎]\s*/g, '')
+		.replace(/\bSupport\b/g, 'Yes')
+		.replace(/\bOppose\b/g, 'No');
 }
 
 export function computeVoteStats(votes: Pick<DecisionVoteRow, 'vote'>[]): DecisionVoteStats {
@@ -102,7 +106,7 @@ export function computeVoteStats(votes: Pick<DecisionVoteRow, 'vote'>[]): Decisi
 		disagree,
 		total,
 		hasMajority: total > 0 && agree > total / 2,
-		summary: total > 0 ? `${agree} Support · ${tweak} Refine · ${disagree} Oppose` : ''
+		summary: total > 0 ? `${agree} Yes · ${tweak} Refine · ${disagree} No` : ''
 	};
 }
 
@@ -110,7 +114,7 @@ export const scopeLabel = (d: Pick<DecisionRow, 'scope' | 'team_name'>) =>
 	d.scope === 'club' ? 'Club-wide' : d.scope === 'all_leads' ? 'All Leads' : d.scope === 'exec' ? 'Exec Board' : d.team_name || 'Team';
 
 export const statusLabel = (s: DecisionStatus) =>
-	s === 'active' ? 'Active' : s === 'proposed' ? 'Proposed' : s === 'rejected' ? 'Rejected' : s === 'superseded' ? 'Superseded' : 'Retired';
+	s === 'active' ? 'Yes' : s === 'rejected' ? 'No' : s === 'proposed' ? 'Proposed' : s === 'superseded' ? 'Superseded' : 'Retired';
 
 export const decidedHowLabel = (how: string) =>
 	({
@@ -118,14 +122,16 @@ export const decidedHowLabel = (how: string) =>
 		president_decision: 'President',
 		president_override: 'Overturned by President',
 		president_veto: 'Vetoed by President',
-		majority_reject: 'Rejected by vote',
-		president_reject: 'Rejected by President'
+		majority_reject: 'Majority vote',
+		president_reject: 'President'
 	})[how] ?? '';
 
-export const isReviewDue = (d: Pick<DecisionRow, 'status' | 'review_on'>, today: string) =>
-	d.status === 'active' && !!d.review_on && d.review_on <= today;
+export const isActiveDecision = (s: DecisionStatus) => s === 'active' || s === 'rejected';
 
-export const isPastDecision = (s: DecisionStatus) => s === 'rejected' || s === 'superseded' || s === 'retired';
+export const isReviewDue = (d: Pick<DecisionRow, 'status' | 'review_on'>, today: string) =>
+	isActiveDecision(d.status) && !!d.review_on && d.review_on <= today;
+
+export const isPastDecision = (s: DecisionStatus) => s === 'superseded' || s === 'retired';
 
 export function canSeeDecision(v: Viewer, d: Pick<DecisionRow, 'scope' | 'team_id' | 'team_kind'>): boolean {
 	if (isExec(v)) return true;

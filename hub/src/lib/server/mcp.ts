@@ -879,14 +879,14 @@ const TOOLS: ToolEntry[] = [
 		return { ...created, url: `${env.APP_URL}/decisions/${created.id}` };
 	}),
 
-	def('vote_decision', 'Record or update your Support, Refine, or Oppose vote on a Decision (written reasoning is required).',
-		{ id: I('Decision ID'), vote: E(['support', 'refine', 'oppose', 'agree', 'tweak', 'disagree']), reason: S('Required reasoning') },
+	def('vote_decision', 'Record or update your Yes, Refine, or No vote on a Decision (written reasoning is required).',
+		{ id: I('Decision ID'), vote: E(['yes', 'refine', 'no', 'agree', 'tweak', 'disagree']), reason: S('Required reasoning') },
 		['id', 'vote', 'reason'], async (env, v, args) => {
 			const did = reqId(args);
 			return { id: did, stats: await castDecisionVote(env.DB, v, did, s(args.vote, 20), s(args.reason, 600)), url: `${env.APP_URL}/decisions/${did}` };
 		}),
 
-	def('resolve_decision', 'Confirm a Proposed Decision into Active (requires majority >50% Support, or President authority) or retire/veto a Decision.',
+	def('resolve_decision', 'Decide Yes on a Proposed Decision (requires majority >50% Yes, or President authority) or retire/veto a Decision.',
 		{ id: I('Decision ID'), action: E(['confirm', 'retire']), note: S('Optional note when retiring or vetoing') },
 		['id', 'action'], async (env, v, args) => {
 			const did = reqId(args);

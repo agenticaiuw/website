@@ -2,6 +2,7 @@
 	import { invalidateAll } from '$app/navigation';
 	import { backdropClose, opensDialog, peopleList } from '$lib/actions.js';
 	import { formatDate, formatTimestamp } from '$lib/dates';
+	import { statusLabel } from '$lib/decisions';
 	import { isExec } from '$lib/perm';
 	import type { Backlink } from '$lib/server/knowledge';
 	import type { TeamPageData, TeamTab } from '$lib/server/teams';
@@ -282,7 +283,7 @@
 						{#if data.decisions.length > 0}
 							<section>
 								<div class="tp-head"><h2 class="section-title">Decisions <span class="count">{data.decisions.length}</span></h2><a class="link-btn small" href="/decisions?scope=team&team={team.id}">All →</a></div>
-								<ul class="tp-dec-list">{#each data.decisions as d (d.id)}<li><a href="/decisions/{d.id}">{d.title}</a></li>{/each}</ul>
+								<ul class="tp-dec-list">{#each data.decisions as d (d.id)}<li><a href="/decisions/{d.id}"><span>{d.title}</span><span class="pill" class:done={d.status === 'active'} class:overdue={d.status === 'rejected'}>{statusLabel(d.status)}</span></a></li>{/each}</ul>
 							</section>
 						{/if}
 					</aside>
@@ -453,7 +454,7 @@
 	.tp-rail { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
 	.tp-rail .section-title { margin: 0 0 8px; }
 	.tp-dec-list, .tp-flist { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
-	.tp-dec-list a { display: block; padding: 7px 10px; border-radius: 8px; background: var(--surface); border: 1px solid var(--line); text-decoration: none; color: var(--fg); font-size: 0.9rem; font-weight: 500; }
+	.tp-dec-list a { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 7px 10px; border-radius: 8px; background: var(--surface); border: 1px solid var(--line); text-decoration: none; color: var(--fg); font-size: 0.9rem; font-weight: 500; }
 	.tp-dec-list a:hover { border-color: var(--line-strong); background: var(--raised); }
 	.pill-btn { padding: 5px 11px; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--bg); color: var(--muted); font: 500 13px/1.2 var(--sans); cursor: pointer; }
 	.pill-btn.on { color: var(--fg); background: var(--surface-3); border-color: var(--accent); }

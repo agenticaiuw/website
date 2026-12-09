@@ -200,7 +200,7 @@
 				{statusLabel(dec.status)}
 			</span>
 			<span class="muted">{dec.scopeLabel}</span>
-			{#if dec.stats.total > 0}<span class="muted" style="font-variant-numeric:tabular-nums">{dec.stats.agree} Support · {dec.stats.tweak} Refine · {dec.stats.disagree} Oppose</span>{/if}
+			{#if dec.stats.total > 0}<span class="muted" style="font-variant-numeric:tabular-nums">{dec.stats.agree} Yes · {dec.stats.tweak} Refine · {dec.stats.disagree} No</span>{/if}
 			<div class="ab-acts">
 				{@render timerCtl()}
 				<a class="ab-lnk" href="/decisions/{dec.id}" target="_blank" rel="noopener noreferrer">#{dec.id} ↗</a>
@@ -238,7 +238,7 @@
 		<div class="ab-head">
 			<span class="muted">
 				{#if dec.status === 'proposed'}
-					{dec.stats.hasMajority ? `Majority (${dec.stats.agree}/${dec.stats.total})` : `Needs >50% Support (${dec.stats.agree}/${dec.stats.total})`}
+					{dec.stats.hasMajority ? `Majority (${dec.stats.agree}/${dec.stats.total})` : `Needs >50% Yes (${dec.stats.agree}/${dec.stats.total})`}
 				{:else if dec.decidedHow}
 					{decidedHowLabel(dec.decidedHow)}{dec.ownerName ? ` · ${dec.ownerName}` : ''}
 				{/if}
@@ -246,9 +246,9 @@
 			{#if dec.status === 'proposed' && (dec.canManage || dec.isPresident)}
 				<div class="ab-acts">
 					{#if dec.stats.hasMajority || dec.isPresident}
-						<button type="button" class="ab-btn good" disabled={busy} onclick={() => runAction({ action: 'decision_confirm', decisionId: dec.id })}>Confirm</button>
+						<button type="button" class="ab-btn good" disabled={busy} onclick={() => runAction({ action: 'decision_confirm', decisionId: dec.id })}>Decide Yes</button>
 					{/if}
-					<button type="button" class="ab-btn bad" disabled={busy} onclick={() => runAction({ action: 'decision_reject', decisionId: dec.id })}>Reject</button>
+					<button type="button" class="ab-btn bad" disabled={busy} onclick={() => runAction({ action: 'decision_reject', decisionId: dec.id })}>Decide No</button>
 				</div>
 			{/if}
 		</div>
@@ -260,7 +260,7 @@
 	.ab-card.present { font-size: 0.98rem; padding: 14px 18px; }
 	.ab-card.dec { border-left-color: var(--warn); }
 	.ab-card.active { border-left-color: var(--good); }
-	.ab-card.rejected { border-left-color: var(--danger); opacity: 0.85; }
+	.ab-card.rejected { border-left-color: var(--danger); }
 	.ab-head, .ab-acts, .ab-row, .ab-trow, .ab-picks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 	.ab-acts { margin-left: auto; }
 	.ab-row input[type='text'] { flex: 1 1 200px; min-width: 0; padding: 6px 10px; font-size: 0.88rem; }

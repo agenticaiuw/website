@@ -34,7 +34,8 @@ export async function listVisibleDecisions(
 ): Promise<DecisionRow[]> {
 	const where = ['1=1'];
 	const params: Param[] = [];
-	if (opts.status === 'past') where.push("d.status IN ('rejected', 'superseded', 'retired')");
+	if (opts.status === 'past') where.push("d.status IN ('superseded', 'retired')");
+	else if (opts.status === 'active') where.push("d.status IN ('active', 'rejected')");
 	else if (opts.status && opts.status !== 'all') (where.push('d.status = ?'), params.push(opts.status));
 	if (opts.scope && opts.scope !== 'all') (where.push('d.scope = ?'), params.push(opts.scope));
 	if (opts.teamId) (where.push('d.team_id = ?'), params.push(opts.teamId));
@@ -42,7 +43,7 @@ export async function listVisibleDecisions(
 	const rows = await all<DecisionRow>(
 		db,
 		`${DECISION_SELECT} WHERE ${where.join(' AND ')}
-		 ORDER BY CASE d.status WHEN 'active' THEN 0 WHEN 'proposed' THEN 1 WHEN 'rejected' THEN 2 WHEN 'superseded' THEN 3 ELSE 4 END,
+		 ORDER BY CASE d.status WHEN 'active' THEN 0 WHEN 'rejected' THEN 0 WHEN 'proposed' THEN 1 WHEN 'superseded' THEN 2 ELSE 3 END,
 		 COALESCE(NULLIF(d.decided_on, ''), substr(d.created_at, 1, 10)) DESC, d.id DESC LIMIT ?`,
 		...params, Math.max(1, Math.min(200, opts.limit ?? 100))
 	).catch(() => []);
@@ -150,7 +151,7 @@ export async function castDecisionVote(db: D1Database, v: Viewer, decisionId: nu
 	if (!canVoteOnDecision(v, existing)) throw new Error('You cannot vote on this decision');
 	if (isPastDecision(existing.status)) throw new Error('Voting is closed on past decisions');
 	const vote = normalizeDecisionVote(rawVote);
-	if (!vote) throw new Error('Pick Support, Refine, or Oppose');
+	if (!vote) throw new Error('Pick Yes, Refine, or No');
 	const cleanReason = reason.trim().slice(0, 600);
 	if (!cleanReason) throw new Error('Please explain your reasoning before recording your vote');
 	await run(
@@ -167,7 +168,7 @@ export async function confirmDecision(db: D1Database, v: Viewer, decisionId: num
 	const president = isPresident(v);
 	if (!president && !canManageDecision(v, existing)) throw new Error('You do not have permission to confirm this decision');
 	const stats = await syncVoteSummary(db, decisionId);
-	if (!stats.hasMajority && !president) throw new Error('A majority vote (>50% Support) is required to confirm this decision (only the President can override)');
+	if (!stats.hasMajority && !president) throw new Error('A majority vote (>50% Yes) is required to confirm this decision (only the President can override)');
 	const now = nowIso();
 	await run(
 		db,
@@ -198,10 +199,11 @@ export async function rejectDecision(db: D1Database, v: Viewer, decisionId: numb
 export async function retireOrVetoDecision(db: D1Database, v: Viewer, decisionId: number, note = ''): Promise<DecisionRow> {
 	const existing = await requireDecision(db, v, decisionId);
 	const president = isPresident(v);
-	if (existing.status === 'active' && !president) throw new Error('Overturning an active decision requires a replacement proposal with majority vote (or President authority)');
+	const isLive = existing.status === 'active' || existing.status === 'rejected';
+	if (isLive && !president) throw new Error('Overturning an active decision requires a replacement proposal with majority vote (or President authority)');
 	if (!president && !canManageDecision(v, existing) && existing.created_by !== v.id) throw new Error('You do not have permission to retire this decision');
-	const how = president ? (existing.status === 'active' ? 'president_override' : 'president_veto') : '';
-	const extra = note.trim() ? `\n\n${existing.status === 'active' ? 'Overturn note' : 'Close note'} (${v.name}): ${note.trim()}` : '';
+	const how = president ? (isLive ? 'president_override' : 'president_veto') : '';
+	const extra = note.trim() ? `\n\n${isLive ? 'Overturn note' : 'Close note'} (${v.name}): ${note.trim()}` : '';
 	await run(
 		db,
 		"UPDATE club_decisions SET status = 'retired', decided_how = CASE WHEN ? != '' THEN ? ELSE decided_how END, rationale = ?, updated_by = ?, updated_at = ? WHERE id = ?",

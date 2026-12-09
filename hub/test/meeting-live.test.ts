@@ -142,8 +142,8 @@ test('thumb vote stays strictly blind until revealed, then sorts concerns first 
 		]
 	);
 	const html = roundToNoteHtml(revealed.activeRound!);
-	assert.match(html, /1 Support · 1 Refine · 1 Oppose/);
-	assert.match(html, /\[Oppose\]/);
+	assert.match(html, /1 Yes · 1 Refine · 1 No/);
+	assert.match(html, /\[No\]/);
 	assert.match(html, /Need a 2-sentence cap/);
 
 	await closeMeetingRound(db, 86, roundId);

@@ -1,5 +1,5 @@
 import { error, fail, redirect } from '@sveltejs/kit';
-import { canCreateAnyDecision, canManageDecision, canVoteOnDecision, computeVoteStats, isPastDecision, isPresident, normalizeScope } from '$lib/decisions';
+import { canCreateAnyDecision, canManageDecision, canVoteOnDecision, computeVoteStats, isActiveDecision, isPastDecision, isPresident, normalizeScope } from '$lib/decisions';
 import { isExec } from '$lib/perm';
 import { backlinksFor } from '$lib/server/knowledge';
 import { all } from '$lib/server/db';
@@ -49,7 +49,7 @@ export const load: PageServerLoad = async ({ params, locals: { env, viewer: v } 
 		people,
 		canVote: canVoteOnDecision(v, decision) && !isPastDecision(decision.status),
 		canManage: canManageDecision(v, decision),
-		canOverturnPropose: canCreateAnyDecision(v) && decision.status === 'active',
+		canOverturnPropose: canCreateAnyDecision(v) && isActiveDecision(decision.status),
 		isPresident: isPresident(v),
 		isExec: isExec(v)
 	};

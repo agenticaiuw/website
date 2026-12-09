@@ -4,7 +4,7 @@
 	import MemberSelect from '$lib/components/MemberSelect.svelte';
 	import WhenInput from '$lib/components/WhenInput.svelte';
 	import { formatDate } from '$lib/dates';
-	import { decidedHowLabel, scopeLabel, statusLabel, voteLabel, type DecisionScope, type DecisionVoteChoice } from '$lib/decisions';
+	import { decidedHowLabel, isActiveDecision, scopeLabel, statusLabel, voteLabel, type DecisionScope, type DecisionVoteChoice } from '$lib/decisions';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -28,7 +28,7 @@
 	const hasExtraRule = $derived(!!d.rule?.trim() && d.rule.trim() !== d.title.trim());
 	const hasActions = $derived(
 		(d.status === 'proposed' && (data.canManage || data.isPresident)) ||
-		(d.status === 'active' && (data.canOverturnPropose || data.isPresident))
+		(isActiveDecision(d.status) && (data.canOverturnPropose || data.isPresident))
 	);
 </script>
 
@@ -89,14 +89,14 @@
 			<div class="dd-row">
 				{#if d.status === 'proposed' && (data.canManage || data.isPresident)}
 					{#if stats.hasMajority || data.isPresident}
-						<form method="post" action="?/confirm" data-sveltekit-reload><button class="btn primary small">Confirm</button></form>
+						<form method="post" action="?/confirm" data-sveltekit-reload><button class="btn primary small">Decide Yes</button></form>
 					{/if}
-					<form method="post" action="?/reject" data-sveltekit-reload><button class="btn danger small">Reject</button></form>
+					<form method="post" action="?/reject" data-sveltekit-reload><button class="btn danger small">Decide No</button></form>
 				{/if}
-				{#if d.status === 'active' && data.canOverturnPropose}
+				{#if isActiveDecision(d.status) && data.canOverturnPropose}
 					<button type="button" class="btn small" onclick={() => (showOverturn = !showOverturn)}>Replace</button>
 				{/if}
-				{#if d.status === 'active' && data.isPresident}
+				{#if isActiveDecision(d.status) && data.isPresident}
 					<form method="post" action="?/retire" data-sveltekit-reload onsubmit={(e) => { if (!confirm('Retire this decision?')) e.preventDefault(); }}>
 						<button class="btn ghost small">Retire</button>
 					</form>
@@ -145,9 +145,9 @@
 	<div class="dd-votes-head">
 		<h2 class="section-title" style="margin:0">Votes</h2>
 		{#if stats.total > 0}
-			<span class="hint">{stats.agree} Support · {stats.tweak} Refine · {stats.disagree} Oppose</span>
+			<span class="hint">{stats.agree} Yes · {stats.tweak} Refine · {stats.disagree} No</span>
 		{:else if d.status === 'proposed'}
-			<span class="hint">Needs &gt;50% Support</span>
+			<span class="hint">Needs &gt;50% Yes</span>
 		{/if}
 	</div>
 

@@ -56,7 +56,7 @@
 {#if showCreate && data.canCreate}
 	<form method="post" action="?/create" class="card stack" style="margin-bottom: 18px;" data-sveltekit-reload>
 		<Field label="Decision"><input type="text" name="title" maxlength="200" required placeholder="What are we deciding?" /></Field>
-		<Field label="Your reason"><input type="text" name="vote_reason" maxlength="500" required placeholder="Why you support this" /></Field>
+		<Field label="Your reason"><input type="text" name="vote_reason" maxlength="500" required placeholder="Why?" /></Field>
 		<div class="dec-grid">
 			<Field label="Scope">
 				<select name="scope" bind:value={draftScope}>
@@ -121,8 +121,10 @@
 				<a class="card dec-item" class:past={isPastDecision(d.status)} href="/decisions/{d.id}">
 					<div class="dec-top">
 						<span class="dec-title">{d.title}</span>
-						{#if data.statusTab === 'past'}<span class="pill">{statusLabel(d.status)}</span>{/if}
-						{#if isReviewDue(d, data.today)}<span class="pill today">Review due</span>{/if}
+						<div class="dec-badges">
+							{#if d.status !== 'proposed'}<span class="pill" class:done={d.status === 'active'} class:overdue={d.status === 'rejected'}>{statusLabel(d.status)}</span>{/if}
+							{#if isReviewDue(d, data.today)}<span class="pill today">Review due</span>{/if}
+						</div>
 					</div>
 					{#if d.rule && d.rule.trim() !== d.title.trim()}
 						<p class="dec-rule">{d.rule}</p>
@@ -131,7 +133,7 @@
 						<span>{scopeLabel(d)}</span>
 						{#if d.owner_name}<span>{d.owner_name}</span>{/if}
 						{#if d.decided_on}<span>{formatDate(d.decided_on, data.today)}</span>{/if}
-						{#if total > 0}<span class="dec-votes">{d.agree_count ?? 0} Support · {d.tweak_count ?? 0} Refine · {d.disagree_count ?? 0} Oppose</span>
+						{#if total > 0}<span class="dec-votes">{d.agree_count ?? 0} Yes · {d.tweak_count ?? 0} Refine · {d.disagree_count ?? 0} No</span>
 						{:else if d.vote_summary}<span class="dec-votes">{formatVoteSummary(d.vote_summary)}</span>{/if}
 					</div>
 				</a>
@@ -149,7 +151,8 @@
 	.dec-item { display: grid; gap: 5px; padding: 14px 18px; text-decoration: none; color: inherit; }
 	.dec-item:hover { border-color: var(--line-strong); background: var(--raised); }
 	.dec-item.past { opacity: 0.72; }
-	.dec-top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+	.dec-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+	.dec-badges { display: flex; align-items: center; gap: 6px; flex: none; }
 	.dec-title { font-weight: 600; font-size: 1rem; color: var(--fg); line-height: 1.35; }
 	.dec-rule { margin: 0; font-size: 0.88rem; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 	.dec-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 0.8rem; color: var(--muted); }

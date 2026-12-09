@@ -162,9 +162,9 @@ export const formatCountdown = (sec: number) => {
 export function roundToNoteHtml(round: LiveRoundState): string {
 	if (round.kind === 'vote') {
 		const c = round.counts ?? { up: 0, sideways: 0, down: 0 };
-		const parts = [`<p><strong>Vote — ${esc(round.prompt)}:</strong> ${c.up} Support · ${c.sideways} Refine · ${c.down} Oppose</p>`];
+		const parts = [`<p><strong>Vote — ${esc(round.prompt)}:</strong> ${c.up} Yes · ${c.sideways} Refine · ${c.down} No</p>`];
 		for (const e of round.entries.filter((x) => x.body.trim())) {
-			parts.push(`<p>[${e.vote === 'down' ? 'Oppose' : e.vote === 'sideways' ? 'Refine' : 'Support'}] <strong>${esc(e.name)}:</strong> ${esc(e.body.trim())}</p>`);
+			parts.push(`<p>[${e.vote === 'down' ? 'No' : e.vote === 'sideways' ? 'Refine' : 'Yes'}] <strong>${esc(e.name)}:</strong> ${esc(e.body.trim())}</p>`);
 		}
 		return `<blockquote>${parts.join('')}</blockquote>`;
 	}

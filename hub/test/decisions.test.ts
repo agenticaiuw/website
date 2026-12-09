@@ -9,6 +9,7 @@ import {
 	createDecision,
 	getDecisionById,
 	listDecisionVotes,
+	listVisibleDecisions,
 	promoteRoundToDecision,
 	proposeOrApplyOverturn,
 	rejectDecision,
@@ -153,7 +154,7 @@ test('promoting a revealed meeting Quick Vote copies every member vote & reason 
 	const promoted = await promoteRoundToDecision(db, evan, 86, roundId);
 	assert.equal(promoted.status, 'active');
 	assert.equal(promoted.hasMajority, true);
-	assert.equal(promoted.voteSummary, '2 Support · 1 Refine · 0 Oppose');
+	assert.equal(promoted.voteSummary, '2 Yes · 1 Refine · 0 No');
 
 	const votes = await listDecisionVotes(db, promoted.id);
 	assert.equal(votes.length, 3);
@@ -163,28 +164,36 @@ test('promoting a revealed meeting Quick Vote copies every member vote & reason 
 	assert.equal(votes.find((v) => v.member_name === 'Arun')?.reason, 'Need CI lint check too');
 });
 
-test('vote normalization, labels, and legacy emoji summary formatting use Support / Refine / Oppose', () => {
+test('vote normalization, labels, and legacy summary formatting use Yes / Refine / No', () => {
+	assert.equal(normalizeDecisionVote('yes'), 'agree');
 	assert.equal(normalizeDecisionVote('support'), 'agree');
 	assert.equal(normalizeDecisionVote('refine'), 'tweak');
+	assert.equal(normalizeDecisionVote('no'), 'disagree');
 	assert.equal(normalizeDecisionVote('oppose'), 'disagree');
-	assert.equal(voteLabel('agree'), 'Support');
+	assert.equal(voteLabel('agree'), 'Yes');
 	assert.equal(voteLabel('tweak'), 'Refine');
-	assert.equal(voteLabel('disagree'), 'Oppose');
-	assert.equal(formatVoteSummary('👍 3 · ✋ 1 · 👎 2'), '3 Support · 1 Refine · 2 Oppose');
-	assert.equal(formatVoteSummary('3 Support · 1 Refine · 2 Oppose'), '3 Support · 1 Refine · 2 Oppose');
+	assert.equal(voteLabel('disagree'), 'No');
+	assert.equal(formatVoteSummary('👍 3 · ✋ 1 · 👎 2'), '3 Yes · 1 Refine · 2 No');
+	assert.equal(formatVoteSummary('3 Support · 1 Refine · 2 Oppose'), '3 Yes · 1 Refine · 2 No');
+	assert.equal(formatVoteSummary('3 Yes · 1 Refine · 2 No'), '3 Yes · 1 Refine · 2 No');
 });
 
-test('proposed decisions can be rejected by managers or President', async () => {
+test('decided No decisions remain in Active decisions, not Past', async () => {
 	const db = setupDb();
 	const evan = makeViewer({ id: 1, name: 'Evan', role: 'exec', title: 'Founder and President', is_owner: 1 });
 	const joslyn = makeViewer({ id: 2, name: 'Joslyn', role: 'exec', title: 'Vice President' });
 	const arun = makeViewer({ id: 3, name: 'Arun', role: 'member', leadOf: new Set([2]), teamIds: new Set([2]) });
 
-	const d1 = await createDecision(db, joslyn, { title: 'Meet at 7 AM', rule: 'Daily 7 AM standup', scope: 'club' });
+	const d1 = await createDecision(db, joslyn, { title: 'Meet at 7 AM?', rule: '', scope: 'club' });
 	await assert.rejects(() => rejectDecision(db, arun, d1.id), /permission/i);
-	await castDecisionVote(db, arun, d1.id, 'disagree', 'Way too early');
+	await castDecisionVote(db, arun, d1.id, 'no', 'Way too early');
 	const rejected = await rejectDecision(db, joslyn, d1.id);
 	assert.equal(rejected.status, 'rejected');
+
+	const activeList = await listVisibleDecisions(db, evan, { status: 'active' });
+	assert.ok(activeList.some((d) => d.id === d1.id), 'No decision should appear in Active');
+	const pastList = await listVisibleDecisions(db, evan, { status: 'past' });
+	assert.ok(!pastList.some((d) => d.id === d1.id), 'No decision should not appear in Past');
 
 	const d2 = await createDecision(db, joslyn, { title: 'Another proposal', rule: 'Rule', scope: 'club' });
 	const vetoed = await rejectDecision(db, evan, d2.id);

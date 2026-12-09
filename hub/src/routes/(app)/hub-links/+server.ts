@@ -1,5 +1,5 @@
 import { error, json } from '@sveltejs/kit';
-import { scopeLabel, statusLabel } from '$lib/decisions';
+import { formatVoteSummary, scopeLabel, statusLabel } from '$lib/decisions';
 import { todayIn } from '$lib/dates';
 import { canRunBusiness, isExec } from '$lib/perm';
 import { all, BUSINESS_TEAM } from '$lib/server/db';
@@ -153,7 +153,7 @@ export const GET: RequestHandler = async ({ url, locals: { env, viewer: v } }) =
 				return { kind: 'kb' as const, id: k.slug, title, subtitle: isTeamDoc ? 'Team document' : `Knowledge base${k.area ? ` · ${k.area}` : ''}`, href: `/handbook/${k.slug}` };
 			})
 		],
-		decision: decisions.map((d) => ({ kind: 'decision', id: String(d.id), title: d.title, subtitle: [statusLabel(d.status), scopeLabel(d), d.vote_summary].filter(Boolean).join(' · '), href: `/decisions/${d.id}` })),
+		decision: decisions.map((d) => ({ kind: 'decision', id: String(d.id), title: d.title, subtitle: [statusLabel(d.status), scopeLabel(d), formatVoteSummary(d.vote_summary)].filter(Boolean).join(' · '), href: `/decisions/${d.id}` })),
 		task: tasks.map((t) => ({ kind: 'task', id: String(t.id), title: t.title, subtitle: `${t.assignee} · due ${t.due_date}${t.status === 'done' ? ' · Done' : ''}`, href: `/tasks/${t.id}` })),
 		board: boardTasks.map((b) => ({ kind: 'board', id: b.id, title: b.title, subtitle: `${b.assignees ? `${b.team_name} · ${b.assignees}` : b.team_name} · due ${b.due_date}${b.status === 'done' ? ' · Done' : ''}`, href: `/board-tasks/${b.id}` })),
 		meeting: meetings.map((m) => ({ kind: 'meeting', id: String(m.id), title: m.title, subtitle: m.date, href: `/meetings/${m.id}` })),

@@ -6,7 +6,7 @@
 	import PageHead from '$lib/components/PageHead.svelte';
 	import TaskList from '$lib/components/TaskList.svelte';
 	import { formatDate, formatTimeRange } from '$lib/dates';
-	import { scopeLabel } from '$lib/decisions';
+	import { scopeLabel, statusLabel } from '$lib/decisions';
 	import { collapseTasks } from '$lib/ui';
 	import type { PageData } from './$types';
 
@@ -117,7 +117,7 @@
 			</div>
 			<ul class="dec-mini">
 				{#each data.activeDecisions as d (d.id)}
-					<li><a href="/decisions/{d.id}"><span>{d.title}</span><span class="hint">{scopeLabel(d)}{d.owner_name ? ` · ${d.owner_name}` : ''}</span></a></li>
+					<li><a href="/decisions/{d.id}"><span>{d.title}</span><span class="hint"><span class="pill" class:done={d.status === 'active'} class:overdue={d.status === 'rejected'}>{statusLabel(d.status)}</span> {scopeLabel(d)}{d.owner_name ? ` · ${d.owner_name}` : ''}</span></a></li>
 				{/each}
 			</ul>
 		{/if}

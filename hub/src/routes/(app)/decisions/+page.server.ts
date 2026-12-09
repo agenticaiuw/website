@@ -1,6 +1,8 @@
 import { fail, redirect } from '@sveltejs/kit';
 import {
 	canCreateAnyDecision,
+	isActiveDecision,
+	isPastDecision,
 	isPresident,
 	normalizeScope,
 	type DecisionScope,
@@ -37,17 +39,13 @@ export const load: PageServerLoad = async ({ url, locals: { env, viewer: v } }) 
 	]);
 
 	const counts = {
-		active: allVisible.filter((d) => d.status === 'active').length,
+		active: allVisible.filter((d) => isActiveDecision(d.status)).length,
 		proposed: allVisible.filter((d) => d.status === 'proposed').length,
-		past: allVisible.filter((d) => d.status === 'rejected' || d.status === 'superseded' || d.status === 'retired').length
+		past: allVisible.filter((d) => isPastDecision(d.status)).length
 	};
 
 	const filtered = allVisible.filter((d) => {
-		if (statusTab === 'past') {
-			if (d.status !== 'rejected' && d.status !== 'superseded' && d.status !== 'retired') return false;
-		} else if (d.status !== statusTab) {
-			return false;
-		}
+		if (statusTab === 'active' ? !isActiveDecision(d.status) : statusTab === 'past' ? !isPastDecision(d.status) : d.status !== 'proposed') return false;
 		if (scopeFilter !== 'all' && d.scope !== scopeFilter) return false;
 		if (teamFilter && d.team_id !== teamFilter) return false;
 		return true;
