@@ -1,5 +1,5 @@
 import { addDays, clubTime, daysBetween, hourIn, isTime, todayIn, weekday } from '../dates.ts';
-import { DEFAULT_TASK_REMINDERS_STR, hasReminder, parseReminders, type TaskReminderKey } from '../tasks.ts';
+import { DEFAULT_TASK_REMINDERS_STR, hasReminder, OVERDUE_AFTER_DAYS, parseReminders, type TaskReminderKey } from '../tasks.ts';
 import type { Env, Member, MeetingRow, TaskRow, Team } from '../types.ts';
 import { surveyPath } from '../ui.ts';
 import { signDoneLink } from './auth.ts';
@@ -22,14 +22,22 @@ export type ReminderKind = 'overdue' | 'today' | 'soon';
 export type UrgentKind = 'tonight' | 'overdue';
 export type TimedKind = 'day' | 'soon';
 
-export function reminderFor(due: string, lastReminderOn: string | null, today: string, reminders?: string | readonly TaskReminderKey[] | null): ReminderKind | null {
+export function reminderFor(
+	due: string,
+	lastReminderOn: string | null,
+	today: string,
+	reminders?: string | readonly TaskReminderKey[] | null,
+	createdDay?: string | null
+): ReminderKind | null {
 	if (lastReminderOn === today) return null;
 	const enabled = parseReminders(reminders), daysLeft = daysBetween(today, due);
 	if (daysLeft > SOON_DAYS) return null;
-	if (daysLeft > 0) return enabled.has('before') && !(lastReminderOn !== null && lastReminderOn >= addDays(due, -SOON_DAYS)) ? 'soon' : null;
-	if (daysLeft === 0) return enabled.has('due') ? 'today' : null;
+	const leadDays = createdDay ? daysBetween(createdDay, due) : null;
+	const smartDue = enabled.has('before') && !enabled.has('due') && leadDays === 1;
+	if (daysLeft > 0) return enabled.has('before') && (leadDays === null || leadDays >= 2) && !(lastReminderOn !== null && lastReminderOn >= addDays(due, -SOON_DAYS)) ? 'soon' : null;
+	if (daysLeft === 0) return enabled.has('due') || smartDue ? 'today' : null;
 	if (enabled.has('overdue')) return lastReminderOn === null || -daysLeft <= DAILY_OVERDUE_FOR || daysBetween(lastReminderOn, today) >= 3 ? 'overdue' : null;
-	return enabled.has('after') && daysLeft === -1 ? 'overdue' : null;
+	return enabled.has('after') && daysLeft === -OVERDUE_AFTER_DAYS ? 'overdue' : null;
 }
 
 export function urgentReminderFor(t: { due_date: string; urgent_until: string | null; reminded_at: string | null }, now: Date, today: string, hour: number, dueAt: number | null = null): UrgentKind | null {
@@ -75,13 +83,19 @@ async function emailTask(env: Env, t: TaskRow, opts: { withDone?: boolean; withA
 }
 
 type ReminderRow = TaskRow & { assignee_active: number; assigner_email: string | null; assigner_active: number | null };
-type BoardReminder = { task_id: string; member_id: number; name: string; email: string; title: string; due_date: string; team_name: string; last_reminder_on: string | null };
+type BoardReminder = { task_id: string; member_id: number; name: string; email: string; title: string; due_date: string; created_at: string; team_name: string; last_reminder_on: string | null };
+
+const dayOf = (iso: string | null | undefined, tz: string) => {
+	if (!iso) return null;
+	const d = new Date(iso);
+	return Number.isNaN(d.getTime()) ? null : todayIn(tz, d);
+};
 
 export async function runDailyReminders(env: Env, now = new Date()) {
 	const today = todayIn(env.TIMEZONE, now), cutoff = addDays(today, SOON_DAYS);
 	const [tasks, board] = await Promise.all([
 		all<ReminderRow>(env.DB, TASK_SELECT.replace('b.name AS assigner_name', 'b.name AS assigner_name, b.email AS assigner_email, b.active AS assigner_active, a.active AS assignee_active') + " WHERE t.status = 'open' AND t.due_date <= ? ORDER BY t.due_date, t.id", cutoff),
-		all<BoardReminder>(env.DB, `SELECT t.id AS task_id, m.id AS member_id, m.name, m.email, t.title, t.due_date, tm.name AS team_name, n.last_reminder_on FROM board_tasks t JOIN teams tm ON tm.id = t.team_id JOIN board_task_recipients r ON r.task_id = t.id JOIN members m ON m.id = r.member_id LEFT JOIN board_task_reminders n ON n.task_id = t.id AND n.member_id = m.id WHERE t.status IN ('open', 'in_progress') AND m.active = 1 AND t.due_date <= ? ORDER BY t.due_date, t.id`, cutoff)
+		all<BoardReminder>(env.DB, `SELECT t.id AS task_id, m.id AS member_id, m.name, m.email, t.title, t.due_date, t.created_at, tm.name AS team_name, n.last_reminder_on FROM board_tasks t JOIN teams tm ON tm.id = t.team_id JOIN board_task_recipients r ON r.task_id = t.id JOIN members m ON m.id = r.member_id LEFT JOIN board_task_reminders n ON n.task_id = t.id AND n.member_id = m.id WHERE t.status IN ('open', 'in_progress') AND m.active = 1 AND t.due_date <= ? ORDER BY t.due_date, t.id`, cutoff)
 	]);
 
 	type Bucket = { name: string; email: string; groups: ReminderGroups; reminded: { id: number; kind: ReminderKind }[]; escalated: ReminderRow[]; board: { task: BoardReminder; kind: ReminderKind }[] };
@@ -90,7 +104,7 @@ export async function runDailyReminders(env: Env, now = new Date()) {
 		buckets.get(id) ?? buckets.set(id, { name, email, groups: { overdue: [], hours: [], today: [], soon: [], followUp: [] }, reminded: [], escalated: [], board: [] }).get(id)!;
 
 	for (const t of tasks) {
-		const daily = t.assignee_active ? reminderFor(t.due_date, t.last_reminder_on, today, t.reminders) : null;
+		const daily = t.assignee_active ? reminderFor(t.due_date, t.last_reminder_on, today, t.reminders, dayOf(t.created_at, env.TIMEZONE)) : null;
 		const kind = isTime(t.due_time) && daily !== 'overdue' ? null : daily;
 		if (kind) {
 			const b = bucket(t.assignee_id, t.assignee_name, t.assignee_email);
@@ -104,7 +118,7 @@ export async function runDailyReminders(env: Env, now = new Date()) {
 		}
 	}
 	for (const task of board) {
-		const kind = reminderFor(task.due_date, task.last_reminder_on, today);
+		const kind = reminderFor(task.due_date, task.last_reminder_on, today, undefined, dayOf(task.created_at, env.TIMEZONE));
 		if (kind) bucket(task.member_id, task.name, task.email).board.push({ task, kind });
 	}
 
@@ -215,7 +229,14 @@ export async function runTimedTaskReminders(env: Env, now = new Date()) {
 	for (const t of tasks) {
 		const raw = t.assignee_active ? timedReminderFor({ ...t, date: t.due_date, time: t.due_time }, now, TASK_SOON_HOURS, env.TIMEZONE) : null;
 		const enabled = parseReminders(t.reminders);
-		const kind = raw === 'day' && !enabled.has('before') ? null : raw === 'soon' && !enabled.has('due') ? null : raw;
+		const createdDay = dayOf(t.created_at, env.TIMEZONE), leadDays = createdDay ? daysBetween(createdDay, t.due_date) : null;
+		const smartDue = enabled.has('before') && !enabled.has('due') && leadDays === 1;
+		const kind =
+			raw === 'day' && (!enabled.has('before') || (leadDays !== null && leadDays < 2))
+				? null
+				: raw === 'soon' && !enabled.has('due') && !smartDue
+					? null
+					: raw;
 		if (!kind) continue;
 		(byPerson.get(t.assignee_id) ?? byPerson.set(t.assignee_id, { name: t.assignee_name, email: t.assignee_email, due: [] }).get(t.assignee_id)!).due.push({ task: t, kind });
 	}
@@ -304,16 +325,21 @@ export async function notifyAssigned(env: Env, assigner: { id: number; name: str
 	return sent;
 }
 
-export async function notifyBoardAssigned(env: Env, assigner: { id: number; name: string }, task: Pick<BoardTask, 'id' | 'title' | 'due_date' | 'team_name'>, before: Set<number> = new Set()) {
-	const people = await all<Pick<Member, 'id' | 'name' | 'email'>>(env.DB, 'SELECT DISTINCT m.id, m.name, m.email FROM board_task_recipients r JOIN members m ON m.id = r.member_id WHERE r.task_id = ? AND m.active = 1', task.id);
+export async function notifyBoardAssignedMany(env: Env, assigner: { id: number; name: string }, tasks: Pick<BoardTask, 'id' | 'title' | 'due_date' | 'team_name'>[], before: Set<number> = new Set()) {
+	if (!tasks.length) return 0;
+	const people = await all<Pick<Member, 'id' | 'name' | 'email'>>(env.DB, 'SELECT DISTINCT m.id, m.name, m.email FROM board_task_recipients r JOIN members m ON m.id = r.member_id WHERE r.task_id = ? AND m.active = 1', tasks[0].id);
 	const sender = env.MAIL_FROM.trim().toLowerCase();
 	const to = people.filter((m) => m.id !== assigner.id && !before.has(m.id) && m.email.trim().toLowerCase() !== sender);
 	if (!to.length) return 0;
-	const item: EmailTask = { id: task.id, title: task.title, due_date: task.due_date, team_name: task.team_name, meeting_title: null, url: env.APP_URL + boardTaskHref(task.id) }, one = to.length === 1;
+	const items: EmailTask[] = tasks.map((task) => ({ id: task.id, title: task.title, due_date: task.due_date, team_name: task.team_name, meeting_title: null, url: env.APP_URL + boardTaskHref(task.id) }));
+	const one = to.length === 1;
 	const target = one ? { to: { name: to[0].name, email: to[0].email } } : { bcc: to.map((m) => ({ name: m.name, email: m.email })) };
-	const res = await sendMail(env, { ...target, kind: 'assigned', ...assignedEmail(one ? to[0].name : 'everyone', assigner.name, [item], todayIn(env.TIMEZONE), env.APP_URL) });
+	const res = await sendMail(env, { ...target, kind: 'assigned', ...assignedEmail(one ? to[0].name : 'everyone', assigner.name, items, todayIn(env.TIMEZONE), env.APP_URL) });
 	return res.ok ? to.length : 0;
 }
+
+export const notifyBoardAssigned = (env: Env, assigner: { id: number; name: string }, task: Pick<BoardTask, 'id' | 'title' | 'due_date' | 'team_name'>, before: Set<number> = new Set()) =>
+	notifyBoardAssignedMany(env, assigner, [task], before);
 
 export async function notifyDueChanged(env: Env, changer: { id: number; name: string }, taskIds: number[], oldDue: Map<number, { date: string; time: string }>) {
 	if (!taskIds.length) return 0;

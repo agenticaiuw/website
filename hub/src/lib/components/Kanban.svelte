@@ -1,65 +1,108 @@
 <script lang="ts">
-	import { kanban } from '$lib/actions.js';
-	import { BOARD_STATUSES, boardTaskHref, type BoardTask } from '$lib/tasks';
-	import { formatDate } from '$lib/dates';
-	import { isExec } from '$lib/perm';
+	import type { BoardTask } from '$lib/tasks';
 	import type { TaskRow, Viewer } from '$lib/types';
-	import MoveCard from './MoveCard.svelte';
+	import { collapseTasks, type GroupStats } from '$lib/ui';
+	import BoardTaskList from './BoardTaskList.svelte';
+	import TaskList from './TaskList.svelte';
 
-	let { tasks, legacy, viewer, today, back }: { tasks: BoardTask[]; legacy: TaskRow[]; viewer: Viewer; today: string; back: string } = $props();
+	type Stage = 'open' | 'done' | 'dropped';
+	let {
+		tasks,
+		legacy,
+		viewer,
+		today,
+		back,
+		groups = undefined
+	}: {
+		tasks: BoardTask[];
+		legacy: TaskRow[];
+		viewer: Viewer;
+		today: string;
+		back: string;
+		groups?: GroupStats;
+	} = $props();
+
+	let stage = $state<Stage>('open');
+
+	const bucketed = $derived.by(() => {
+		const sortDue = (a: { due: string }, b: { due: string }, desc: boolean) =>
+			desc ? b.due.localeCompare(a.due) : a.due.localeCompare(b.due);
+		const make = (st: Stage) => {
+			const shared = tasks.filter((t) => (st === 'open' ? t.status === 'open' || t.status === 'in_progress' : t.status === st));
+			const ind = collapseTasks(legacy.filter((t) => t.status === st), viewer.id);
+			return [
+				...shared.map((card) => ({ key: `b:${card.id}`, due: card.due_date, card, copies: [] as TaskRow[] })),
+				...ind.map(({ task, copies }) => ({ key: `t:${task.id}`, due: task.due_date, card: null as BoardTask | null, copies }))
+			].sort((a, b) => sortDue(a, b, st !== 'open'));
+		};
+		return { open: make('open'), done: make('done'), dropped: make('dropped') };
+	});
+
+	const tabs = $derived.by(() => {
+		const base: { key: Stage; label: string; count: number }[] = [
+			{ key: 'open', label: 'To do', count: bucketed.open.length },
+			{ key: 'done', label: 'Done', count: bucketed.done.length }
+		];
+		if (bucketed.dropped.length > 0 || stage === 'dropped') {
+			base.push({ key: 'dropped', label: 'Dropped', count: bucketed.dropped.length });
+		}
+		return base;
+	});
+
+	const activeItems = $derived(bucketed[stage]);
 </script>
 
-<div class="kanban" tabindex="0" role="region" aria-label="Task board" use:kanban>
-	{#each BOARD_STATUSES as [status, label]}
-		{@const shared = tasks.filter((t) => t.status === status)}
-		{@const rows = legacy.filter((t) => (t.status === 'open' && t.board_in_progress ? 'in_progress' : t.status) === status)}
-		<section class="kanban-column" data-board-stage={status}>
-			<h3 class="section-title">{label} <span class="count">{shared.length + rows.length}</span></h3>
-			<ul class="board-list">
-				{#each shared as t (t.id)}
-					{@const href = boardTaskHref(t.id)}
-					{@const claim = !t.is_assigned && viewer.teamIds.has(t.team_id) && t.status !== 'done' && t.status !== 'dropped'}
-					{@const movable = isExec(viewer) || !!t.is_mine || (!t.is_assigned && viewer.teamIds.has(t.team_id))}
-					{@const assignee = t.responsible_people || (t.is_assigned ? 'No one active' : 'Unassigned')}
-					<li id="board-task-{t.id}" class="card board-card" draggable={movable ? 'true' : undefined} data-board-draggable={movable ? '' : undefined}>
-						<div class="task-title-line">
-							{#if t.status === 'done'}
-								{#if movable}<MoveCard action="{href}?/move" status="done" title={t.title} version={t.version} {back} />{:else}<span class="tick on done-mark" role="img" aria-label="Done"></span>{/if}
-							{/if}<a class="task-title" {href}>{t.title}</a>
-						</div>
-						<div class="card-meta kb-meta">
-							<span>Due {formatDate(t.due_date, today)}</span>
-							<span>{assignee}</span>
-							{#if t.subteams}<span>{t.subteams}</span>{/if}
-						</div>
-						{#if claim}
-							<div class="card-actions">
-								<form method="post" action="{href}?/claim" class="inline"><input type="hidden" name="back" value={back} /><button class="btn small">Take it</button></form>
-							</div>
-						{/if}
-						{#if movable && t.status !== 'done'}<MoveCard action="{href}?/move" status={t.status} title={t.title} version={t.version} {back} />{/if}
-					</li>
-				{/each}
-				{#each rows as t (t.id)}
-					{@const mine = isExec(viewer) || t.assignee_id === viewer.id}
-					<li class="card board-card" draggable={mine ? 'true' : undefined} data-board-draggable={mine ? '' : undefined}>
-						<div class="task-title-line">
-							{#if t.status === 'done'}
-								{#if mine}<MoveCard action="/tasks/{t.id}?/boardMove" status="done" title={t.title} {back} />{:else}<span class="tick on done-mark" role="img" aria-label="Done"></span>{/if}
-							{/if}<a class="task-title" href="/tasks/{t.id}">{t.title}</a>
-						</div>
-						<div class="card-meta kb-meta">
-							<span>Due {formatDate(t.due_date, today)}</span>
-							<span>{t.assignee_id === viewer.id ? 'You' : t.assignee_name}</span>
-						</div>
-						{#if t.status !== 'done' && mine}<MoveCard action="/tasks/{t.id}?/boardMove" {status} title={t.title} {back} />{/if}
-					</li>
-				{/each}
-			</ul>
-		</section>
-	{/each}
-</div>
+<section class="stack tk-wrap" aria-label="Team tasks">
+	<div class="tk-bar">
+		<div class="seg" role="tablist" aria-label="Task status">
+			{#each tabs as t (t.key)}
+				<button
+					type="button"
+					role="tab"
+					class="tk-tab"
+					aria-selected={stage === t.key}
+					onclick={() => (stage = t.key)}
+				>
+					{t.label}{#if t.count > 0}{' '}({t.count}){/if}
+				</button>
+			{/each}
+		</div>
+	</div>
+
+	{#if activeItems.length > 0}
+		<ul class="tasks">
+			{#each activeItems as item (item.key)}
+				{#if item.card}
+					<BoardTaskList bare team={false} tasks={[item.card]} {viewer} {today} {back} />
+				{:else}
+					<TaskList bare tasks={item.copies} {today} {viewer} show={['assignee']} {back} {groups} />
+				{/if}
+			{/each}
+		</ul>
+	{:else}
+		<p class="empty">
+			{stage === 'open' ? 'No open tasks.' : stage === 'done' ? 'No completed tasks yet.' : 'No dropped tasks.'}
+		</p>
+	{/if}
+</section>
 
 <style>
-	.kb-meta { display: flex; flex-direction: column; gap: 2px; }
+	.tk-wrap { gap: 14px; }
+	.tk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+	.tk-tab {
+		border: 0;
+		background: transparent;
+		color: var(--muted);
+		font: 500 13.5px/1.2 var(--sans);
+		padding: 7px 14px;
+		border-radius: 999px;
+		cursor: pointer;
+	}
+	.tk-tab:hover { color: var(--fg); }
+	.tk-tab[aria-selected='true'] {
+		background: var(--raised);
+		color: var(--fg);
+		font-weight: 600;
+		box-shadow: inset 0 0 0 1px var(--line-strong);
+	}
 </style>

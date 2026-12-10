@@ -3,8 +3,8 @@
 	import type { RosterMember, Subteam } from '$lib/types';
 	import Field from './Field.svelte';
 
-	let { root, subteams, members, subRoster, editable }: {
-		root: string; subteams: Subteam[]; members: RosterMember[]; subRoster: { subteam_id: number; member_id: number }[]; editable: boolean;
+	let { root, subteams, members, subRoster, editable, stacked = false }: {
+		root: string; subteams: Subteam[]; members: RosterMember[]; subRoster: { subteam_id: number; member_id: number }[]; editable: boolean; stacked?: boolean;
 	} = $props();
 	const visible = $derived(subteams.filter((s) => !s.archived || editable));
 	const onSubteam = (s: Subteam) => members.filter((m) => subRoster.some((r) => r.subteam_id === s.id && r.member_id === m.id));
@@ -17,7 +17,7 @@
 			{#if editable}<button type="button" class="btn small" aria-haspopup="dialog" aria-controls="new-subteam" use:opensDialog={'new-subteam'}>Add subteam</button>{/if}
 		</div>
 		{#if visible.length}
-			<div class="teams">
+			<div class="teams" class:subteams-stacked={stacked}>
 				{#each visible as s (s.id)}
 					{@const list = onSubteam(s)}
 					{@const leads = list.filter((m) => !!m.is_lead)}
@@ -77,6 +77,7 @@
 {/if}
 
 <style>
+	.subteams-stacked { grid-template-columns: minmax(0, 1fr); }
 	.subteam-leads { margin: 4px 0 0; font-size: 0.86rem; color: var(--muted); }
 	.subteam-leads a { color: var(--fg); text-decoration: none; font-weight: 500; }
 	.subteam-leads a:hover { text-decoration: underline; }

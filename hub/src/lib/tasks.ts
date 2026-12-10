@@ -1,4 +1,4 @@
-import { addDays, clubTime, formatDate, formatTime, isDate, isTime, todayIn } from './dates.ts';
+import { addDays, clubTime, daysBetween, formatDate, formatTime, isDate, isTime, todayIn } from './dates.ts';
 
 export const BOARD_STATUSES = [['open', 'To do'], ['done', 'Done'], ['dropped', 'Dropped']] as const;
 export type BoardStatus = 'open' | 'in_progress' | 'done' | 'dropped';
@@ -37,12 +37,13 @@ export function foldDaily<T extends Foldable>(tasks: T[]): T[] {
 }
 
 export type TaskReminderKey = 'assigned' | 'before' | 'due' | 'after' | 'overdue';
+export const OVERDUE_AFTER_DAYS = 2;
 export const TASK_REMINDER_KEYS: readonly TaskReminderKey[] = ['assigned', 'before', 'due', 'after', 'overdue'];
 export const TASK_REMINDER_OPTIONS: readonly { key: TaskReminderKey; label: string }[] = [
-	{ key: 'assigned', label: 'When assigned' }, { key: 'before', label: 'Day before' }, { key: 'due', label: 'Day of' },
-	{ key: 'after', label: 'Day after' }, { key: 'overdue', label: 'Keep reminding after' }
+	{ key: 'assigned', label: 'When assigned' }, { key: 'before', label: 'Before due' }, { key: 'due', label: 'Day of' },
+	{ key: 'after', label: '2 days after' }, { key: 'overdue', label: 'Keep reminding after' }
 ];
-export const DEFAULT_TASK_REMINDERS: readonly TaskReminderKey[] = ['assigned', 'before', 'due', 'after'];
+export const DEFAULT_TASK_REMINDERS: readonly TaskReminderKey[] = ['assigned', 'before', 'after'];
 export const DEFAULT_TASK_REMINDERS_STR = DEFAULT_TASK_REMINDERS.join(',');
 const VALID_KEYS = new Set<string>(TASK_REMINDER_KEYS);
 
@@ -67,9 +68,9 @@ export function formatReminderSummary(value?: string | null, urgent?: number | b
 	const e = parseReminders(value);
 	const parts = [
 		e.has('assigned') && 'When assigned',
-		e.has('before') && 'Day before',
+		e.has('before') && 'Before due',
 		e.has('due') && 'Day of',
-		e.has('overdue') ? 'Daily for 3 days after, then every 3 days' : e.has('after') && 'Day after',
+		e.has('overdue') ? 'Daily for 3 days after, then every 3 days' : e.has('after') && '2 days after',
 		urgent && 'Urgent (every 2h once due)'
 	].filter(Boolean) as string[];
 	return parts.length ? parts.join(' · ') : 'No automatic emails';
@@ -92,21 +93,25 @@ export function buildReminderPreview(opts: { due: string; dueTime?: string; remi
 		steps.push({ id: 'assigned', when: opts.mode === 'create' ? 'Right away' : 'When added', label: 'Assignment email', detail: opts.mode === 'create' ? 'Sent as soon as you create this task' : 'Sent to anyone newly added', tone: 'now' });
 	}
 	if (validDue) {
-		const addDaySlot = (id: string, day: string, label: string, detail: string, tone: ReminderPreviewStep['tone']) => {
+		const addDaySlot = (id: string, day: string, label: string, detail: string, tone: ReminderPreviewStep['tone'], skipped?: string) => {
 			const ts = clubTime(day, '09:00', opts.timeZone);
-			steps.push({ id, when: `${formatDate(day, opts.today)}, 9:00 AM`, label, detail, tone, skipped: day < opts.today || (day === opts.today && opts.nowMs >= ts) ? skippedMsg : undefined });
+			steps.push({ id, when: `${formatDate(day, opts.today)}, 9:00 AM`, label, detail, tone, skipped: skipped ?? (day < opts.today || (day === opts.today && opts.nowMs >= ts) ? skippedMsg : undefined) });
 		};
-		if (enabled.has('before')) {
+		const leadDays = opts.mode === 'create' ? daysBetween(opts.today, opts.due) : null;
+		const useSmartDue = enabled.has('before') && !enabled.has('due') && leadDays === 1;
+		const skipSameDay = enabled.has('before') && !enabled.has('due') && leadDays !== null && leadDays <= 0;
+		if (enabled.has('before') && !useSmartDue && !skipSameDay) {
 			if (dueAt !== null) {
 				const ts = dueAt - 24 * 3_600_000;
 				steps.push({ id: 'before', when: fmtClub(ts, opts.today, opts.timeZone), label: 'Day-before reminder', detail: '24 hours before due, if still open', tone: 'before', skipped: ts <= opts.nowMs ? skippedMsg : undefined });
 			} else addDaySlot('before', addDays(opts.due, -1), 'Day-before reminder', 'If still open', 'before');
 		}
-		if (enabled.has('due')) {
+		if (enabled.has('due') || useSmartDue) {
+			const detail = useSmartDue ? 'Day-before skipped (due tomorrow)' : dueAt !== null ? '4 hours before due, if still open' : 'If still open';
 			if (dueAt !== null) {
 				const ts = dueAt - 4 * 3_600_000;
-				steps.push({ id: 'due', when: fmtClub(ts, opts.today, opts.timeZone), label: 'Due-day reminder', detail: '4 hours before due, if still open', tone: 'due', skipped: ts <= opts.nowMs ? skippedMsg : undefined });
-			} else addDaySlot('due', opts.due, 'Due-day reminder', 'If still open', 'due');
+				steps.push({ id: 'due', when: fmtClub(ts, opts.today, opts.timeZone), label: 'Due-day reminder', detail, tone: 'due', skipped: ts <= opts.nowMs ? skippedMsg : undefined });
+			} else addDaySlot('due', opts.due, 'Due-day reminder', detail, 'due');
 		}
 		if (opts.urgent) {
 			steps.push({ id: 'urgent', when: timed ? `${formatDate(opts.due, opts.today)}, from ${formatTime(opts.dueTime!)}` : `${formatDate(opts.due, opts.today)}, from 7:00 PM`, label: 'Urgent reminders', detail: 'Every 2 hours while open (quiet 1:00–8:00 AM)', tone: 'urgent' });
@@ -114,7 +119,7 @@ export function buildReminderPreview(opts: { due: string; dueTime?: string; remi
 		if (enabled.has('overdue')) {
 			steps.push({ id: 'overdue', when: `${formatDate(addDays(opts.due, 1), opts.today)}, 9:00 AM`, label: 'Ongoing overdue reminders', detail: `Daily through ${formatDate(addDays(opts.due, 3), opts.today)}, then every 3 days (e.g. ${formatDate(addDays(opts.due, 6), opts.today)}) while open`, tone: 'after' });
 		} else if (enabled.has('after')) {
-			addDaySlot('after', addDays(opts.due, 1), 'Day-after reminder', 'Final reminder if still open', 'after');
+			addDaySlot('after', addDays(opts.due, OVERDUE_AFTER_DAYS), 'Overdue reminder', '2 days after due, if still open', 'after');
 		}
 	}
 	return { steps, activeCount: steps.filter((s) => !s.skipped).length, ongoing: Boolean(validDue && (enabled.has('overdue') || opts.urgent)) };

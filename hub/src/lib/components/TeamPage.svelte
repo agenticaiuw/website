@@ -38,6 +38,7 @@
 	const IMAGE_RE = /^image\/(jpeg|png|gif|webp|avif)$/i;
 	let selectedFolder = $state(''), creatingFolder = $state(false), newFolderName = $state('');
 	let uploading = $state(false), uploadProgress = $state(''), uploadError = $state(''), uploadGroup = $state('');
+	let uploadDialog = $state<HTMLDialogElement | null>(null), hasSelectedImages = $state(false);
 	let fileInput = $state<HTMLInputElement | null>(null), selectedPhotos = $state<string[]>([]), groupDraft = $state('');
 	let renamingGroup = $state<string | null>(null), renameDraft = $state(''), addingNewPerson = $state(false), docTabId = $state('');
 	const docTabs = $derived(parseDocTabs(data.about?.page?.body ?? ''));
@@ -93,7 +94,10 @@
 				} catch { failed.push(`${f.name} (network error)`); }
 			}
 			if (fileInput) fileInput.value = '';
+			hasSelectedImages = false;
+			uploadGroup = '';
 			if (failed.length) uploadError = `Could not upload: ${failed.join(', ')}`;
+			else uploadDialog?.close();
 			await invalidateAll();
 		} finally { uploading = false; uploadProgress = ''; }
 	}
@@ -192,7 +196,7 @@
 				</dialog>
 			{/if}
 		</section>
-		<Kanban tasks={data.tasks} legacy={data.legacy} viewer={v} today={data.today} back={data.back} />
+		<Kanban tasks={data.tasks} legacy={data.legacy} viewer={v} today={data.today} back={data.back} groups={data.groups} />
 	{:else}
 		<nav class="tp-tabs" aria-label="{team.name} sections">
 			{#each tabs as t (t.key)}
@@ -309,7 +313,7 @@
 				{/if}
 			</div>
 		{:else if tab === 'tasks'}
-			<Kanban tasks={data.tasks} legacy={data.legacy} viewer={v} today={data.today} back="{data.root}?tab=tasks" />
+			<Kanban tasks={data.tasks} legacy={data.legacy} viewer={v} today={data.today} back="{data.root}?tab=tasks" groups={data.groups} />
 		{:else if tab === 'meetings'}
 			<div class="grid-2">
 				<section><h2 class="section-title">Upcoming</h2><MeetingList meetings={data.upcoming} today={data.today} hideTeam stripTeam={team.name} /></section>
@@ -321,12 +325,19 @@
 				<section class="card stack" id="team-files">
 					<header class="tp-head">
 						<h2 class="section-title">{selectedFolder || 'Files'} <span class="count">{visibleTeamFiles.length}</span></h2>
-						{#if data.canUploadFile}<button type="button" class="btn small" onclick={() => (creatingFolder = !creatingFolder)}>{creatingFolder ? 'Cancel' : '+ Folder'}</button>{/if}
+						{#if data.canUploadFile}
+							<div class="tp-row">
+								<button type="button" class="btn small" onclick={() => (creatingFolder = !creatingFolder)}>{creatingFolder ? 'Cancel' : '+ Folder'}</button>
+								<button type="button" class="btn primary small" onclick={() => ((uploadError = ''), uploadDialog?.showModal())}>Upload</button>
+							</div>
+						{/if}
 					</header>
-					<div class="tp-row">
-						<button type="button" class="pill-btn" class:on={selectedFolder === ''} onclick={() => (selectedFolder = '')}>All ({data.teamFiles.length})</button>
-						{#each data.teamFolders as folder (folder)}<button type="button" class="pill-btn" class:on={selectedFolder === folder} onclick={() => (selectedFolder = folder)}>{folder} ({folderCount(folder)})</button>{/each}
-					</div>
+					{#if data.teamFolders.length > 0}
+						<div class="tp-row">
+							<button type="button" class="pill-btn" class:on={selectedFolder === ''} onclick={() => (selectedFolder = '')}>All ({data.teamFiles.length})</button>
+							{#each data.teamFolders as folder (folder)}<button type="button" class="pill-btn" class:on={selectedFolder === folder} onclick={() => (selectedFolder = folder)}>{folder} ({folderCount(folder)})</button>{/each}
+						</div>
+					{/if}
 					{#if creatingFolder && data.canUploadFile}
 						<form class="tp-row" onsubmit={async (e) => { e.preventDefault(); const n = newFolderName.trim(); if (n && await postFilesOp({ op: 'create-folder', name: n })) ((newFolderName = ''), (creatingFolder = false), (selectedFolder = n)); }}>
 							<input name="name" placeholder="Folder name" maxlength={80} required bind:value={newFolderName} />
@@ -334,15 +345,40 @@
 						</form>
 					{/if}
 					{#if data.canUploadFile}
-						<form method="post" action="{data.root}/files" enctype="multipart/form-data" class="tp-upload" onsubmit={uploadFiles}>
-							{#if selectedFolder}<input type="hidden" name="folder" value={selectedFolder} />{/if}
-							<input bind:this={fileInput} type="file" name="files" multiple required disabled={uploading} aria-label="Choose files" />
-							<input type="text" name="photo_group" list="team-photo-groups" maxlength={100} placeholder="Group (optional)" disabled={uploading} bind:value={uploadGroup} style="max-width: 190px;" />
-							<button class="btn primary small" disabled={uploading}>{uploading ? 'Uploading…' : 'Upload'}</button>
-						</form>
+						<dialog bind:this={uploadDialog} id="team-upload-dialog" class="members-dialog" aria-labelledby="team-upload-title" use:backdropClose>
+							<div class="members-dialog-content stack">
+								<header>
+									<h2 id="team-upload-title">{selectedFolder ? `Upload to ${selectedFolder}` : 'Upload files'}</h2>
+									<button type="button" class="btn small" onclick={() => uploadDialog?.close()}>Close</button>
+								</header>
+								<form method="post" action="{data.root}/files" enctype="multipart/form-data" class="stack" onsubmit={uploadFiles}>
+									{#if selectedFolder}<input type="hidden" name="folder" value={selectedFolder} />{/if}
+									<Field label="Files">
+										<input
+											bind:this={fileInput}
+											type="file"
+											name="files"
+											multiple
+											required
+											disabled={uploading}
+											onchange={() => {
+												const list = fileInput?.files ? [...fileInput.files] : [];
+												hasSelectedImages = list.some((f) => IMAGE_RE.test(f.type) || /\.(?:jpe?g|png|gif|webp|avif|heic|heif)$/i.test(f.name));
+											}}
+										/>
+									</Field>
+									{#if hasSelectedImages}
+										<Field label="Photo group (optional)">
+											<input type="text" name="photo_group" list="team-photo-groups" maxlength={100} disabled={uploading} bind:value={uploadGroup} />
+										</Field>
+									{/if}
+									{#if uploadProgress}<p class="hint" style="margin:0">{uploadProgress}</p>{/if}
+									{#if uploadError}<p class="err-text">{uploadError}</p>{/if}
+									<div><button class="btn primary small" disabled={uploading}>{uploading ? 'Uploading…' : 'Upload'}</button></div>
+								</form>
+							</div>
+						</dialog>
 						<datalist id="team-photo-groups">{#each existingPhotoGroups as g (g)}<option value={g}></option>{/each}</datalist>
-						{#if uploadProgress}<p class="hint" style="margin:0">{uploadProgress}</p>{/if}
-						{#if uploadError}<p class="err-text">{uploadError}</p>{/if}
 					{/if}
 					{#if selectedPhotos.length > 0 && data.canUploadFile}
 						<form class="tp-row card" onsubmit={async (e) => { e.preventDefault(); if (await postFilesOp({ op: 'group-photos', folder: selectedFolder, group: groupDraft.trim(), keys: selectedPhotos.join(',') })) ((selectedPhotos = []), (groupDraft = '')); }}>
@@ -406,52 +442,62 @@
 				<TeamLibrary items={data.library} root={data.root} subteams={data.selectedIds} filters={data.libraryFilters} />
 			</div>
 		{:else if tab === 'members'}
-			<div class="stack">
-				{#if team.kind !== 'exec' && team.id > 0}<SubteamCards root={data.root} subteams={data.subteams} members={data.members} subRoster={data.subRoster} editable={data.editable} />{/if}
-
-				<section class="card stack">
-					<header class="tp-head">
-						<h2 class="section-title">People <span class="count">{data.members.length}</span></h2>
-						<div class="tp-row">
-							{#if fallbackCalUrl}<a class="link-btn small" href={fallbackCalUrl} target="_blank" rel="noopener noreferrer">Office hours ↗</a>{/if}
-							{#if data.canAddMember}<button type="button" class="link-btn small" onclick={() => (addingNewPerson = !addingNewPerson)}>{addingNewPerson ? 'Pick existing' : '+ New person'}</button>{/if}
-						</div>
-					</header>
-					{#if data.canAddMember && (addingNewPerson || data.availablePeople.length)}
-						<form method="post" action="{data.root}?/addMember" class="tp-row">
-							{#if !addingNewPerson}
-								<div style="flex:1 1 240px;min-width:0"><MemberSelect name="member" members={data.availablePeople} blank="Add person…" required label="Add person" /></div>
-							{:else}
-								<input name="name" maxlength={100} required placeholder="Full name" style="flex:1 1 160px" />
-								<input type="email" name="email" maxlength={200} required placeholder="Email" style="flex:1 1 180px" />
-							{/if}
-							{#if isExec(v) && team.kind !== 'exec'}<label class="check"><input type="checkbox" name="lead" value="1" /> Lead</label>{/if}
-							<button class="btn primary small">Add</button>
-						</form>
-					{/if}
-					{#if data.members.length}
-						<ul class="team-members">
-							{#each data.members as m (m.id)}
-								{@const cal = bookingFor(m.name)}
-								{@const memberTitle = team.kind === 'exec' ? (m.club_title || m.title) : m.title}
-								<li class="tp-head">
-									<div class="tp-row"><a href="/people/{m.id}">{m.name}</a>{#if memberTitle}<span class="muted team-title">{memberTitle}</span>{/if}{#if m.role === 'exec'}<span class="tag exec">Exec</span>{:else if m.is_lead}<span class="tag lead">Lead</span>{/if}</div>
-									<div class="tp-row">
-										{#if cal}<a class="link-btn small" href={cal} target="_blank" rel="noopener noreferrer">Office hours ↗</a>{/if}
-										{#if m.available_hours != null}<span class="hint">{m.available_hours} h/wk</span>{/if}
-									</div>
-								</li>
-							{/each}
-						</ul>
-					{:else}<p class="empty">No one here yet.</p>{/if}
-				</section>
-
-				{#if data.signups.length}
-					<details class="card disclose">
-						<summary>Sign-ups ({data.signups.length})</summary>
-						<ul class="tp-flist">{#each data.signups as s, i (i)}<li class="tp-row"><strong>{s.name}</strong><span class="hint">{s.major} · {formatDate(s.day, data.today)}</span></li>{/each}</ul>
-					</details>
+			{@const hasSubteamCol = team.kind !== 'exec' && team.id > 0 && (data.subteams.length > 0 || data.editable)}
+			<div class:tp-people-grid={hasSubteamCol} class:stack={!hasSubteamCol}>
+				{#if hasSubteamCol}
+					<div class="stack">
+						<SubteamCards root={data.root} subteams={data.subteams} members={data.members} subRoster={data.subRoster} editable={data.editable} stacked />
+					</div>
 				{/if}
+
+				<div class="stack">
+					<section class="card stack">
+						<header class="tp-head">
+							<h2 class="section-title">People <span class="count">{data.members.length}</span></h2>
+							<div class="tp-row">
+								{#if fallbackCalUrl}<a class="link-btn small" href={fallbackCalUrl} target="_blank" rel="noopener noreferrer">Office hours ↗</a>{/if}
+								{#if data.canAddMember}<button type="button" class="link-btn small" onclick={() => (addingNewPerson = !addingNewPerson)}>{addingNewPerson ? 'Pick existing' : '+ New person'}</button>{/if}
+							</div>
+						</header>
+						{#if data.canAddMember && (addingNewPerson || data.availablePeople.length)}
+							<form method="post" action="{data.root}?/addMember" class="tp-row">
+								{#if !addingNewPerson}
+									<div style="flex:1 1 200px;min-width:0"><MemberSelect name="member" members={data.availablePeople} blank="Add person…" required label="Add person" /></div>
+								{:else}
+									<input name="name" maxlength={100} required placeholder="Full name" style="flex:1 1 140px" />
+									<input type="email" name="email" maxlength={200} required placeholder="Email" style="flex:1 1 160px" />
+								{/if}
+								{#if isExec(v) && team.kind !== 'exec'}<label class="check"><input type="checkbox" name="lead" value="1" /> Lead</label>{/if}
+								<button class="btn primary small">Add</button>
+							</form>
+						{/if}
+						{#if data.members.length}
+							<ul class="team-members">
+								{#each data.members as m (m.id)}
+									{@const cal = bookingFor(m.name)}
+									{@const memberTitle = team.kind === 'exec' ? (m.club_title || m.title) : m.title}
+									<li class="tp-head tp-person-row">
+										<div class="tp-person-main">
+											<div class="tp-row"><a href="/people/{m.id}" style="font-weight:500">{m.name}</a>{#if m.role === 'exec'}<span class="tag exec">Exec</span>{:else if m.is_lead}<span class="tag lead">Lead</span>{/if}</div>
+											{#if memberTitle}<div class="muted small">{memberTitle}</div>{/if}
+										</div>
+										<div class="tp-row">
+											{#if cal}<a class="link-btn small" href={cal} target="_blank" rel="noopener noreferrer">Office hours ↗</a>{/if}
+											{#if m.available_hours != null}<span class="hint">{m.available_hours} h/wk</span>{/if}
+										</div>
+									</li>
+								{/each}
+							</ul>
+						{:else}<p class="empty">No one here yet.</p>{/if}
+					</section>
+
+					{#if data.signups.length}
+						<details class="card disclose">
+							<summary>Sign-ups ({data.signups.length})</summary>
+							<ul class="tp-flist">{#each data.signups as s, i (i)}<li class="tp-row"><strong>{s.name}</strong><span class="hint">{s.major} · {formatDate(s.day, data.today)}</span></li>{/each}</ul>
+						</details>
+					{/if}
+				</div>
 			</div>
 		{:else if tab === 'contacts' && data.contacts}
 			<Contacts data={data.contacts} root={data.root} />
@@ -476,7 +522,11 @@
 	.tp-dec-list a:hover { border-color: var(--line-strong); background: var(--raised); }
 	.pill-btn { padding: 5px 11px; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--bg); color: var(--muted); font: 500 13px/1.2 var(--sans); cursor: pointer; }
 	.pill-btn.on { color: var(--fg); background: var(--surface-3); border-color: var(--accent); }
-	.tp-upload { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 12px; border: 1px dashed var(--line); border-radius: 10px; }
+	.tp-people-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 20px; align-items: start; }
+	.tp-person-row { align-items: center; }
+	.tp-person-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+	.tp-person-main .tag { margin-left: 0; }
+	@media (max-width: 900px) { .tp-people-grid { grid-template-columns: minmax(0, 1fr); } }
 	.err-text { margin: 0; font-size: 0.85rem; color: var(--danger); }
 	.tp-pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(185px, 1fr)); gap: 12px; }
 	.tp-photo { margin: 0; background: var(--bg); border: 1.5px solid var(--line); border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; }

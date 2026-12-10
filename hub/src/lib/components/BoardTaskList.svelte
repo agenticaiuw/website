@@ -34,17 +34,18 @@
 		{@const claim = !t.is_assigned && viewer.teamIds.has(t.team_id) && (t.status === 'open' || t.status === 'in_progress')}
 		{@const active = t.status === 'open' || t.status === 'in_progress'}
 		{@const p = duePill(t.due_date, active ? 'open' : t.status === 'done' ? 'done' : 'dropped', today)}
-		<li class="task {active ? 'open' : t.status}">
-			{#if movable && t.status !== 'dropped'}
-				{@render move(t, t.status === 'done' ? 'open' : 'done', `tick${t.status === 'done' ? ' on' : ''}`, '', t.status === 'done' ? 'Mark not done' : 'Mark done')}
+		<li id="board-task-{t.id}" class="task {active ? 'open' : t.status}">
+			{#if movable}
+				{@render move(t, t.status === 'done' || t.status === 'dropped' ? 'open' : 'done', `tick${t.status === 'done' ? ' on' : t.status === 'dropped' ? ' dropped' : ''}`, '', t.status === 'done' ? 'Mark not done' : t.status === 'dropped' ? 'Reopen task' : 'Mark done')}
 			{:else}
 				<span class="tick{t.status === 'done' ? ' on' : t.status === 'dropped' ? ' dropped' : ''}"></span>
 			{/if}
 			<div class="task-main">
 				<a {href} class="task-title">{t.title}</a>
 				<div class="task-meta">
-					{#if team}<a href="/teams/{t.team_id}">{t.team_name} board</a>{/if}
-					<span>{t.responsible_people || 'Unassigned'}</span>
+					{#if team}<a href="/teams/{t.team_id}">{t.team_name}</a>{/if}
+					{#if t.responsible_people}<span>{t.responsible_people}</span>{:else if !t.subteams}<span>Unassigned</span>{/if}
+					{#if t.subteams}<span>{t.subteams}</span>{/if}
 				</div>
 			</div>
 			{#if claim}<form method="post" action="{href}?/claim" class="inline"><input type="hidden" name="back" value={back} /><button class="stage">Take it</button></form>{/if}

@@ -4,10 +4,10 @@ import { isExec } from '$lib/perm';
 import { safeRedirect } from '$lib/server/auth';
 import { first, run } from '$lib/server/db';
 import { UPLOAD_LIMIT, addFiles } from '$lib/server/files';
-import { id, readForm, str } from '$lib/server/form';
+import { id, list, readForm, str } from '$lib/server/form';
 import { canEdit, canRead, commitRevision, createPage, formatTeamStructureMarkdown, latestVersion, pageBySlug, slugify, teamPage } from '$lib/server/knowledge';
-import { notifyBoardAssigned } from '$lib/server/reminders';
-import { assignmentIds, boardLog, boardTask, canAssignOnBoard, fields as boardFields, insertAssignments } from '$lib/server/tasks';
+import { notifyBoardAssignedMany } from '$lib/server/reminders';
+import { assignmentIds, boardLog, canAssignOnBoard, insertAssignments } from '$lib/server/tasks';
 import { canManagePage, teamRoster, teamStructure, teamSubteams } from '$lib/server/teams';
 import { liveValues } from '$lib/server/website';
 import { docTabsToMarkdown } from '$lib/doc-html';
@@ -117,26 +117,33 @@ export const POST: RequestHandler = async ({ params, request, locals: { env, vie
 		const form = await readForm(request);
 		const back = `/teams/${team.id}?tab=tasks`;
 		const bad = (code: string) => (wantsJson ? json({ error: code }, { status: 400 }) : redirect(303, `${back}&error=${code}`));
-		const { title, details, due } = boardFields(form);
+		const details = str(form.details, 10000);
+		const rawTitles = list(form.title).map((s) => s.slice(0, 200));
+		const rawDues = list(form.due).length ? list(form.due) : list(form.due_date);
+		const fallbackDue = rawDues[0] ?? '';
+		const rows = rawTitles.map((title, i) => ({ title, due: rawDues[i] || fallbackDue })).filter((r) => r.title);
 		const status = str(form.status) || 'open';
-		if (!title || !isDate(due)) return bad(title ? 'date' : 'missing');
+		if (!rows.length) return bad('missing');
+		if (rows.some((r) => !isDate(r.due))) return bad('date');
 		if (!BOARD_STATUSES.some(([value]) => value === status)) return bad('selection');
 		const manager = canAssignOnBoard(v, team.id);
 		const people = manager ? assignmentIds(form, 'person', (await teamRoster(env.DB, team.id)).map((m) => m.id)) : str(form.unassigned) === '1' ? [] : [v.id];
 		const subteams = manager ? assignmentIds(form, 'subteam', (await teamSubteams(env.DB, team.id)).filter((s) => !s.archived).map((s) => s.id)) : [];
 		if (!people || !subteams) return bad('selection');
-		const task = crypto.randomUUID();
-		await env.DB.batch([
-			env.DB.prepare('INSERT INTO board_tasks (id, team_id, created_by, title, details, due_date, status) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(task, team.id, v.id, title, details, due, status),
-			...insertAssignments(env.DB, task, team.id, people, subteams, ''),
-			boardLog(env.DB, task, v.id, 'created')
-		]);
-		const made = await boardTask(env.DB, v.id, task);
-		if (made) await notifyBoardAssigned(env, v, made);
-		if (wantsJson) return json({ ok: true, id: task, title, due_date: due, href: boardTaskHref(task) });
+		const created = rows.map((r) => ({ id: crypto.randomUUID(), title: r.title, due_date: r.due, team_name: team.name }));
+		await env.DB.batch(
+			created.flatMap((item) => [
+				env.DB.prepare('INSERT INTO board_tasks (id, team_id, created_by, title, details, due_date, status) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(item.id, team.id, v.id, item.title, details, item.due_date, status),
+				...insertAssignments(env.DB, item.id, team.id, people, subteams, ''),
+				boardLog(env.DB, item.id, v.id, 'created')
+			])
+		);
+		await notifyBoardAssignedMany(env, v, created);
+		const first = created[0];
+		if (wantsJson) return json({ ok: true, id: first.id, ids: created.map((c) => c.id), title: first.title, due_date: first.due_date, href: boardTaskHref(first.id) });
 		const reqRet = safeRedirect(str(form.return_path));
 		const boardRet = new RegExp(`^/teams/${team.id}/subteams/[1-9]\\d*$`).test(reqRet) ? `${reqRet}?ok=created` : `${back}&ok=created`;
-		redirect(303, str(form.return_to_board) === '1' ? `${boardRet}#board-task-${task}` : `${boardTaskHref(task)}?ok=created`);
+		redirect(303, str(form.return_to_board) === '1' || created.length > 1 ? `${boardRet}#board-task-${first.id}` : `${boardTaskHref(first.id)}?ok=created`);
 	}
 	error(404, 'Not found');
 };
