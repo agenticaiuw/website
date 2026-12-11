@@ -702,30 +702,92 @@ function foldQuotes(doc) {
 
 /** Sandboxed email frame: dark mode, quote folding, and dynamic height. */
 export function mailFrame(frame, opts = {}) {
-	let ready = null, observer = null;
-	const fit = () => {
+	let ready = null, observer = null, raf = 0;
+	let applied = 0, lastW = 0, stableFloor = 0, lastChangeAt = 0, flips = 0, lastDir = 0;
+	const lockNoScroll = (doc) => {
+		const root = doc.documentElement, body = doc.body;
+		root.style.setProperty('height', 'auto', 'important');
+		root.style.setProperty('min-height', '0', 'important');
+		root.style.setProperty('overflow-x', 'auto', 'important');
+		root.style.setProperty('overflow-y', 'hidden', 'important');
+		body.style.setProperty('height', 'auto', 'important');
+		body.style.setProperty('min-height', '0', 'important');
+		body.style.setProperty('overflow-y', 'hidden', 'important');
+		if (doc.defaultView?.getComputedStyle(body).display === 'block') body.style.setProperty('display', 'flow-root');
+	};
+	const measure = (doc) => {
+		const contentH = doc.compatMode === 'CSS1Compat' ? doc.body.getBoundingClientRect().height : doc.body.scrollHeight;
+		const xOverflow = doc.documentElement.scrollWidth > doc.documentElement.clientWidth + 1 ? 16 : 0;
+		return Math.max(60, Math.ceil(contentH) + xOverflow);
+	};
+	const fit = (force = false) => {
+		raf = 0;
 		const doc = frame.contentDocument;
 		if (!doc?.documentElement || !doc.body) return;
-		const h = doc.compatMode === 'CSS1Compat' ? doc.documentElement.getBoundingClientRect().height : doc.body.scrollHeight;
-		frame.style.height = `${Math.ceil(h)}px`;
+		const w = Math.round(frame.clientWidth);
+		if (force || Math.abs(w - lastW) > 1) {
+			lastW = w;
+			stableFloor = 0;
+			flips = 0;
+			lastDir = 0;
+		}
+		let next = measure(doc);
+		if (stableFloor && next < stableFloor) next = stableFloor;
+		if (applied && Math.abs(next - applied) <= 1) return;
+		if (applied) {
+			const now = performance.now();
+			const dir = next > applied ? 1 : -1;
+			if (now - lastChangeAt < 600 && lastDir && dir !== lastDir) {
+				flips++;
+				if (flips >= 1) {
+					next = Math.max(next, applied);
+					stableFloor = next;
+				}
+			} else if (now - lastChangeAt >= 600) {
+				flips = 0;
+			}
+			lastDir = dir;
+			lastChangeAt = now;
+		}
+		if (next === applied) return;
+		applied = next;
+		frame.style.height = `${next}px`;
+	};
+	const schedule = (force = false) => {
+		if (force) {
+			if (raf) (cancelAnimationFrame(raf), (raf = 0));
+			fit(true);
+			return;
+		}
+		if (!raf) raf = requestAnimationFrame(() => fit(false));
 	};
 	const setup = () => {
 		const doc = frame.contentDocument;
 		if (!doc?.body || doc === ready) return;
 		ready = doc;
+		applied = 0;
+		lastW = 0;
+		stableFloor = 0;
+		flips = 0;
+		lastDir = 0;
 		try {
 			if (opts.fold !== false) foldQuotes(doc);
 			darken(doc, frame);
+			lockNoScroll(doc);
 		} catch (e) { console.error(e); }
 		frame.style.visibility = 'visible';
 		observer?.disconnect();
-		observer = new ResizeObserver(fit);
-		observer.observe(doc.documentElement);
-		doc.addEventListener('toggle', () => setTimeout(fit), true);
-		doc.addEventListener('load', fit, true);
-		fit();
+		observer = new ResizeObserver(() => schedule(false));
+		observer.observe(doc.body);
+		doc.addEventListener('toggle', () => setTimeout(() => schedule(true), 0), true);
+		doc.addEventListener('load', () => schedule(true), true);
+		fit(true);
 	};
 	frame.addEventListener('load', setup);
 	if (frame.contentDocument?.readyState === 'complete' && frame.contentDocument.URL === 'about:srcdoc') setup();
-	return listen(on(window, 'resize', fit), () => observer?.disconnect());
+	return listen(on(window, 'resize', () => schedule(true)), () => {
+		frame.removeEventListener('load', setup);
+		if (raf) cancelAnimationFrame(raf);
+		observer?.disconnect();
+	});
 }

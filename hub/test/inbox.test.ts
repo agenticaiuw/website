@@ -506,3 +506,11 @@ test('inline images render with cid in HTML, send as inline attachments, and sur
 	assert.match(clean, /<img src="cid:img-1" alt="Flyer"/);
 	assert.ok(!clean.includes('cid:unknown'));
 });
+
+test('frameHtml disables vertical iframe scrollbars and locks auto height to prevent resize oscillation', () => {
+	const out = frameHtml('<!DOCTYPE html><div><html><body style="height:100%"><p>Hi</p></body></html></div>', []);
+	assert.match(out, /^<!doctype html>/);
+	assert.match(out, /overflow-y:hidden!important/);
+	assert.match(out, /height:auto!important/);
+	assert.match(out, /display:flow-root/);
+});

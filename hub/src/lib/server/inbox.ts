@@ -224,7 +224,7 @@ export function frameHtml(html: string, files: Pick<InboxAttachment, 'id' | 'con
 		return id ? `/email/file/${id}` : whole;
 	});
 	const csp = "default-src 'none'; img-src 'self' https: http: data:; style-src 'unsafe-inline' https:; font-src https: data:";
-	return `<!doctype html><meta http-equiv="Content-Security-Policy" content="${csp}"><base target="_blank"><style>:root{color-scheme:dark;background:#1c1916;color:#f6f1e6}body{margin:0;padding:12px 14px;font-family:system-ui,sans-serif;overflow-wrap:anywhere}img{max-width:100%;height:auto}</style>${body}`;
+	return `<!doctype html><meta http-equiv="Content-Security-Policy" content="${csp}"><base target="_blank"><style>:root{color-scheme:dark;background:#1c1916;color:#f6f1e6;height:auto!important;min-height:0!important;overflow-x:auto!important;overflow-y:hidden!important}body{display:flow-root;margin:0;padding:12px 14px;height:auto!important;min-height:0!important;overflow-y:hidden!important;font-family:system-ui,sans-serif;overflow-wrap:anywhere}img{max-width:100%;height:auto}</style>${body}`;
 }
 
 const escape = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);

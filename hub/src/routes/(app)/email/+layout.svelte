@@ -225,14 +225,14 @@
 	.mail.reading .head, .mail.reading .list-pane, .mail:not(.reading) .read-pane { display: none; }
 	.mail.sending .read-pane { display: block; order: -1; margin-bottom: 16px; }
 	.mail.sending .head { order: -2; }
+	.list-pane { padding: 0; overflow: hidden; }
 	@container (min-width: 760px) {
 		.mail.sending .read-pane { order: 0; margin-bottom: 0; }
 		.mail { grid-template-columns: minmax(270px, 340px) minmax(0, 1fr); }
 		.head { grid-column: 1 / -1; }
 		.mail.reading .head, .mail.reading .list-pane, .mail:not(.reading) .read-pane { display: block; }
-		.list-pane, .read-pane { position: sticky; top: 16px; max-height: calc(100dvh - 32px); overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
+		.list-pane, .read-pane { position: sticky; top: 16px; max-height: calc(100dvh - 32px); overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-gutter: stable; }
 	}
-	.list-pane { padding: 0; overflow: hidden; }
 	.list-tabs { position: sticky; top: 0; z-index: 1; padding: 12px 12px 10px; background: var(--surface); border-bottom: 1px solid var(--line); }
 	.group { margin: 0; padding: 12px 14px 4px; font: 600 12.5px/1.4 var(--sans); color: var(--muted); }
 	.rows { list-style: none; margin: 0; padding: 0; }
