@@ -10,6 +10,13 @@
 /contact/   /partners/  301
 /faq        /           301
 /faq/       /           301
+/hivemind          /hive/ 301
+/hivemind/         /hive/ 301
+/hivemind/*        /hive/ 301
+/project-hivemind  /hive/ 301
+/project-hivemind/ /hive/ 301
+/project           /hive/ 301
+/project/          /hive/ 301
 /og.png     /og/home.png 301
 /teams/exec       /teams/#exec       301
 /teams/exec/      /teams/#exec       301

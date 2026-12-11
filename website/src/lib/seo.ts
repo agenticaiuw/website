@@ -88,3 +88,20 @@ export const organization = (site: Site) => {
 		sameAs: social.filter((s) => s.href && s.name !== 'Discord').map((s) => s.href)
 	};
 };
+
+export const hiveProject = (site: Site) => {
+	const { project } = site;
+	return {
+		'@type': 'SoftwareApplication',
+		'@id': `${siteUrl}/hive/#hive`,
+		name: project.title,
+		description: project.goal.replace(/\*\*/g, ''),
+		url: `${siteUrl}/hive/`,
+		applicationCategory: 'UtilitiesApplication',
+		operatingSystem: 'macOS, Windows, Linux, iOS, Chrome, Safari',
+		isAccessibleForFree: true,
+		codeRepository: project.repoHref,
+		author: { '@id': `${siteUrl}/#organization` },
+		publisher: { '@id': `${siteUrl}/#organization` }
+	};
+};

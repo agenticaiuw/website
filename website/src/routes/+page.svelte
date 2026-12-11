@@ -2,13 +2,13 @@
 	import Hub from '$lib/components/Hub.svelte';
 	import Meta from '$lib/components/Meta.svelte';
 	import { site } from '$lib/site';
-	import { siteUrl, jsonLd, organization } from '$lib/seo';
+	import { siteUrl, jsonLd, organization, hiveProject } from '$lib/seo';
 
 	const c = site();
 	const { club, pages } = c;
 
 	// WebSite tells Google which name to show for the site in search results;
-	// Organization is the club's entry for search engines and AI assistants.
+	// Organization and SoftwareApplication are the club's and Hive's entries for search engines and AI assistants.
 	const homeJsonLd = jsonLd({
 		'@context': 'https://schema.org',
 		'@graph': [
@@ -20,7 +20,8 @@
 				url: `${siteUrl}/`,
 				publisher: { '@id': `${siteUrl}/#organization` }
 			},
-			organization(c)
+			organization(c),
+			hiveProject(c)
 		]
 	});
 </script>
