@@ -15,12 +15,15 @@
 	};
 	const extension = 'Hive-Browser.zip';
 	const apk = 'Hive-Android.apk';
-	const ipa = 'Hive.ipa';
-	// Club members register their iPhone UDID in two taps on the Member Hub, which triggers a signed build
-	// and unlocks the over-the-air Install Hive link once their device is included.
+	// Anyone with a computer self-signs Hive with their own free Apple ID through SideStore: no registration and no
+	// device cap, and the source feed keeps it updated. This unsigned build is what the feed installs.
+	const ipa = 'Hive-Unsigned.ipa';
+	const source = 'https://agenticaiuw.github.io/hive/source.json';
+	// Club members can instead register their iPhone UDID in two taps on the Member Hub, which triggers a signed
+	// build and unlocks the over-the-air Install Hive link once their device is included.
 	const iphoneHub = 'https://hub.agenticaiuw.com/hive-iphone';
-	// Developer Mode shows up in Settings only once the iPhone has been paired with a Mac: plugging it into the Hive Mac app does that.
-	const DEV_MODE = 'Plug your iPhone into your Mac with Hive open, and tap Trust on the iPhone. Then on the iPhone open Settings > Privacy & Security > Developer Mode, turn it on, and tap Restart. After it restarts, tap Turn On and enter your passcode.';
+	// Developer Mode shows up in Settings only once the iPhone has been paired with a computer: SideStore's USB setup or the Hive Mac app does that.
+	const DEV_MODE = 'Plug your iPhone into your computer (on a Mac, with Hive open) and tap Trust on the iPhone. Then on the iPhone open Settings > Privacy & Security > Developer Mode, turn it on, and tap Restart. After it restarts, tap Turn On and enter your passcode.';
 	// A cloud server has no browser: this one command fetches the Linux build for its processor.
 	const linux = `curl -fLo hive-server ${builds}hive-server-linux-$(uname -m) && chmod +x hive-server && sudo ./hive-server`;
 	const APP_NOTE = 'Includes Hive built in. Open it, sign in to Claude or ChatGPT, and start right on your computer — or pair it to an existing Hive.';
@@ -52,22 +55,23 @@
 		dialog.showModal();
 		if (section) requestAnimationFrame(() => dialog.querySelector(`#${section}`)?.scrollIntoView({ block: 'start' }));
 	}
-	let copied = $state(false);
-	async function copy() {
+	let copied = $state('');
+	async function copy(text: string) {
 		try {
-			await navigator.clipboard.writeText(linux);
-			copied = true;
-			setTimeout(() => (copied = false), 2000);
+			await navigator.clipboard.writeText(text);
+			copied = text;
+			setTimeout(() => (copied = ''), 2000);
 		} catch {
-			// The command is selectable; copying by hand still works.
+			// The text is selectable; copying by hand still works.
 		}
 	}
 </script>
 
-{#snippet command()}
+<!-- A command or link to paste somewhere else, with a copy button that announces when it worked. -->
+{#snippet copyable(text: string, label: string)}
 	<div class="cmd">
-		<code>{linux}</code>
-		<button type="button" class="btn btn-ghost btn-sm" onclick={copy}>{copied ? 'Copied' : 'Copy command'}</button>
+		<code>{text}</code>
+		<button type="button" class="btn btn-ghost btn-sm" onclick={() => copy(text)} aria-live="polite">{copied === text ? 'Copied' : label}</button>
 	</div>
 {/snippet}
 
@@ -129,17 +133,23 @@
 			<p class="chooser-lede">{SERVER_NOTE} Run this one command in your terminal:</p>
 			<div class="card option solo">
 				<span class="option-name">Linux / cloud server</span>
-				{@render command()}
+				{@render copyable(linux, 'Copy command')}
 			</div>
 			<button type="button" class="show-all" onclick={() => (view = 'all')}>Show all downloads</button>
 		{:else if view === 'pick'}
-			<!-- iPhone sheet: club members register on the Hub until self-signing lands. -->
+			<!-- iPhone sheet: anyone with a computer self-signs through SideStore; club members take the two-tap Hub install. -->
 			<h2 id="chooser-title" class="chooser-title">Hive for iPhone</h2>
-			<p class="chooser-lede">Hive isn't in the App Store yet, so Apple requires registering your iPhone with the club before installing.</p>
-			<div class="options one">
+			<p class="chooser-lede">Hive isn't in the App Store yet. Choose how to install it:</p>
+			<div class="options">
+				<div class="card option">
+					<span class="option-name">I have a computer</span>
+					<span class="option-note">Mac, Windows, or Linux. Install with SideStore: unlimited users, no registration. Add Hive's source in SideStore, or self-sign {ipa} with your own free Apple ID. A 30-second one-time USB setup, then it refreshes itself over Wi-Fi.</span>
+					{@render copyable(source, 'Copy source URL')}
+					<a class="option-go" href={builds + ipa} download>Download {ipa} <span aria-hidden="true">↓</span></a>
+				</div>
 				<a class="card option" href={iphoneHub} target="_blank" rel="noopener noreferrer">
-					<span class="option-name">Register &amp; install Hive</span>
-					<span class="option-note">Sign in with your club email on the Member Hub to register this iPhone in two taps, then install Hive straight onto it.</span>
+					<span class="option-name">UW club member</span>
+					<span class="option-note">Sign in with your club email on the Member Hub to register this iPhone, then install Hive over the air in two taps.</span>
 					<span class="option-go">Continue to Member Hub <span aria-hidden="true">→</span></span>
 				</a>
 			</div>
@@ -173,14 +183,16 @@
 					<span class="file-name">Android (11 or newer){#if os === 'android'}<span class="mine-tag">This phone</span>{/if}</span>
 					<span class="file-get">{apk} <span aria-hidden="true">↓</span></span>
 				</a></li>
-				<li><a class="card file" class:mine={os === 'ios'} href={iphoneHub} target="_blank" rel="noopener noreferrer">
-					<span class="file-name">iPhone (Member Hub){#if os === 'ios'}<span class="mine-tag">This iPhone</span>{/if}</span>
-					<span class="file-get">Register &amp; install <span aria-hidden="true">→</span></span>
+				<li><a class="card file" href={iphoneHub} target="_blank" rel="noopener noreferrer">
+					<span class="file-name">iPhone (UW club members)</span>
+					<span class="file-get">Member Hub, 2-tap install <span aria-hidden="true">→</span></span>
 				</a></li>
-				<li><a class="card file" href={builds + ipa} download>
-					<span class="file-name">iPhone (manual sideload)</span>
-					<span class="file-get">{ipa} <span aria-hidden="true">↓</span></span>
-				</a></li>
+				<li class="card file wide" class:mine={os === 'ios'}>
+					<span class="file-name">iPhone with a computer (SideStore){#if os === 'ios'}<span class="mine-tag">This iPhone</span>{/if}</span>
+					<span class="option-note">Mac, Windows, or Linux. Unlimited users, no registration: add Hive's source in SideStore, or self-sign {ipa} with your own free Apple ID. A 30-second one-time USB setup, then it refreshes itself over Wi-Fi.</span>
+					{@render copyable(source, 'Copy source URL')}
+					<a class="file-get" href={builds + ipa} download>{ipa} <span aria-hidden="true">↓</span></a>
+				</li>
 			</ul>
 			<p class="hint">{DEV_MODE}</p>
 
@@ -188,7 +200,7 @@
 			<ul class="files" role="list">
 				<li class="card file wide" class:mine={os === 'linux'}>
 					<span class="file-name">Linux or a cloud server{#if os === 'linux'}<span class="mine-tag">This computer</span>{/if}</span>
-					{@render command()}
+					{@render copyable(linux, 'Copy command')}
 				</li>
 				{#each ['mac', 'windows'] as const as k (k)}
 					<li><a class="card file" href={builds + computers[k].server} download>
@@ -241,7 +253,7 @@
 	.chooser-title { padding-right: 2.5rem; font-family: var(--font-sans); font-size: clamp(1.6rem, 4vw, 2.2rem); font-weight: 900; letter-spacing: -0.03em; line-height: 1.1; }
 	.chooser-lede { margin-top: 0.5rem; max-width: 40rem; font-size: 1.05rem; line-height: 1.55; text-wrap: balance; color: var(--muted); }
 	.options { display: grid; gap: 0.9rem; margin-top: 1.25rem; }
-	@media (min-width: 640px) { .options { grid-template-columns: 1fr 1fr; } .options.one { grid-template-columns: minmax(0, 1fr); } }
+	@media (min-width: 640px) { .options { grid-template-columns: 1fr 1fr; } }
 	.option { display: flex; flex-direction: column; gap: 0.55rem; padding: clamp(1.1rem, 2.5vw, 1.5rem); text-align: left; transition: border-color 0.2s ease, transform 0.25s var(--ease-spring); }
 	a.option:hover, a.option:focus-visible { border-color: var(--accent); transform: translateY(-2px); }
 	.option.solo { margin-top: 1.25rem; }
@@ -309,7 +321,7 @@
 	.store { display: inline-flex; align-items: center; gap: 0.4rem; height: 2.1rem; padding: 0 0.75rem; border-radius: 999px; border: 1.5px solid var(--line-strong); font-family: var(--font-sans); font-size: 0.85rem; font-weight: 700; color: var(--fg); transition: border-color 0.2s ease; }
 	a.store:hover, a.store:focus-visible, button.store:hover, button.store:focus-visible { border-color: var(--fg); }
 	.show-all { margin-left: 0.35rem; font-family: var(--font-sans); font-weight: 700; color: var(--accent); }
-	.show-all:hover, .show-all:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
+	.show-all:hover, .show-all:focus-visible, a.option-go:hover, a.option-go:focus-visible, a.file-get:hover, a.file-get:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
 	.cue {
 		position: absolute;
 		inset-inline: 0;
