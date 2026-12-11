@@ -5,17 +5,16 @@
 	// What people download: GitHub builds each one from the repo's main branch on every push, and /latest/ always
 	// serves the newest. A Mac build runs on every Mac (Apple silicon and Intel in one file).
 	const builds = 'https://github.com/agenticaiuw/hive/releases/download/latest/';
-	// Hive is the whole system. Hive Server runs on a computer that's always on; the Hive app goes on the laptop you
-	// use every day and connects to it. Hive isn't in the App Store or Google Play: on iPhone it's sideloaded, or
-	// installed from a signed link once the release has one.
+	// One download gets you started: the Mac and Windows apps include Hive Server built in, so Hive runs right on
+	// your computer with your own Claude or ChatGPT sign-in. Other devices connect peer-to-peer over encrypted Iroh QUIC.
 	type Computer = 'mac' | 'windows' | 'linux';
-	const computers: Record<Computer, { name: string; server?: string; app?: string }> = {
-		mac: { name: 'Mac', server: 'Hive-Server.dmg', app: 'Hive-Mac.dmg' },
-		windows: { name: 'Windows', server: 'hive-server-windows.exe', app: 'hive-windows.exe' },
-		// Linux has Hive Server only, by one command.
+	const computers: Record<Computer, { name: string; app?: string; server?: string }> = {
+		mac: { name: 'Mac', app: 'Hive-Mac.dmg', server: 'Hive-Server.dmg' },
+		windows: { name: 'Windows', app: 'hive-windows.exe', server: 'hive-server-windows.exe' },
 		linux: { name: 'Linux' }
 	};
 	const extension = 'Hive-Browser.zip';
+	const apk = 'Hive-Android.apk';
 	const ipa = 'Hive.ipa';
 	// Club members register their iPhone UDID in two taps on the Member Hub, which triggers a signed build
 	// and unlocks the over-the-air Install Hive link once their device is included.
@@ -24,11 +23,11 @@
 	const DEV_MODE = 'Plug your iPhone into your Mac with Hive open, and tap Trust on the iPhone. Then on the iPhone open Settings > Privacy & Security > Developer Mode, turn it on, and tap Restart. After it restarts, tap Turn On and enter your passcode.';
 	// A cloud server has no browser: this one command fetches the Linux build for its processor.
 	const linux = `curl -fLo hive-server ${builds}hive-server-linux-$(uname -m) && chmod +x hive-server && sudo ./hive-server`;
-	const SERVER_NOTE = 'For a computer that stays on and online 24/7: an old laptop at home, a desktop, or a cloud server. Hive runs here.';
-	const APP_NOTE = 'For the laptop you use every day. Sign in with the same Tailscale account you used for Hive Server.';
+	const APP_NOTE = 'Includes Hive built in. Open it, sign in to Claude or ChatGPT, and start right on your computer — or pair it to an existing Hive.';
+	const SERVER_NOTE = 'Optional standalone server for a computer that stays on 24/7 (an old laptop, home desktop, or cloud VM).';
 	const MAC_INSTALL = 'Open Hive-Mac.dmg and double-click Hive. It installs in Applications and opens automatically.';
 
-	// The visitor's system: a computer or phone gets one button for it; anything else goes to Show all.
+	// The visitor's system: Mac, Windows, and Android download directly in one click; iPhone/Linux open a short sheet.
 	let os = $state('');
 	onMount(() => {
 		const p = navigator.platform || '';
@@ -36,10 +35,14 @@
 		os = /Android/.test(ua) ? 'android' : /iPhone|iPad|iPod/.test(ua) || (p === 'MacIntel' && navigator.maxTouchPoints > 1) ? 'ios'
 			: /Mac/.test(p) ? 'mac' : /Win/.test(p) ? 'windows' : /Linux/.test(p) ? 'linux' : '';
 	});
-	const computer = $derived(os in computers ? computers[os as Computer] : null);
-	// A phone gets its own short window too: just what fits it, with Show all for the rest.
+	const direct = $derived(
+		os === 'mac' ? { label: 'Download Hive for Mac', file: computers.mac.app! }
+		: os === 'windows' ? { label: 'Download Hive for Windows', file: computers.windows.app! }
+		: os === 'android' ? { label: 'Download Hive for Android', file: apk }
+		: null
+	);
 	const phone = $derived(os === 'ios' ? 'iPhone' : os === 'android' ? 'Android' : '');
-	const picks = $derived(!!computer || !!phone);
+	const picks = $derived(os === 'ios' || os === 'linux');
 
 	// One floating window: the question for this computer, or every download.
 	let dialog: HTMLDialogElement;
@@ -78,27 +81,32 @@
 				<p class="goal" data-hero-after>{@html richHtml(project.goal)}</p>
 			</div>
 
-			<!-- Like most download pages: one centred column, the download right under the intro. -->
+			<!-- Like most download pages: one centred column, one direct download right under the intro. -->
 			<div class="get-panel" data-hero-after>
 				<div class="get-hive">
-					<button type="button" class="btn btn-red get-btn" onclick={() => open(picks ? 'pick' : 'all')} aria-haspopup="dialog">
-						{computer ? `Download for ${computer.name}` : phone ? `Get Hive for ${phone}` : 'Download Hive'} <span aria-hidden="true">↓</span>
-					</button>
-					<!-- Small, like other sites' download rows. The stores are placeholders until Hive is listed there. -->
+					{#if direct}
+						<a class="btn btn-red get-btn" href={builds + direct.file} download>
+							{direct.label} <span aria-hidden="true">↓</span>
+						</a>
+					{:else}
+						<button type="button" class="btn btn-red get-btn" onclick={() => open(picks ? 'pick' : 'all')} aria-haspopup="dialog">
+							{os === 'linux' ? 'Install Hive Server on Linux' : phone ? `Get Hive for ${phone}` : 'Download Hive'} <span aria-hidden="true">↓</span>
+						</button>
+					{/if}
 					<div class="get-more">
-						<span class="store soon" title="Coming soon to the App Store" aria-label="App Store, coming soon">
-							<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M16.4 12.6c0-2.3 1.9-3.4 2-3.5a4.3 4.3 0 0 0-3.4-1.8c-1.4-.2-2.8.8-3.5.8s-1.8-.8-3-.8a4.5 4.5 0 0 0-3.8 2.3c-1.6 2.8-.4 7 1.2 9.2.8 1.1 1.7 2.4 2.9 2.3 1.2 0 1.6-.7 3-.7s1.8.7 3 .7 2-1.1 2.8-2.2a9.6 9.6 0 0 0 1.2-2.6 4 4 0 0 1-2.4-3.7ZM14.2 5.8a4 4 0 0 0 .9-2.9 4.1 4.1 0 0 0-2.7 1.4 3.8 3.8 0 0 0-.9 2.8 3.4 3.4 0 0 0 2.7-1.3Z" /></svg>
-							App Store <small>Soon</small>
-						</span>
-						<span class="store soon" title="Coming soon to Google Play" aria-label="Google Play, coming soon">
-							<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M4.6 2.8a1.3 1.3 0 0 0-.6 1.1v16.2a1.3 1.3 0 0 0 .6 1.1L13.4 12 4.6 2.8Zm9.9 10.3 2.4 2.4-10.5 6 8.1-8.4Zm3.8-4.7 2.9 1.7a1.1 1.1 0 0 1 0 1.9l-2.9 1.7-2.6-2.7 2.6-2.6ZM6.4 2.5l10.5 6-2.4 2.4-8.1-8.4Z" /></svg>
-							Google Play <small>Soon</small>
-						</span>
 						<a class="store" href={builds + extension} download title="Browser extension for Chrome, Edge and Brave">
 							<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4.5a2 2 0 1 1 4 0V6h3.5A1.5 1.5 0 0 1 18 7.5V11h1.5a2 2 0 1 1 0 4H18v3.5a1.5 1.5 0 0 1-1.5 1.5H13v-1.5a2 2 0 1 0-4 0V20H5.5A1.5 1.5 0 0 1 4 18.5V15h1.5a2 2 0 1 0 0-4H4V7.5A1.5 1.5 0 0 1 5.5 6H9V4.5Z" /></svg>
 							Extension
 						</a>
-						<button type="button" class="show-all" onclick={() => open('all')}>Show all</button>
+						<a class="store" href={builds + apk} download title="Android app (Android 11 or newer)">
+							<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M4.6 2.8a1.3 1.3 0 0 0-.6 1.1v16.2a1.3 1.3 0 0 0 .6 1.1L13.4 12 4.6 2.8Zm9.9 10.3 2.4 2.4-10.5 6 8.1-8.4Zm3.8-4.7 2.9 1.7a1.1 1.1 0 0 1 0 1.9l-2.9 1.7-2.6-2.7 2.6-2.6ZM6.4 2.5l10.5 6-2.4 2.4-8.1-8.4Z" /></svg>
+							Android
+						</a>
+						<button type="button" class="store" onclick={() => open('pick')} title="Get Hive for iPhone">
+							<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M16.4 12.6c0-2.3 1.9-3.4 2-3.5a4.3 4.3 0 0 0-3.4-1.8c-1.4-.2-2.8.8-3.5.8s-1.8-.8-3-.8a4.5 4.5 0 0 0-3.8 2.3c-1.6 2.8-.4 7 1.2 9.2.8 1.1 1.7 2.4 2.9 2.3 1.2 0 1.6-.7 3-.7s1.8.7 3 .7 2-1.1 2.8-2.2a9.6 9.6 0 0 0 1.2-2.6 4 4 0 0 1-2.4-3.7ZM14.2 5.8a4 4 0 0 0 .9-2.9 4.1 4.1 0 0 0-2.7 1.4 3.8 3.8 0 0 0-.9 2.8 3.4 3.4 0 0 0 2.7-1.3Z" /></svg>
+							iPhone
+						</button>
+						<button type="button" class="show-all" onclick={() => open('all')}>All platforms &amp; 24/7 server</button>
 					</div>
 				</div>
 			</div>
@@ -116,35 +124,16 @@
 	<div class="chooser-inner">
 		<button type="button" class="close" onclick={() => dialog.close()} aria-label="Close">×</button>
 
-		{#if view === 'pick' && computer}
-			<!-- The one question for this computer. -->
-			<h2 id="chooser-title" class="chooser-title">Hive for {computer.name}</h2>
-			<p class="chooser-lede">Which one is this computer for?</p>
-			{#if computer.server}
-				<div class="options">
-					<a class="card option" href={builds + computer.server} download onclick={() => dialog.close()}>
-						<span class="option-name">Hive Server</span>
-						<span class="option-note">{SERVER_NOTE}</span>
-						<span class="option-go">{computer.server} <span aria-hidden="true">↓</span></span>
-					</a>
-					<a class="card option" href={builds + computer.app} download onclick={() => dialog.close()}>
-						<span class="option-name">Hive app</span>
-						<span class="option-note">{APP_NOTE}</span>
-						<span class="option-go">{computer.app} <span aria-hidden="true">↓</span></span>
-					</a>
-				</div>
-				{#if os === 'mac'}<p class="hint">{MAC_INSTALL}</p>{/if}
-				<p class="hint">Not sure? Set up Hive Server once on a computer that's always on, then install the Hive app on your laptop.</p>
-			{:else}
-				<div class="card option solo">
-					<span class="option-name">Hive Server</span>
-					<span class="option-note">{SERVER_NOTE} On Linux, run this one command. There's no Hive app for Linux yet.</span>
-					{@render command()}
-				</div>
-			{/if}
+		{#if view === 'pick' && os === 'linux'}
+			<h2 id="chooser-title" class="chooser-title">Hive Server for Linux</h2>
+			<p class="chooser-lede">{SERVER_NOTE} Run this one command in your terminal:</p>
+			<div class="card option solo">
+				<span class="option-name">Linux / cloud server</span>
+				{@render command()}
+			</div>
 			<button type="button" class="show-all" onclick={() => (view = 'all')}>Show all downloads</button>
-		{:else if view === 'pick' && phone === 'iPhone'}
-			<!-- Only what fits an iPhone: register first on the Hub so Apple's provisioning profile includes this device. -->
+		{:else if view === 'pick'}
+			<!-- iPhone sheet: club members register on the Hub until self-signing lands. -->
 			<h2 id="chooser-title" class="chooser-title">Hive for iPhone</h2>
 			<p class="chooser-lede">Hive isn't in the App Store yet, so Apple requires registering your iPhone with the club before installing.</p>
 			<div class="options one">
@@ -156,28 +145,10 @@
 			</div>
 			<p class="hint">{DEV_MODE}</p>
 			<button type="button" class="show-all" onclick={() => (view = 'all')}>Show all downloads</button>
-		{:else if view === 'pick' && phone === 'Android'}
-			<h2 id="chooser-title" class="chooser-title">Hive for Android</h2>
-			<p class="chooser-lede">There's no Android app yet. It's coming to Google Play. Until then, Hive runs on a computer.</p>
-			<button type="button" class="show-all" onclick={() => (view = 'all')}>Show all downloads</button>
 		{:else}
-			<!-- Every download, each with what it's for. -->
+			<!-- Every download, starting with the one-download desktop app. -->
 
-			<h3 class="group" id="dl-server">Hive Server <span>{SERVER_NOTE}</span></h3>
-			<ul class="files" role="list">
-				{#each ['mac', 'windows'] as const as k (k)}
-					<li><a class="card file" class:mine={os === k} href={builds + computers[k].server} download>
-						<span class="file-name">{computers[k].name}{#if os === k}<span class="mine-tag">This computer</span>{/if}</span>
-						<span class="file-get">{computers[k].server} <span aria-hidden="true">↓</span></span>
-					</a></li>
-				{/each}
-				<li class="card file wide" class:mine={os === 'linux'}>
-					<span class="file-name">Linux or a cloud server{#if os === 'linux'}<span class="mine-tag">This computer</span>{/if}</span>
-					{@render command()}
-				</li>
-			</ul>
-
-			<h3 class="group" id="dl-app">Hive app <span>{APP_NOTE}</span></h3>
+			<h3 class="group" id="dl-app">Desktop app <span>{APP_NOTE}</span></h3>
 			<ul class="files" role="list">
 				{#each ['mac', 'windows'] as const as k (k)}
 					<li><a class="card file" class:mine={os === k} href={builds + computers[k].app} download>
@@ -186,10 +157,9 @@
 					</a></li>
 				{/each}
 			</ul>
-
 			<p class="hint">{MAC_INSTALL}</p>
 
-			<h3 class="group" id="dl-browser">Browser extension <span>For Chrome, Edge and Brave. On Mac, install the Hive app, then turn on Hive in Safari Settings under Extensions.</span></h3>
+			<h3 class="group" id="dl-browser">Browser extension <span>For Chrome, Edge and Brave. On Mac, Hive for Safari comes inside the Mac app — enable it in Safari Settings → Extensions.</span></h3>
 			<ul class="files" role="list">
 				<li><a class="card file" href={builds + extension} download>
 					<span class="file-name">Chrome, Edge, Brave</span>
@@ -197,18 +167,36 @@
 				</a></li>
 			</ul>
 
-			<h3 class="group" id="dl-iphone">iPhone <span>Not in the App Store yet: club members register their iPhone in two taps on the Member Hub before installing.</span></h3>
+			<h3 class="group" id="dl-phone">Phones <span>Pair with your Hive Server using the peer-to-peer link under Devices — no VPN app or extra accounts needed.</span></h3>
 			<ul class="files" role="list">
+				<li><a class="card file" class:mine={os === 'android'} href={builds + apk} download>
+					<span class="file-name">Android (11 or newer){#if os === 'android'}<span class="mine-tag">This phone</span>{/if}</span>
+					<span class="file-get">{apk} <span aria-hidden="true">↓</span></span>
+				</a></li>
 				<li><a class="card file" class:mine={os === 'ios'} href={iphoneHub} target="_blank" rel="noopener noreferrer">
-					<span class="file-name">Register &amp; install{#if os === 'ios'}<span class="mine-tag">This iPhone</span>{/if}</span>
-					<span class="file-get">Member Hub <span aria-hidden="true">→</span></span>
+					<span class="file-name">iPhone (Member Hub){#if os === 'ios'}<span class="mine-tag">This iPhone</span>{/if}</span>
+					<span class="file-get">Register &amp; install <span aria-hidden="true">→</span></span>
 				</a></li>
 				<li><a class="card file" href={builds + ipa} download>
-					<span class="file-name">Manual sideload (Mac)</span>
+					<span class="file-name">iPhone (manual sideload)</span>
 					<span class="file-get">{ipa} <span aria-hidden="true">↓</span></span>
 				</a></li>
 			</ul>
 			<p class="hint">{DEV_MODE}</p>
+
+			<h3 class="group" id="dl-server">Always-on 24/7 Server (optional) <span>{SERVER_NOTE}</span></h3>
+			<ul class="files" role="list">
+				<li class="card file wide" class:mine={os === 'linux'}>
+					<span class="file-name">Linux or a cloud server{#if os === 'linux'}<span class="mine-tag">This computer</span>{/if}</span>
+					{@render command()}
+				</li>
+				{#each ['mac', 'windows'] as const as k (k)}
+					<li><a class="card file" href={builds + computers[k].server} download>
+						<span class="file-name">{computers[k].name} (server only)</span>
+						<span class="file-get">{computers[k].server} <span aria-hidden="true">↓</span></span>
+					</a></li>
+				{/each}
+			</ul>
 		{/if}
 	</div>
 </dialog>
@@ -319,9 +307,7 @@
 	.get-btn { min-height: 3.5rem; padding-inline: 1.9rem; font-size: 1.15rem; }
 	.get-more { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; }
 	.store { display: inline-flex; align-items: center; gap: 0.4rem; height: 2.1rem; padding: 0 0.75rem; border-radius: 999px; border: 1.5px solid var(--line-strong); font-family: var(--font-sans); font-size: 0.85rem; font-weight: 700; color: var(--fg); transition: border-color 0.2s ease; }
-	a.store:hover, a.store:focus-visible { border-color: var(--fg); }
-	.store.soon { color: var(--faint); border-style: dashed; cursor: default; }
-	.store small { font-size: 0.65rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
+	a.store:hover, a.store:focus-visible, button.store:hover, button.store:focus-visible { border-color: var(--fg); }
 	.show-all { margin-left: 0.35rem; font-family: var(--font-sans); font-weight: 700; color: var(--accent); }
 	.show-all:hover, .show-all:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
 	.cue {
