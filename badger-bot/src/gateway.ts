@@ -68,7 +68,7 @@ type Dispatching = {
 };
 const forwardsByDefault = (DiscordGatewayDO.prototype as unknown as Dispatching).handleDispatch;
 (DiscordGateway.prototype as unknown as Dispatching).handleDispatch = async function (this: Dispatching, payload, state) {
-	if (payload.t === "MESSAGE_DELETE" || payload.t === "MESSAGE_DELETE_BULK") return this.forwardEvent(payload.t, payload.d);
+	if (payload.t === "MESSAGE_UPDATE" || payload.t === "MESSAGE_DELETE" || payload.t === "MESSAGE_DELETE_BULK") return this.forwardEvent(payload.t, payload.d);
 	return forwardsByDefault.call(this, payload, state);
 };
 

@@ -255,7 +255,8 @@ export const FLASH: Record<string, string> = {
 	'iphone-building': 'iPhone registered! A signed Hive build is running (~20 minutes). Leave this page open or come back shortly to install.',
 	'discord-posted': 'Published and mirrored to Discord.',
 	'discord-synced': 'Discord roles synced.',
-	'github-synced': 'GitHub PRs and issues synced.'
+	'discord-archive-started': 'Discord server history backfill started.',
+	'github-synced': 'GitHub org, code, and PRs synced.'
 };
 
 export const ERRORS: Record<string, string> = {

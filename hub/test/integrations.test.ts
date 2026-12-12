@@ -3,6 +3,17 @@ import { readFileSync } from 'node:fs';
 import { afterEach, test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import {
+	ingestDiscordSync,
+	isMirrorableTextFile,
+	listDiscordChannels,
+	listDiscordMessages,
+	listGithubCommits,
+	listGithubFiles,
+	listGithubRepos,
+	readGithubFile,
+	syncGithubOrg
+} from '../src/lib/server/archive.ts';
+import {
 	addComment,
 	buildDiscordRolePlan,
 	createAnnouncement,
@@ -69,6 +80,7 @@ function setupDb() {
 		INSERT INTO kb_pages (id, slug, title, audience) VALUES (10, 'handbook-doc', 'Club Handbook', 'members');
 	`);
 	sql.exec(readFileSync('migrations/0094_integrations_comments_announcements.sql', 'utf8'));
+	sql.exec(readFileSync('migrations/0095_discord_archive_and_github_code.sql', 'utf8'));
 	const db = {
 		prepare(query: string) {
 			let args: unknown[] = [];
@@ -96,8 +108,16 @@ function setupDb() {
 			return res;
 		}
 	} as unknown as D1Database;
+	const r2 = new Map<string, string>();
 	const env = {
 		DB: db,
+		FILES: {
+			async put(key: string, val: string) { r2.set(key, String(val)); },
+			async get(key: string) {
+				const v = r2.get(key);
+				return v === undefined ? null : { async text() { return v; } };
+			}
+		},
 		APP_URL: 'https://hub.agenticaiuw.com',
 		MAIL_FROM: 'team@agenticaiuw.com',
 		MAIL_FROM_NAME: 'Agentic AI UW',
@@ -132,6 +152,7 @@ test('Discord role sync plan maps exec, lead, team roles, and clears inactive me
 		team_roles: { '3': 'Automation Team' },
 		discord_announcements_webhook: '',
 		team_webhooks: {},
+		github_org: 'agenticaiuw',
 		github_repos: ['agenticaiuw/hive']
 	});
 	const plan = await buildDiscordRolePlan(db, cfg);
@@ -327,4 +348,103 @@ test('MCP exposes announcements, comments, github, and exec-gated integration to
 		params: { name: 'add_comment', arguments: { entity_type: 'announcement', entity_id: String(annId), body: 'Looks great!' } }
 	});
 	assert.equal((addedComment?.result as { isError?: boolean }).isError, undefined);
+});
+
+test('Discord archive ingestion enforces channel privacy and handles live edits and deletes', async () => {
+	const { db } = setupDb();
+	const exec = makeViewer({ id: 1, name: 'Evan', role: 'exec' });
+	const member = makeViewer({ id: 3, name: 'Alex', role: 'member' });
+
+	const ingested = await ingestDiscordSync(db, {
+		channels: [
+			{ id: 'c1', name: 'general', type: 0, category_name: 'Club', position: 1, is_private: false },
+			{ id: 'c2', name: 'exec-board', type: 0, category_name: 'Leadership', position: 2, is_private: true }
+		],
+		messages: [
+			{ id: '100', channel_id: 'c1', author_id: 'u1', author_name: 'Evan', author_username: 'evan_d', content: 'Welcome to general!', created_at: '2026-12-11T10:00:00Z' },
+			{ id: '101', channel_id: 'c2', author_id: 'u1', author_name: 'Evan', author_username: 'evan_d', content: 'Secret exec budget note', created_at: '2026-12-11T10:05:00Z' }
+		]
+	});
+	assert.equal(ingested.channels, 2);
+	assert.equal(ingested.messages, 2);
+
+	assert.equal((await listDiscordChannels(db, exec)).length, 2);
+	assert.equal((await listDiscordChannels(db, member)).length, 1);
+
+	const memberMsgs = await listDiscordMessages(db, member, { q: 'budget' });
+	assert.equal(memberMsgs.length, 0); // private channel hidden from regular member!
+	const execMsgs = await listDiscordMessages(db, exec, { q: 'budget' });
+	assert.equal(execMsgs.length, 1);
+	assert.equal(execMsgs[0].member_id, 1);
+
+	// Live edit + delete
+	await ingestDiscordSync(db, {
+		messages: [{ id: '100', channel_id: 'c1', author_id: 'u1', author_name: 'Evan', author_username: 'evan_d', content: 'Welcome to general (edited)!', edited_at: '2026-12-11T10:10:00Z' }],
+		deletes: ['101']
+	});
+	const afterGeneral = await listDiscordMessages(db, member, { channelId: 'c1' });
+	assert.equal(afterGeneral[0].content, 'Welcome to general (edited)!');
+	assert.equal((await listDiscordMessages(db, exec, { channelId: 'c2' })).length, 0);
+});
+
+test('GitHub org mirror syncs repos, commits, READMEs, and R2 source files', async () => {
+	const { db, env } = setupDb();
+	assert.equal(isMirrorableTextFile('src/index.ts', 1200), true);
+	assert.equal(isMirrorableTextFile('node_modules/pkg/index.js', 500), false);
+	assert.equal(isMirrorableTextFile('logo.png', 5000), false);
+
+	globalThis.fetch = (async (url) => {
+		const u = String(url);
+		if (u.includes('/orgs/agenticaiuw/repos')) {
+			return Response.json([
+				{ full_name: 'agenticaiuw/hive', name: 'hive', description: 'Personal AI OS', default_branch: 'main', language: 'TypeScript', html_url: 'https://github.com/agenticaiuw/hive', private: false, archived: false, stargazers_count: 12, open_issues_count: 2, pushed_at: '2026-12-11T20:00:00Z' }
+			]);
+		}
+		if (u.includes('/repos/agenticaiuw/hive/commits')) {
+			return Response.json([
+				{ sha: 'abc123456789', html_url: 'https://github.com/agenticaiuw/hive/commit/abc123456789', commit: { message: 'Ship agent bridge', author: { name: 'Evan', date: '2026-12-11T20:00:00Z' } }, author: { login: 'evan1liu' } }
+			]);
+		}
+		if (u.includes('/repos/agenticaiuw/hive/readme')) {
+			return new Response('# Hive\n\nRuns on your Mac or PC.');
+		}
+		if (u.includes('/repos/agenticaiuw/hive/issues')) {
+			return Response.json([]);
+		}
+		if (u.includes('/repos/agenticaiuw/hive/git/trees/')) {
+			return Response.json({
+				tree: [
+					{ path: 'README.md', type: 'blob', sha: 'sha-readme', size: 28 },
+					{ path: 'src/main.ts', type: 'blob', sha: 'sha-main', size: 42 },
+					{ path: 'assets/logo.png', type: 'blob', sha: 'sha-png', size: 4000 }
+				]
+			});
+		}
+		if (u.includes('raw.githubusercontent.com/agenticaiuw/hive/main/src/main.ts')) {
+			return new Response('export const boot = () => "hive ready";\n');
+		}
+		if (u.includes('raw.githubusercontent.com/agenticaiuw/hive/main/README.md')) {
+			return new Response('# Hive\n\nRuns on your Mac or PC.');
+		}
+		return new Response('not found', { status: 404 });
+	}) as typeof fetch;
+
+	const res = await syncGithubOrg(env, { force: true, org: 'agenticaiuw' });
+	assert.equal(res.ok, true);
+	assert.equal(res.repos, 1);
+	assert.equal(res.commits, 1);
+	assert.equal(res.filesCached, 2);
+
+	const repos = await listGithubRepos(db);
+	assert.equal(repos.length, 1);
+	assert.match(repos[0].readme, /Runs on your Mac or PC/);
+
+	const commits = await listGithubCommits(db, { repo: 'agenticaiuw/hive' });
+	assert.equal(commits.length, 1);
+	assert.equal(commits[0].member_id, 1);
+
+	const files = await listGithubFiles(db, 'agenticaiuw/hive');
+	assert.equal(files.length, 3);
+	const opened = await readGithubFile(env, 'agenticaiuw/hive', 'src/main.ts');
+	assert.match(opened?.content ?? '', /hive ready/);
 });

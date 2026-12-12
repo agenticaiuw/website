@@ -144,8 +144,9 @@ Shortcuts:
   hub announcement new --title <text> --body <text> [--team <id>] [--discord] [--pin]
   hub announcement <id> | discord <id>
   hub comment <decision|kb|announcement> <id> <text>
-  hub github [--repo <owner/repo>] [--kind pr|issue] [--q <text>]
-  hub sync discord [--dry-run] | github
+  hub discord [--channel <id>] [--q <text>]
+  hub github [repos|commits|files|read|prs] [--repo <owner/repo>] [--path <file>] [--q <text>]
+  hub sync discord [--dry-run] | discord-archive [--force] | github
   hub contacts [--q <text>] [--status <s>] [--kind <k>]
   hub contacts update --ids 1,2 --field status --value "Reached out"
   hub contacts delete 1 2 3
@@ -475,7 +476,47 @@ async function main() {
 		}
 		return printOut(await callTool('add_comment', { entity_type: entityType, entity_id: entityId, body }), asJson);
 	}
+	if (cmd === 'discord') {
+		const res = await callTool('search_discord_messages', {
+			...(typeof flags.channel === 'string' ? { channel_id: flags.channel } : {}),
+			...(typeof flags.q === 'string' ? { q: flags.q } : {})
+		});
+		if (asJson) return printOut(res, true);
+		if (!res.messages?.length) return console.log('No synced Discord messages.');
+		for (const m of res.messages) console.log(`[#${m.channel_name || m.channel_id}] ${m.author_name}: ${(m.content || '').replace(/\s+/g, ' ').slice(0, 120)}`);
+		return;
+	}
 	if (cmd === 'github') {
+		const sub = pos[1];
+		if (sub === 'repos') {
+			const res = await callTool('list_github_repos');
+			if (asJson) return printOut(res, true);
+			for (const r of res.repos || []) console.log(`${r.full_name}\t${r.language || '—'}\t${r.file_count || 0} files`);
+			return;
+		}
+		if (sub === 'commits') {
+			const res = await callTool('list_github_commits', { ...(typeof flags.repo === 'string' ? { repo: flags.repo } : {}) });
+			if (asJson) return printOut(res, true);
+			for (const c of res.commits || []) console.log(`${c.repo}@${c.sha.slice(0, 7)}\t${c.author_name || c.author_login}\t${c.message.split('\n')[0]}`);
+			return;
+		}
+		if (sub === 'files') {
+			const repo = typeof flags.repo === 'string' ? flags.repo : pos[2];
+			if (!repo) die('Usage: hub github files --repo <owner/repo> [--q <text>]');
+			const res = await callTool('list_github_files', { repo, ...(typeof flags.q === 'string' ? { q: flags.q } : {}) });
+			if (asJson) return printOut(res, true);
+			for (const f of res.files || []) console.log(f.path);
+			return;
+		}
+		if (sub === 'read') {
+			const repo = typeof flags.repo === 'string' ? flags.repo : pos[2];
+			const path = typeof flags.path === 'string' ? flags.path : pos[3];
+			if (!repo || !path) die('Usage: hub github read --repo <owner/repo> --path <file>');
+			const res = await callTool('read_github_file', { repo, path });
+			if (asJson) return printOut(res, true);
+			console.log(res.content || '');
+			return;
+		}
 		const res = await callTool('list_github_items', {
 			...(typeof flags.repo === 'string' ? { repo: flags.repo } : {}),
 			...(typeof flags.kind === 'string' ? { kind: flags.kind } : {}),
@@ -489,8 +530,9 @@ async function main() {
 	if (cmd === 'sync') {
 		const sub = pos[1];
 		if (sub === 'discord') return printOut(await callTool('sync_discord_roles', { ...(flags['dry-run'] ? { dry_run: true } : {}), ...(flags.member ? { member_id: Number(flags.member) } : {}) }), asJson);
-		if (sub === 'github') return printOut(await callTool('sync_github'), asJson);
-		die('Usage: hub sync <discord [--dry-run]|github>');
+		if (sub === 'discord-archive') return printOut(await callTool('sync_discord_archive', { ...(flags.force ? { force: true } : {}), ...(flags.status ? { status_only: true } : {}) }), asJson);
+		if (sub === 'github') return printOut(await callTool('sync_github_org', { ...(typeof flags.repo === 'string' ? { repo: flags.repo } : {}) }), asJson);
+		die('Usage: hub sync <discord [--dry-run]|discord-archive [--force]|github>');
 	}
 	die(`Unknown command: ${cmd}. Run \`hub help\` for usage.`);
 }

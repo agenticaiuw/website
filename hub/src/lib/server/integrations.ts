@@ -17,14 +17,19 @@ export type IntegrationsConfig = {
 	team_roles: Record<string, string>;
 	discord_announcements_webhook: string;
 	team_webhooks: Record<string, string>;
+	github_org: string;
 	github_repos: string[];
 };
 
 export type IntegrationsStatus = {
 	discord_synced_at?: string;
 	discord_summary?: string;
+	discord_archive_synced_at?: string;
+	discord_archive_summary?: string;
 	github_synced_at?: string;
 	github_summary?: string;
+	github_org_synced_at?: string;
+	github_org_summary?: string;
 };
 
 export type AnnouncementRow = {
@@ -115,6 +120,7 @@ export async function loadIntegrationsConfig(db: D1Database): Promise<Integratio
 		team_roles: parsed.team_roles && typeof parsed.team_roles === 'object' ? parsed.team_roles : {},
 		discord_announcements_webhook: typeof parsed.discord_announcements_webhook === 'string' ? parsed.discord_announcements_webhook.trim() : '',
 		team_webhooks: parsed.team_webhooks && typeof parsed.team_webhooks === 'object' ? parsed.team_webhooks : {},
+		github_org: typeof parsed.github_org === 'string' && /^[A-Za-z0-9-]+$/.test(parsed.github_org.trim()) ? parsed.github_org.trim() : 'agenticaiuw',
 		github_repos: repos.length ? repos : [...DEFAULT_GITHUB_REPOS]
 	};
 }
@@ -136,6 +142,7 @@ export async function saveIntegrationsConfig(db: D1Database, next: IntegrationsC
 				.map(([k, v]) => [String(k), String(v ?? '').trim()])
 				.filter(([k, v]) => /^\d+$/.test(k) && isDiscordWebhookUrl(v))
 		),
+		github_org: /^[A-Za-z0-9-]+$/.test(String(next.github_org ?? '').trim()) ? String(next.github_org).trim() : 'agenticaiuw',
 		github_repos: normalizeGithubRepos(next.github_repos)
 	};
 	if (!clean.github_repos.length) clean.github_repos = [...DEFAULT_GITHUB_REPOS];
@@ -597,6 +604,20 @@ export async function handleGithubWebhook(env: Env, request: Request): Promise<{
 	}
 	const event = (request.headers.get('X-GitHub-Event') ?? '').toLowerCase();
 	if (event === 'ping') return { status: 200, body: { ok: true, pong: true } };
+	if (event === 'push') {
+		try {
+			const payload = JSON.parse(rawBody) as { repository?: { full_name?: string } };
+			const repo = (payload.repository?.full_name ?? '').trim();
+			if (GITHUB_REPO_RE.test(repo)) {
+				const { syncGithubOrg } = await import('./archive.ts');
+				const res = await syncGithubOrg(env, { force: true, repoFilter: repo, maxFilesPerRun: 40 });
+				return { status: 200, body: { ok: res.ok, repo, commits: res.commits, filesCached: res.filesCached } };
+			}
+		} catch {
+			return { status: 400, body: { error: 'Invalid JSON' } };
+		}
+		return { status: 200, body: { ok: true, ignored: 'push' } };
+	}
 	if (event !== 'pull_request' && event !== 'issues') return { status: 200, body: { ok: true, ignored: event } };
 
 	let payload: { repository?: { full_name?: string }; pull_request?: RawGithubIssue; issue?: RawGithubIssue };

@@ -11,6 +11,16 @@ import { castDecisionVote, confirmDecision, createDecision, getDecisionById, lis
 import { recordEdit, snapshotOutreach } from './history.ts';
 import { activeMemberEmails, addressList, recipientsOk, sendNewMessage, studentAudienceEmails, threadById, threadList, threadMessages } from './inbox.ts';
 import {
+	listDiscordChannels,
+	listDiscordMessages,
+	listGithubCommits,
+	listGithubFiles,
+	listGithubRepos,
+	readGithubFile,
+	syncGithubOrg,
+	triggerDiscordArchiveBackfill
+} from './archive.ts';
+import {
 	addComment,
 	createAnnouncement,
 	deleteAnnouncement,
@@ -1033,6 +1043,52 @@ const TOOLS: ToolEntry[] = [
 	def('sync_github', 'Sync PRs and issues from configured GitHub repositories now (exec only).',
 		{}, null, async (env) => syncGithubRepos(env, { force: true }), isExec),
 
+	def('list_discord_channels', 'List synced Discord server channels in The Hub archive (regular members see public channels; execs see all).',
+		{}, null, async (env, v) => ({ channels: await listDiscordChannels(env.DB, v) })),
+
+	def('search_discord_messages', 'List or search synced Discord server messages in The Hub archive.',
+		{ channel_id: S('Optional Discord channel ID'), q: S('Optional search query'), member_id: I('Filter by Hub member ID'), before_id: S('Optional message ID cursor for older messages'), limit: I('Max messages (default 40)') },
+		null, async (env, v, args) => ({
+			messages: await listDiscordMessages(env.DB, v, {
+				channelId: s(args.channel_id, 40) || undefined,
+				q: s(args.q, 200) || undefined,
+				memberId: n(args.member_id) ?? undefined,
+				beforeId: s(args.before_id, 40) || undefined,
+				limit: n(args.limit) ?? 40
+			})
+		})),
+
+	def('sync_discord_archive', 'Start or check Badger Bot full Discord server history backfill into The Hub (exec only).',
+		{ force: B('Re-scan all channels from scratch'), status_only: B('Check backfill progress without restarting') },
+		null, async (env, _v, args) => triggerDiscordArchiveBackfill(env, { force: !!args.force, statusOnly: !!args.status_only }), isExec),
+
+	def('list_github_repos', 'List all mirrored repositories in the club GitHub organization.',
+		{}, null, async (env) => ({ repos: await listGithubRepos(env.DB) })),
+
+	def('list_github_commits', 'List recent synced GitHub commits across org repositories.',
+		{ repo: S('Optional owner/repo filter'), member_id: I('Optional Hub member ID filter'), limit: I('Max commits (default 30)') },
+		null, async (env, _v, args) => ({
+			commits: await listGithubCommits(env.DB, { repo: s(args.repo, 120) || undefined, memberId: n(args.member_id) ?? undefined, limit: n(args.limit) ?? 30 })
+		})),
+
+	def('list_github_files', 'List mirrored files in a synced GitHub repository.',
+		{ repo: S('Repository full_name, e.g. agenticaiuw/hive'), q: S('Optional path/snippet filter'), limit: I('Max files (default 200)') },
+		['repo'], async (env, _v, args) => ({
+			files: await listGithubFiles(env.DB, reqStr(args, 'repo', 120), s(args.q, 120) || undefined, n(args.limit) ?? 200)
+		})),
+
+	def('read_github_file', 'Read the mirrored source text of a file in a synced GitHub repository.',
+		{ repo: S('Repository full_name, e.g. agenticaiuw/hive'), path: S('File path inside repo') },
+		['repo', 'path'], async (env, _v, args) => {
+			const res = await readGithubFile(env, reqStr(args, 'repo', 120), reqStr(args, 'path', 400));
+			if (!res) throw new Error('File not found in mirrored repository.');
+			return res;
+		}),
+
+	def('sync_github_org', 'Mirror all repositories, commits, READMEs, PRs/issues, and source files from the configured GitHub organization (exec only).',
+		{ org: S('Optional org override (default agenticaiuw)'), repo: S('Optional single owner/repo to sync'), max_files: I('Max text files to cache into R2 this run (default 100)') },
+		null, async (env, _v, args) => syncGithubOrg(env, { force: true, org: s(args.org, 80) || undefined, repoFilter: s(args.repo, 120) || undefined, maxFilesPerRun: n(args.max_files) ?? 100 }), isExec),
+
 	def('sync_discord_roles', 'Push Hub roles and team memberships to Discord via Badger Bot (exec only).',
 		{ member_id: I('Optional single member ID to sync'), dry_run: B('Preview changes without modifying Discord roles') },
 		null, async (env, _v, args) => syncDiscordRoles(env, { memberId: n(args.member_id) ?? undefined, dryRun: !!args.dry_run }), isExec),
@@ -1048,6 +1104,7 @@ const TOOLS: ToolEntry[] = [
 				team_roles: cfg.team_roles,
 				discord_announcements_webhook: maskWebhookUrl(cfg.discord_announcements_webhook),
 				team_webhooks: Object.fromEntries(Object.entries(cfg.team_webhooks).map(([k, u]) => [k, maskWebhookUrl(u)])),
+				github_org: cfg.github_org,
 				github_repos: cfg.github_repos,
 				status
 			};
@@ -1060,6 +1117,7 @@ const TOOLS: ToolEntry[] = [
 			team_roles: O('Map of team_id -> Discord role name'),
 			discord_announcements_webhook: S('Discord webhook URL or empty string to clear'),
 			team_webhooks: O('Map of team_id -> Discord webhook URL'),
+			github_org: S('GitHub organization name (default agenticaiuw)'),
 			github_repos: A('string', 'List of owner/repo strings')
 		}, null, async (env, _v, args) => {
 			const cur = await loadIntegrationsConfig(env.DB);
@@ -1079,6 +1137,7 @@ const TOOLS: ToolEntry[] = [
 				team_roles: nextTeamRoles,
 				discord_announcements_webhook: clubHook,
 				team_webhooks: nextTeamHooks,
+				github_org: args.github_org !== undefined ? s(args.github_org, 80) : cur.github_org,
 				github_repos: args.github_repos !== undefined ? normalizeGithubRepos(args.github_repos as string[]) : cur.github_repos
 			});
 			return { ok: true, github_repos: saved.github_repos, discord_exec_role: saved.discord_exec_role, discord_lead_role: saved.discord_lead_role };

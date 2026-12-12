@@ -12,7 +12,7 @@ import { SECTIONS } from '$lib/server/site';
 import type { RequestHandler } from './$types';
 
 export type HubLinkItem = {
-	kind: 'page' | 'person' | 'team' | 'subteam' | 'kb' | 'decision' | 'announcement' | 'github' | 'task' | 'board' | 'meeting' | 'update' | 'email' | 'contact' | 'file';
+	kind: 'page' | 'person' | 'team' | 'subteam' | 'kb' | 'decision' | 'announcement' | 'github' | 'code' | 'discord' | 'task' | 'board' | 'meeting' | 'update' | 'email' | 'contact' | 'file';
 	id: string;
 	title: string;
 	subtitle: string;
@@ -30,7 +30,8 @@ const INTENT: Record<string, HubLinkItem['kind'][]> = {
 	doc: ['kb', 'page'], docs: ['kb', 'page'], handbook: ['kb', 'page'], kb: ['kb', 'page'],
 	decision: ['decision', 'page'], decisions: ['decision', 'page'], rule: ['decision', 'kb'], rules: ['decision', 'kb'], policy: ['decision', 'kb'],
 	announcement: ['announcement', 'page'], announcements: ['announcement', 'page'],
-	github: ['github'], pr: ['github'], prs: ['github'], pull: ['github'], issue: ['github'], issues: ['github'], repo: ['github'], hive: ['github', 'kb', 'page'],
+	github: ['github', 'code', 'page'], pr: ['github'], prs: ['github'], pull: ['github'], issue: ['github'], issues: ['github'], repo: ['code', 'github'], code: ['code', 'github'], commit: ['code', 'github'], hive: ['code', 'github', 'kb', 'page'],
+	discord: ['discord', 'page'], chat: ['discord'], channel: ['discord'], message: ['discord'], messages: ['discord'],
 	person: ['person', 'page'], member: ['person', 'page'], members: ['person', 'page'], people: ['person', 'page']
 };
 
@@ -40,6 +41,8 @@ const HUB_PAGES: { id: string; title: string; subtitle: string; href: string; kw
 	{ id: 'email-new', title: 'New email', subtitle: 'Compose from team@agenticaiuw.com', href: '/email/new', kw: 'compose send new email broadcast newsletter', biz: true },
 	{ id: 'meetings', title: 'Meetings / Events', subtitle: 'Club & team meetings', href: '/meetings', kw: 'meetings calendar schedule events agendas' },
 	{ id: 'announcements', title: 'Announcements', subtitle: 'Club & team updates mirrored to Discord', href: '/announcements', kw: 'announcements updates discord news broadcast' },
+	{ id: 'discord', title: 'Discord archive', subtitle: 'Synced Discord channels & message history', href: '/discord', kw: 'discord chat archive messages channels history logs' },
+	{ id: 'github', title: 'GitHub', subtitle: 'Org repositories, source code, commits & PRs', href: '/github', kw: 'github code repos repositories commits pull requests issues source' },
 	{ id: 'decisions', title: 'Decisions', subtitle: 'Club & team decisions in Knowledge base', href: '/handbook?tab=decisions', kw: 'decisions rules policy active votes governance' },
 	{ id: 'handbook', title: 'Knowledge base', subtitle: 'Handbook, docs & website', href: '/handbook', kw: 'knowledge base handbook wiki docs documentation' },
 	{ id: 'people', title: 'People', subtitle: 'Club roster', href: '/people', kw: 'people members roster directory board' },
@@ -99,10 +102,13 @@ export const GET: RequestHandler = async ({ url, locals: { env, viewer: v } }) =
 	const fSql = sqlAnd(tokens, ['f.name', 'f.folder', "COALESCE(f.photo_group, '')", "COALESCE(t.name, '')"]);
 	const aSql = sqlAnd(tokens, ['a.title', 'a.body', "COALESCE(t.name, '')"]);
 	const gSql = sqlAnd(tokens, ['g.title', 'g.repo', 'g.author_login', 'CAST(g.number AS TEXT)', 'g.body_snippet']);
+	const cfSql = sqlAnd(tokens, ['f.repo', 'f.path', 'f.snippet']);
+	const grSql = sqlAnd(tokens, ['r.full_name', 'r.description', 'r.language']);
+	const dSql = sqlAnd(tokens, ['m.content', 'm.author_name', 'm.author_username', "COALESCE(c.name, '')"]);
 	const eClauses = tokens.map(() => `(lower(t.subject) LIKE ? OR EXISTS (SELECT 1 FROM inbox_messages m WHERE m.thread_id = t.id AND (lower(m.from_name) LIKE ? OR lower(m.from_email) LIKE ? OR lower(m.to_emails) LIKE ? OR lower(m.cc_emails) LIKE ? OR lower(m.text) LIKE ?)))`);
 	const eParams = tokens.flatMap((t) => Array(6).fill(`%${t}%`));
 
-	const [allActiveTeams, people, teams, subteams, kbPages, siteVarRows, tasks, boardTasks, meetings, emails, contacts, files, decisions, announcements, githubItems, semanticHits] = await Promise.all([
+	const [allActiveTeams, people, teams, subteams, kbPages, siteVarRows, tasks, boardTasks, meetings, emails, contacts, files, decisions, announcements, githubItems, githubRepos, githubFiles, discordMsgs, semanticHits] = await Promise.all([
 		want('page') ? all<{ id: number; name: string; kind: string; is_business: number }>(db, `SELECT id, name, kind, COALESCE(is_business, 0) AS is_business FROM teams WHERE archived = 0 ${exec ? '' : "AND kind != 'exec'"} ORDER BY name`).catch(() => []) : [],
 		want('person') ? all<{ id: number; name: string; email: string; title: string }>(db, `SELECT id, name, email, COALESCE(title, '') AS title FROM members WHERE active = 1 AND ${pSql.clause} ORDER BY name LIMIT 8`, ...pSql.params).catch(() => []) : [],
 		want('team') ? all<{ id: number; name: string; kind: string }>(db, `SELECT id, name, kind FROM teams WHERE archived = 0 ${exec ? '' : "AND kind != 'exec'"} AND ${tmSql.clause} ORDER BY name LIMIT 8`, ...tmSql.params).catch(() => []) : [],
@@ -118,6 +124,9 @@ export const GET: RequestHandler = async ({ url, locals: { env, viewer: v } }) =
 		want('decision') ? listVisibleDecisions(db, v, { status: 'all', limit: 60 }).then((rs) => rs.filter((d) => matchesAll(`${d.title} ${d.rule} ${d.rationale} ${d.team_name ?? ''} ${d.owner_name ?? ''} ${d.scope} ${d.status}`, tokens)).slice(0, kind === 'decision' || boost.has('decision') ? 16 : 6)).catch(() => []) : [],
 		want('announcement') ? all<{ id: number; title: string; team_name: string | null; created_at: string }>(db, `SELECT a.id, a.title, t.name AS team_name, a.created_at FROM announcements a LEFT JOIN teams t ON t.id = a.team_id WHERE ${exec ? '1=1' : "(a.team_id IS NULL OR t.kind != 'exec')"} AND ${aSql.clause} ORDER BY a.pinned DESC, a.created_at DESC LIMIT ${kind === 'announcement' || boost.has('announcement') ? 12 : 5}`, ...aSql.params).catch(() => []) : [],
 		want('github') ? all<{ repo: string; number: number; kind: string; title: string; state: string; author_login: string; html_url: string }>(db, `SELECT g.repo, g.number, g.kind, g.title, g.state, g.author_login, g.html_url FROM github_items g WHERE ${gSql.clause} ORDER BY g.updated_at DESC LIMIT ${kind === 'github' || boost.has('github') ? 16 : 6}`, ...gSql.params).catch(() => []) : [],
+		want('code') ? all<{ full_name: string; description: string; language: string }>(db, `SELECT r.full_name, r.description, r.language FROM github_repos r WHERE ${grSql.clause} ORDER BY r.pushed_at DESC LIMIT 6`, ...grSql.params).catch(() => []) : [],
+		want('code') && tokens.length ? all<{ repo: string; path: string }>(db, `SELECT f.repo, f.path FROM github_files f WHERE ${cfSql.clause} ORDER BY f.repo, f.path LIMIT ${kind === 'code' || boost.has('code') ? 14 : 6}`, ...cfSql.params).catch(() => []) : [],
+		want('discord') && tokens.length ? all<{ id: string; channel_id: string; channel_name: string; author_name: string; content: string; created_at: string }>(db, `SELECT m.id, m.channel_id, COALESCE(c.name, m.channel_id) AS channel_name, m.author_name, m.content, m.created_at FROM discord_messages m LEFT JOIN discord_channels c ON c.id = m.channel_id WHERE m.deleted_at = '' ${exec ? '' : 'AND COALESCE(c.is_private, 0) = 0'} AND ${dSql.clause} ORDER BY m.created_at DESC LIMIT ${kind === 'discord' || boost.has('discord') ? 14 : 5}`, ...dSql.params).catch(() => []) : [],
 		useSemantic && rawQ.length >= 2 && env.AI ? semanticSearchHub(env, v, rawQ.toLowerCase(), (kind as EmbedKind | 'all') || 'all', 10).catch(() => []) : []
 	]);
 
@@ -164,6 +173,11 @@ export const GET: RequestHandler = async ({ url, locals: { env, viewer: v } }) =
 		decision: decisions.map((d) => ({ kind: 'decision', id: String(d.id), title: d.title, subtitle: [statusLabel(d.status), scopeLabel(d), formatVoteSummary(d.vote_summary)].filter(Boolean).join(' · '), href: `/decisions/${d.id}` })),
 		announcement: announcements.map((a) => ({ kind: 'announcement', id: String(a.id), title: a.title, subtitle: [a.team_name || 'Club', a.created_at.slice(0, 10)].join(' · '), href: `/announcements/${a.id}` })),
 		github: githubItems.map((g) => ({ kind: 'github', id: `${g.repo}#${g.number}`, title: `${g.repo.split('/').pop()}#${g.number}: ${g.title}`, subtitle: [g.kind === 'pr' ? 'PR' : 'Issue', g.state, g.author_login ? `@${g.author_login}` : ''].filter(Boolean).join(' · '), href: g.html_url })),
+		code: [
+			...githubRepos.map((r) => ({ kind: 'code' as const, id: `repo:${r.full_name}`, title: r.full_name, subtitle: [r.language || 'Repository', r.description].filter(Boolean).join(' · '), href: `/github?repo=${encodeURIComponent(r.full_name)}` })),
+			...githubFiles.map((f) => ({ kind: 'code' as const, id: `${f.repo}:${f.path}`, title: f.path, subtitle: f.repo, href: `/github?repo=${encodeURIComponent(f.repo)}&tab=code&path=${encodeURIComponent(f.path)}` }))
+		],
+		discord: discordMsgs.map((m) => ({ kind: 'discord', id: m.id, title: `#${m.channel_name} · ${m.author_name}`, subtitle: `${m.created_at.slice(0, 10)} · ${m.content.replace(/\s+/g, ' ').slice(0, 90)}`, href: `/discord?channel=${encodeURIComponent(m.channel_id)}#msg-${m.id}` })),
 		task: tasks.map((t) => ({ kind: 'task', id: String(t.id), title: t.title, subtitle: `${t.assignee} · due ${t.due_date}${t.status === 'done' ? ' · Done' : ''}`, href: `/tasks/${t.id}` })),
 		board: boardTasks.map((b) => ({ kind: 'board', id: b.id, title: b.title, subtitle: `${b.assignees ? `${b.team_name} · ${b.assignees}` : b.team_name} · due ${b.due_date}${b.status === 'done' ? ' · Done' : ''}`, href: `/board-tasks/${b.id}` })),
 		meeting: meetings.map((m) => {
@@ -185,7 +199,7 @@ export const GET: RequestHandler = async ({ url, locals: { env, viewer: v } }) =
 		});
 	}
 
-	const baseOrder: HubLinkItem['kind'][] = ['page', 'announcement', 'decision', 'contact', 'person', 'team', 'subteam', 'kb', 'github', 'task', 'board', 'meeting', 'file', 'email', 'update'];
+	const baseOrder: HubLinkItem['kind'][] = ['page', 'announcement', 'decision', 'contact', 'person', 'team', 'subteam', 'kb', 'code', 'github', 'discord', 'task', 'board', 'meeting', 'file', 'email', 'update'];
 	const orderedKinds = [...baseOrder.filter((k) => boost.has(k)), ...baseOrder.filter((k) => !boost.has(k))];
 	const items: HubLinkItem[] = [];
 	const seen = new Set<string>();

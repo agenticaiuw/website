@@ -84,7 +84,7 @@
 
 	const KIND_LABELS: Record<HubLinkItem['kind'], string> = {
 		page: 'Page', person: 'Person', team: 'Team', subteam: 'Subteam', kb: 'Document', decision: 'Decision',
-		announcement: 'Announcement', github: 'GitHub', task: 'Task', board: 'Unassigned', meeting: 'Meeting', update: 'Update', email: 'Email', contact: 'Outreach', file: 'File'
+		announcement: 'Announcement', github: 'GitHub', code: 'Code', discord: 'Discord', task: 'Task', board: 'Unassigned', meeting: 'Meeting', update: 'Update', email: 'Email', contact: 'Outreach', file: 'File'
 	};
 
 	let activeIdx = $state(0), subView = $state<'menu' | 'action' | 'board' | 'record-decision' | 'live-decision' | 'carry' | 'ai' | 'meetings'>('menu');

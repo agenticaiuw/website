@@ -1,5 +1,18 @@
 import { DurableObject } from "cloudflare:workers";
-import { type DiscordChannel, PERMISSIONS, channelPermissions, fetchBotId, fetchGuildChannels, fetchGuildMember, fetchGuildRoles, getChannelMessages, sentAt } from "./discord.ts";
+import {
+	type DiscordChannel,
+	PERMISSIONS,
+	channelPermissions,
+	fetchActiveThreads,
+	fetchArchivedThreads,
+	fetchBotId,
+	fetchGuildChannels,
+	fetchGuildMember,
+	fetchGuildRoles,
+	getChannelMessages,
+	sentAt,
+} from "./discord.ts";
+import { type HubDiscordChannelPayload, pushDiscordSyncToHub, serializeDiscordMessage } from "./hub.ts";
 
 export function activity(env: Env) {
 	// The generated Env type can't see the class behind a same-Worker binding.
@@ -13,6 +26,10 @@ const PAGES_PER_STEP = 10;
 const KEEP_DAYS = 400;
 /** Text and announcement channels. */
 const COUNTED_TYPES = new Set([0, 5]);
+/** Channels/threads whose messages are archived into The Hub. */
+const ARCHIVE_MESSAGE_TYPES = new Set([0, 2, 5, 10, 11, 12]);
+const THREAD_PARENT_TYPES = new Set([0, 5, 15]);
+const ARCHIVE_PAGES_PER_STEP = 6;
 
 const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
@@ -43,6 +60,7 @@ export class Activity extends DurableObject<Env> {
 		)`);
 		this.sql.exec("CREATE TABLE IF NOT EXISTS people (user_id TEXT PRIMARY KEY, name TEXT NOT NULL, last_at INTEGER NOT NULL)");
 		this.sql.exec("CREATE TABLE IF NOT EXISTS scan (channel_id TEXT PRIMARY KEY, before TEXT, done INTEGER NOT NULL DEFAULT 0)");
+		this.sql.exec("CREATE TABLE IF NOT EXISTS archive_scan (channel_id TEXT PRIMARY KEY, before TEXT NOT NULL DEFAULT '', done INTEGER NOT NULL DEFAULT 0)");
 		this.sql.exec("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
 	}
 
@@ -98,6 +116,105 @@ export class Activity extends DurableObject<Env> {
 		console.log("activity scan started", { channels: readable.length });
 	}
 
+	/** Starts the one-time full server archive into The Hub if not yet started (or refreshes channels periodically). */
+	async ensureArchiveStarted(): Promise<void> {
+		if (!this.env.HUB_TOKEN) return;
+		const lastRun = Number(this.meta("archive_started") ?? "0");
+		if (!lastRun) {
+			await this.startFullArchive(false);
+			return;
+		}
+		// Refresh channel list & catch any new channels/threads every 6 hours.
+		const lastRefresh = Number(this.meta("archive_refreshed") ?? String(lastRun));
+		if (Date.now() - lastRefresh > 6 * 3_600_000) {
+			await this.startFullArchive(false);
+		}
+	}
+
+	/** Queues every readable channel and active/archived thread for full history backfill into The Hub. */
+	async startFullArchive(force = false): Promise<{ ok: true; channels: number; queued: number; pushed: number }> {
+		const token = this.env.DISCORD_BOT_TOKEN;
+		const guildId = this.env.CLUB_GUILD_ID;
+		const botId = await fetchBotId(token);
+		const [channels, roles, me, activeThreads] = await Promise.all([
+			fetchGuildChannels(token, guildId, true),
+			fetchGuildRoles(token, guildId, true),
+			fetchGuildMember(token, guildId, botId),
+			fetchActiveThreads(token, guildId),
+		]);
+		const byId = new Map<string, DiscordChannel>();
+		for (const c of channels) byId.set(c.id, c);
+
+		const canBotRead = (c: DiscordChannel): boolean => {
+			const permSource = (c.type === 10 || c.type === 11 || c.type === 12) && c.parent_id ? (byId.get(c.parent_id) ?? c) : c;
+			const p = channelPermissions(guildId, botId, me.roles, roles, permSource);
+			return (p & PERMISSIONS.VIEW_CHANNEL) !== 0n && (p & PERMISSIONS.READ_MESSAGE_HISTORY) !== 0n;
+		};
+		const isPrivate = (c: DiscordChannel): boolean => {
+			if (c.type === 12) return true;
+			const permSource = (c.type === 10 || c.type === 11) && c.parent_id ? (byId.get(c.parent_id) ?? c) : c;
+			return (channelPermissions(guildId, "", [], roles, permSource) & PERMISSIONS.VIEW_CHANNEL) === 0n;
+		};
+
+		const archivedThreads: DiscordChannel[] = [];
+		const threadParents = channels.filter((c) => THREAD_PARENT_TYPES.has(c.type) && canBotRead(c)).slice(0, 40);
+		for (const parent of threadParents) {
+			const pub = await fetchArchivedThreads(token, parent.id, "public");
+			archivedThreads.push(...pub);
+		}
+
+		const combined = new Map<string, DiscordChannel>();
+		for (const c of [...channels, ...activeThreads, ...archivedThreads]) {
+			if (!ARCHIVE_MESSAGE_TYPES.has(c.type)) continue;
+			if (!canBotRead(c)) continue;
+			combined.set(c.id, c);
+		}
+
+		const hubChannels: HubDiscordChannelPayload[] = [];
+		for (const c of combined.values()) {
+			const parent = c.parent_id ? byId.get(c.parent_id) : undefined;
+			const cat = parent?.type === 4 ? parent : parent?.parent_id ? byId.get(parent.parent_id) : undefined;
+			hubChannels.push({
+				id: c.id,
+				name: c.name || c.id,
+				type: c.type,
+				parent_id: c.parent_id ?? "",
+				category_name: cat?.type === 4 ? (cat.name ?? "") : parent?.name ?? "",
+				topic: (c.topic ?? "").slice(0, 500),
+				position: c.position ?? 0,
+				is_private: isPrivate(c),
+			});
+			if (force) {
+				this.sql.exec("INSERT INTO archive_scan (channel_id, before, done) VALUES (?, '', 0) ON CONFLICT(channel_id) DO UPDATE SET before = '', done = 0", c.id);
+			} else {
+				this.sql.exec("INSERT OR IGNORE INTO archive_scan (channel_id, before, done) VALUES (?, '', 0)", c.id);
+			}
+		}
+
+		const now = Date.now();
+		if (!this.meta("archive_started") || force) {
+			this.setMeta("archive_started", now);
+			this.setMeta("archive_finished", "");
+			if (force) this.setMeta("archive_pushed", 0);
+		}
+		this.setMeta("archive_refreshed", now);
+		const queued = this.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM archive_scan WHERE done = 0").one().n;
+		await pushDiscordSyncToHub(this.env, {
+			channels: hubChannels,
+			archiveStatus: queued > 0 ? `Backfilling ${queued} of ${hubChannels.length} channels…` : `Synced ${hubChannels.length} channels`,
+		});
+		if (queued > 0) await this.ctx.storage.setAlarm(now + 200);
+		return { ok: true, channels: hubChannels.length, queued, pushed: Number(this.meta("archive_pushed") ?? "0") };
+	}
+
+	async archiveStatus(): Promise<{ started: number | null; finished: number | null; channelsTotal: number; channelsDone: number; messagesPushed: number }> {
+		const total = this.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM archive_scan").one().n;
+		const done = this.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM archive_scan WHERE done = 1").one().n;
+		const started = Number(this.meta("archive_started") ?? "0") || null;
+		const finished = Number(this.meta("archive_finished") ?? "0") || null;
+		return { started, finished, channelsTotal: total, channelsDone: done, messagesPushed: Number(this.meta("archive_pushed") ?? "0") };
+	}
+
 	async alarm(): Promise<void> {
 		const token = this.env.DISCORD_BOT_TOKEN;
 		const oldest = Date.now() - BACKFILL_DAYS * 86_400_000;
@@ -123,11 +240,60 @@ export class Activity extends DurableObject<Env> {
 			if (pages >= PAGES_PER_STEP) break;
 		}
 		const left = this.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM scan WHERE done = 0").one().n;
-		if (left) await this.ctx.storage.setAlarm(Date.now() + 1_000);
-		else {
+		if (!left && this.meta("scan_started") && !this.meta("scan_finished")) {
 			this.setMeta("scan_finished", Date.now());
 			this.sql.exec("DELETE FROM counts WHERE day < ?", day(Date.now() - KEEP_DAYS * 86_400_000));
 			console.log("activity scan finished");
+		}
+
+		// Step through full Discord server history backfill into The Hub.
+		let archivePages = 0;
+		let pushedNow = 0;
+		if (this.env.HUB_TOKEN) {
+			for (const row of this.sql.exec<{ channel_id: string; before: string }>("SELECT channel_id, before FROM archive_scan WHERE done = 0").toArray()) {
+				let before = row.before || undefined;
+				let done = false;
+				while (archivePages < ARCHIVE_PAGES_PER_STEP && !done) {
+					archivePages++;
+					const messages = await getChannelMessages(token, row.channel_id, 100, before).catch(() => null);
+					if (messages === null) {
+						// Transient error or permission change: stop this tick and retry next alarm.
+						archivePages = ARCHIVE_PAGES_PER_STEP;
+						break;
+					}
+					if (messages.length > 0) {
+						const payload = messages.map((m) => serializeDiscordMessage(m));
+						const res = await pushDiscordSyncToHub(this.env, { messages: payload });
+						if (!res.ok) {
+							console.error("archive hub push failed", res.error);
+							archivePages = ARCHIVE_PAGES_PER_STEP;
+							break;
+						}
+						pushedNow += payload.length;
+					}
+					if (messages.length < 100) done = true;
+					else before = messages[messages.length - 1].id;
+				}
+				this.sql.exec("UPDATE archive_scan SET before = ?, done = ? WHERE channel_id = ?", before ?? "", done ? 1 : 0, row.channel_id);
+				if (archivePages >= ARCHIVE_PAGES_PER_STEP) break;
+			}
+			if (pushedNow > 0) {
+				this.setMeta("archive_pushed", Number(this.meta("archive_pushed") ?? "0") + pushedNow);
+			}
+		}
+
+		const archiveLeft = this.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM archive_scan WHERE done = 0").one().n;
+		const archiveTotal = this.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM archive_scan").one().n;
+		if (archiveLeft === 0 && archiveTotal > 0 && !this.meta("archive_finished")) {
+			this.setMeta("archive_finished", Date.now());
+			const totalMsgs = Number(this.meta("archive_pushed") ?? "0");
+			await pushDiscordSyncToHub(this.env, {
+				archiveStatus: `Full backfill complete · ${archiveTotal} channels · ${totalMsgs} messages archived`,
+			}).catch(() => {});
+			console.log("discord hub archive finished", { channels: archiveTotal, messages: totalMsgs });
+		}
+		if (left > 0 || archiveLeft > 0) {
+			await this.ctx.storage.setAlarm(Date.now() + 1_200);
 		}
 	}
 

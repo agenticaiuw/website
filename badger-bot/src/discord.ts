@@ -39,6 +39,8 @@ export interface DiscordMessage {
 	type?: number;
 	/** ISO 8601 creation time. */
 	timestamp?: string;
+	/** ISO 8601 edit time, if edited. */
+	edited_timestamp?: string | null;
 	content: string;
 	author: { id: string; username: string; global_name?: string | null; bot?: boolean };
 	/** The sender's server profile; absent in DMs. */
@@ -279,6 +281,16 @@ export function fetchGuildChannels(token: string, guildId: string, fresh = false
 	guildChannels.set(guildId, { channels, at: Date.now() });
 	channels.catch(() => guildChannels.delete(guildId));
 	return channels;
+}
+
+export async function fetchActiveThreads(token: string, guildId: string): Promise<DiscordChannel[]> {
+	const res = await call<{ threads?: DiscordChannel[] }>(token, "GET", `/guilds/${guildId}/threads/active`).catch(() => ({ threads: [] }));
+	return Array.isArray(res?.threads) ? res.threads : [];
+}
+
+export async function fetchArchivedThreads(token: string, channelId: string, kind: "public" | "private" = "public"): Promise<DiscordChannel[]> {
+	const res = await call<{ threads?: DiscordChannel[] }>(token, "GET", `/channels/${channelId}/threads/archived/${kind}?limit=100`).catch(() => ({ threads: [] }));
+	return Array.isArray(res?.threads) ? res.threads : [];
 }
 
 export function fetchGuildMember(

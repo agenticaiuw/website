@@ -2,6 +2,7 @@ import { redirect } from '@sveltejs/kit';
 import { isExec } from '$lib/perm';
 import { all, memberById, run } from '$lib/server/db';
 import { readForm, str } from '$lib/server/form';
+import { syncGithubOrg, triggerDiscordArchiveBackfill } from '$lib/server/archive';
 import {
 	isDiscordWebhookUrl,
 	loadIntegrationsConfig,
@@ -50,6 +51,7 @@ export const load: PageServerLoad = async ({ locals: { env, viewer } }) => {
 					team_webhooks_masked: Object.fromEntries(
 						Object.entries(cfg.team_webhooks).map(([k, u]) => [k, maskWebhookUrl(u)])
 					),
+					github_org: cfg.github_org,
 					github_repos: cfg.github_repos.join(', '),
 					status: status ?? {},
 					teams: projectTeams
@@ -128,6 +130,7 @@ export const actions: Actions = {
 			team_roles,
 			discord_announcements_webhook,
 			team_webhooks,
+			github_org: str(form.github_org, 80) || 'agenticaiuw',
 			github_repos: normalizeGithubRepos(str(form.github_repos, 1000))
 		});
 		redirect(303, '/settings?ok=saved#integrations');
@@ -137,9 +140,17 @@ export const actions: Actions = {
 		const res = await syncDiscordRoles(env);
 		redirect(303, `/settings?${res.ok ? 'ok=discord-synced' : 'error=sync-failed'}#integrations`);
 	},
+	syncDiscordArchive: async ({ locals: { env, viewer } }) => {
+		if (!isExec(viewer)) redirect(303, '/settings?error=forbidden');
+		const res = await triggerDiscordArchiveBackfill(env, { force: false });
+		redirect(303, `/settings?${res.ok ? 'ok=discord-archive-started' : 'error=sync-failed'}#integrations`);
+	},
 	syncGithub: async ({ locals: { env, viewer } }) => {
 		if (!isExec(viewer)) redirect(303, '/settings?error=forbidden');
-		const res = await syncGithubRepos(env, { force: true });
-		redirect(303, `/settings?${res.ok ? 'ok=github-synced' : 'error=sync-failed'}#integrations`);
+		const [itemsRes, orgRes] = await Promise.all([
+			syncGithubRepos(env, { force: true }),
+			syncGithubOrg(env, { force: true, maxFilesPerRun: 100 })
+		]);
+		redirect(303, `/settings?${itemsRes.ok || orgRes.ok ? 'ok=github-synced' : 'error=sync-failed'}#integrations`);
 	}
 };

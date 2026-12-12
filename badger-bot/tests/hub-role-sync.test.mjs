@@ -1,6 +1,7 @@
 import test, { afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { syncRolesFromHub } from '../src/roles.ts';
+import { serializeDiscordMessage, pushDiscordSyncToHub } from '../src/hub.ts';
 
 const originalFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = originalFetch; });
@@ -76,4 +77,31 @@ test('syncRolesFromHub dryRun computes diff without calling Discord write endpoi
 	});
 	assert.equal(result.added, 1);
 	assert.equal(writes.length, 0);
+});
+
+test('serializeDiscordMessage and pushDiscordSyncToHub format and post signed archive batches', async () => {
+	const msg = serializeDiscordMessage({
+		id: '1581174437405786112',
+		channel_id: '100000000000000001',
+		content: 'Check the new PR',
+		timestamp: '2026-12-11T22:00:00.000Z',
+		author: { id: '2001', username: 'evanliu', global_name: 'Evan' },
+		member: { nick: 'Evan Liu' },
+		attachments: [{ id: 'a1', filename: 'spec.pdf', url: 'https://cdn.discordapp.com/spec.pdf', size: 1024 }],
+	});
+	assert.equal(msg.author_name, 'Evan Liu');
+	assert.equal(msg.author_username, 'evanliu');
+	assert.equal(msg.attachments.length, 1);
+
+	let seenAuth = '';
+	let seenUrl = '';
+	globalThis.fetch = async (url, opts = {}) => {
+		seenUrl = String(url);
+		seenAuth = opts.headers?.Authorization ?? '';
+		return Response.json({ ok: true });
+	};
+	const pushed = await pushDiscordSyncToHub({ HUB_TOKEN: 'hub-sec' }, { messages: [msg] });
+	assert.equal(pushed.ok, true);
+	assert.equal(seenUrl, 'https://hub.agenticaiuw.com/api/bot/discord-sync');
+	assert.equal(seenAuth, 'Bearer hub-sec');
 });

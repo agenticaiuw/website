@@ -29,6 +29,7 @@ import { brain } from "./brain.ts";
 import { serveApp } from "./apps.ts";
 import { handleDashboard } from "./dashboard.ts";
 import { forgetDeleted } from "./forget.ts";
+import { pushDiscordSyncToHub, serializeDiscordMessage } from "./hub.ts";
 import { handleInteraction, registerCommands } from "./interactions.ts";
 import { syncRolesFromHub } from "./roles.ts";
 import { channelMemory } from "./memory.ts";
@@ -241,17 +242,47 @@ export default {
 			}
 			const event = await request.json<ForwardedEvent>();
 			if (event.type === "GATEWAY_MESSAGE_CREATE") {
-				ctx.waitUntil(onMessage(event.data as DiscordMessage, env).catch((error) => console.error("message handling failed", error)));
+				const msg = event.data as DiscordMessage;
+				ctx.waitUntil(onMessage(msg, env).catch((error) => console.error("message handling failed", error)));
+				if (msg.guild_id === env.CLUB_GUILD_ID && env.HUB_TOKEN) {
+					ctx.waitUntil(pushDiscordSyncToHub(env, { messages: [serializeDiscordMessage(msg)] }).catch(() => {}));
+				}
+			}
+			if (event.type === "GATEWAY_MESSAGE_UPDATE") {
+				const msg = event.data as DiscordMessage;
+				if (msg.guild_id === env.CLUB_GUILD_ID && msg.id && msg.channel_id && typeof msg.content === "string" && env.HUB_TOKEN) {
+					ctx.waitUntil(pushDiscordSyncToHub(env, { messages: [serializeDiscordMessage(msg)] }).catch(() => {}));
+				}
 			}
 			if (event.type === "GATEWAY_MESSAGE_DELETE" || event.type === "GATEWAY_MESSAGE_DELETE_BULK") {
-				const deleted = event.data as { id?: string; ids?: string[]; channel_id: string };
+				const deleted = event.data as { id?: string; ids?: string[]; channel_id: string; guild_id?: string };
+				const ids = deleted.ids ?? (deleted.id ? [deleted.id] : []);
 				ctx.waitUntil(
-					forgetDeleted(env, deleted.channel_id, deleted.ids ?? (deleted.id ? [deleted.id] : [])).catch((error) =>
+					forgetDeleted(env, deleted.channel_id, ids).catch((error) =>
 						console.error("couldn't forget deleted messages", error),
 					),
 				);
+				if (ids.length && env.HUB_TOKEN) {
+					ctx.waitUntil(pushDiscordSyncToHub(env, { deletes: ids }).catch(() => {}));
+				}
 			}
 			return new Response("OK");
+		}
+
+		// Authenticated Hub -> Badger full Discord history backfill trigger (read-only on Discord).
+		if (url.pathname === "/internal/sync-discord-archive" && request.method === "POST") {
+			const auth = request.headers.get("authorization") ?? "";
+			const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+			if (!env.HUB_TOKEN || !token || !safeEqual(token, env.HUB_TOKEN)) {
+				return Response.json({ ok: false, reason: "Unauthorized" }, { status: 401 });
+			}
+			const body = (await request.json().catch(() => ({}))) as { force?: boolean; statusOnly?: boolean } | null;
+			try {
+				if (body?.statusOnly) return Response.json({ ok: true, ...(await activity(env).archiveStatus()) });
+				return Response.json(await activity(env).startFullArchive(Boolean(body?.force)));
+			} catch (error) {
+				return Response.json({ ok: false, reason: error instanceof Error ? error.message : String(error) }, { status: 500 });
+			}
 		}
 
 		// Authenticated Hub -> Discord SSOT role sync (role API calls only; never posts messages).
@@ -407,6 +438,11 @@ export default {
 			activity(env)
 				.ensureScanned()
 				.catch((error) => console.error("activity scan check failed", error)),
+		);
+		ctx.waitUntil(
+			activity(env)
+				.ensureArchiveStarted()
+				.catch((error) => console.error("discord archive check failed", error)),
 		);
 		// Until done: links sessions saved before deletions were tracked, dropping those whose messages are gone.
 		ctx.waitUntil(

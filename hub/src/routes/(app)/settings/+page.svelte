@@ -37,19 +37,24 @@
 				<h2 id="integrations-title" class="section-title" style="margin: 0;">Integrations</h2>
 				<div class="ig-sync-btns">
 					<form method="post" action="?/syncDiscord"><button class="btn small">Sync Discord roles</button></form>
+					<form method="post" action="?/syncDiscordArchive"><button class="btn small">Backfill Discord</button></form>
 					<form method="post" action="?/syncGithub"><button class="btn small">Sync GitHub</button></form>
 				</div>
 			</div>
 
-			{#if ig.status.discord_summary || ig.status.github_summary}
+			{#if ig.status.discord_summary || ig.status.discord_archive_summary || ig.status.github_org_summary || ig.status.github_summary}
 				<dl class="ig-status">
 					{#if ig.status.discord_summary}
-						<dt>Discord sync</dt>
+						<dt>Discord roles</dt>
 						<dd>{ig.status.discord_summary}{#if ig.status.discord_synced_at}{' · '}<span class="hint">{formatTimestamp(ig.status.discord_synced_at, data.zone)}</span>{/if}</dd>
 					{/if}
-					{#if ig.status.github_summary}
-						<dt>GitHub sync</dt>
-						<dd>{ig.status.github_summary}{#if ig.status.github_synced_at}{' · '}<span class="hint">{formatTimestamp(ig.status.github_synced_at, data.zone)}</span>{/if}</dd>
+					{#if ig.status.discord_archive_summary}
+						<dt>Discord archive</dt>
+						<dd>{ig.status.discord_archive_summary}{#if ig.status.discord_archive_synced_at}{' · '}<span class="hint">{formatTimestamp(ig.status.discord_archive_synced_at, data.zone)}</span>{/if}</dd>
+					{/if}
+					{#if ig.status.github_org_summary || ig.status.github_summary}
+						<dt>GitHub</dt>
+						<dd>{ig.status.github_org_summary || ig.status.github_summary}{#if ig.status.github_org_synced_at || ig.status.github_synced_at}{' · '}<span class="hint">{formatTimestamp(ig.status.github_org_synced_at || ig.status.github_synced_at || '', data.zone)}</span>{/if}</dd>
 					{/if}
 				</dl>
 			{/if}
@@ -95,9 +100,12 @@
 				{/if}
 
 				<h3 class="ig-sub">GitHub</h3>
-				<Field label="Repositories" hint="Comma-separated owner/repo list. Webhook endpoint: {data.appUrl}/api/github/webhook">
-					<input name="github_repos" maxlength={1000} value={ig.github_repos} placeholder="agenticaiuw/hive, agenticaiuw/website" />
-				</Field>
+				<div class="row-2">
+					<Field label="GitHub organization"><input name="github_org" maxlength={80} value={ig.github_org} placeholder="agenticaiuw" /></Field>
+					<Field label="Extra repositories" hint="Optional extra owner/repo entries. Webhook: {data.appUrl}/api/github/webhook">
+						<input name="github_repos" maxlength={1000} value={ig.github_repos} placeholder="agenticaiuw/hive, agenticaiuw/website" />
+					</Field>
+				</div>
 
 				<div><button class="btn primary">Save integrations</button></div>
 			</form>

@@ -139,3 +139,102 @@ export function hubMcpTools(env: Env, message: DiscordMessage): FunctionTool[] {
 
 	return [listTools, callTool];
 }
+
+export interface HubDiscordChannelPayload {
+	id: string;
+	name: string;
+	type: number;
+	parent_id?: string;
+	category_name?: string;
+	topic?: string;
+	position?: number;
+	is_private: boolean;
+}
+
+export interface HubDiscordMessagePayload {
+	id: string;
+	channel_id: string;
+	author_id: string;
+	author_name: string;
+	author_username: string;
+	author_bot: boolean;
+	content: string;
+	attachments: Array<{ filename: string; url: string; content_type?: string; size?: number }>;
+	embeds: Array<{ title?: string; description?: string; url?: string }>;
+	reply_to_id: string;
+	created_at: string;
+	edited_at: string;
+}
+
+export function serializeDiscordMessage(m: DiscordMessage): HubDiscordMessagePayload {
+	const snapText = (m.message_snapshots ?? [])
+		.map((s) => s.message?.content ?? "")
+		.filter(Boolean)
+		.join("\n");
+	const content = [m.content ?? "", snapText].filter(Boolean).join("\n").slice(0, 8000);
+	const attachments = [
+		...(m.attachments ?? []),
+		...(m.message_snapshots ?? []).flatMap((s) => s.message?.attachments ?? []),
+	]
+		.slice(0, 10)
+		.map((a) => ({
+			filename: a.filename,
+			url: a.url,
+			...(a.content_type ? { content_type: a.content_type } : {}),
+			...(typeof a.size === "number" ? { size: a.size } : {}),
+		}));
+	const embeds = [
+		...(m.embeds ?? []),
+		...(m.message_snapshots ?? []).flatMap((s) => s.message?.embeds ?? []),
+	]
+		.slice(0, 6)
+		.map((e) => ({
+			...(e.title ? { title: e.title.slice(0, 300) } : {}),
+			...(e.description ? { description: e.description.slice(0, 800) } : {}),
+			...(e.url ? { url: e.url.slice(0, 500) } : {}),
+		}))
+		.filter((e) => e.title || e.description || e.url);
+	const authorName = m.member?.nick || m.author?.global_name || m.author?.username || "Unknown";
+	const snowflakeMs = /^\d{17,20}$/.test(m.id) ? Number((BigInt(m.id) >> 22n) + 1420070400000n) : Date.now();
+	return {
+		id: m.id,
+		channel_id: m.channel_id,
+		author_id: m.author?.id ?? "",
+		author_name: authorName.slice(0, 120),
+		author_username: (m.author?.username ?? "").slice(0, 100),
+		author_bot: Boolean(m.author?.bot),
+		content,
+		attachments,
+		embeds,
+		reply_to_id: m.message_reference?.message_id ?? "",
+		created_at: m.timestamp || new Date(snowflakeMs).toISOString(),
+		edited_at: m.edited_timestamp || "",
+	};
+}
+
+export async function pushDiscordSyncToHub(
+	env: Env,
+	payload: {
+		channels?: HubDiscordChannelPayload[];
+		messages?: HubDiscordMessagePayload[];
+		deletes?: string[];
+		archiveStatus?: string;
+	},
+): Promise<{ ok: boolean; error?: string }> {
+	if (!env.HUB_TOKEN) return { ok: false, error: "HUB_TOKEN not configured" };
+	try {
+		const res = await fetch(`${HUB}/api/bot/discord-sync`, {
+			method: "POST",
+			headers: {
+				Authorization: `Bearer ${env.HUB_TOKEN}`,
+				"Content-Type": "application/json",
+			},
+			body: JSON.stringify(payload),
+			signal: AbortSignal.timeout(15_000),
+		});
+		if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
+		return { ok: true };
+	} catch (error) {
+		return { ok: false, error: error instanceof Error ? error.message : String(error) };
+	}
+}
