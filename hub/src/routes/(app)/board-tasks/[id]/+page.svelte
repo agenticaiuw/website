@@ -48,6 +48,14 @@
 					{/if}
 				</dd>
 			</div>
+			{#if data.githubItems.length > 0}
+				<div>
+					<dt>GitHub</dt>
+					<dd>
+						{#each data.githubItems as g, i (`${g.repo}#${g.number}`)}{#if i}{', '}{/if}<a href={g.html_url} target="_blank" rel="noopener noreferrer">{g.repo.split('/').pop()}#{g.number} ({g.state}) ↗</a>{/each}
+					</dd>
+				</div>
+			{/if}
 		</dl>
 		{#if !task.is_assigned && v.teamIds.has(task.team_id) && ['open', 'in_progress'].includes(task.status)}
 			<form method="post" action="{href}?/claim" class="inline"><input type="hidden" name="back" value={href} /><button class="btn">Take it</button></form>

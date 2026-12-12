@@ -206,7 +206,8 @@
 
 		{#if tab === 'docs'}
 			{@const recentMeetings = (data.recent ?? []).slice(0, 3)}
-			{@const hasRail = comingUp.length > 0 || recentMeetings.length > 0 || openTasks.length > 0 || data.decisions.length > 0}
+			{@const teamGithub = data.githubItems ?? []}
+			{@const hasRail = comingUp.length > 0 || recentMeetings.length > 0 || openTasks.length > 0 || data.decisions.length > 0 || teamGithub.length > 0}
 			<div class:grid-2={hasRail} class:wide-left={hasRail}>
 				<div class="stack">
 					{#if data.about?.page?.body || (!team.archived && (data.about?.pageEditable || (data.about?.canEditWebsite && data.about?.page)))}
@@ -307,6 +308,16 @@
 							<section>
 								<div class="tp-head"><h2 class="section-title">Decisions <span class="count">{data.decisions.length}</span></h2><a class="link-btn small" href={team.id ? `/handbook?tab=decisions&scope=team&team=${team.id}` : '/handbook?tab=decisions&scope=all_leads'}>All →</a></div>
 								<ul class="tp-dec-list">{#each data.decisions as d (d.id)}<li><a href="/decisions/{d.id}"><span>{d.title}</span><span class="pill" class:done={d.status === 'active'} class:overdue={d.status === 'rejected'}>{statusLabel(d.status)}</span></a></li>{/each}</ul>
+							</section>
+						{/if}
+						{#if teamGithub.length > 0}
+							<section>
+								<h2 class="section-title">Recent GitHub <span class="count">{teamGithub.length}</span></h2>
+								<ul class="tp-dec-list">
+									{#each teamGithub as g (`${g.repo}#${g.number}`)}
+										<li><a href={g.html_url} target="_blank" rel="noopener noreferrer"><span>{g.title}<small class="hint" style="display:block;font-weight:400">{g.repo.split('/').pop()}#{g.number}{g.member_name ? ` · ${g.member_name}` : ''}</small></span><span class="pill" class:done={g.state === 'merged'} class:overdue={g.state === 'closed'}>{g.state === 'merged' ? 'Merged' : g.state === 'open' ? 'Open' : 'Closed'}</span></a></li>
+									{/each}
+								</ul>
 							</section>
 						{/if}
 					</aside>

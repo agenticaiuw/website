@@ -112,6 +112,14 @@
 					<dd><a href="/meetings/{data.meeting.id}">{data.meeting.title}</a></dd>
 				</div>
 			{/if}
+			{#if data.githubItems.length > 0}
+				<div>
+					<dt>GitHub</dt>
+					<dd>
+						{#each data.githubItems as g, i (`${g.repo}#${g.number}`)}{#if i}{', '}{/if}<a href={g.html_url} target="_blank" rel="noopener noreferrer">{g.repo.split('/').pop()}#{g.number} ({g.state}) ↗</a>{/each}
+					</dd>
+				</div>
+			{/if}
 			{#if !overview}
 				<div>
 					<dt>Reminders sent</dt>

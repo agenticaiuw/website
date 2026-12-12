@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Backlinks from '$lib/components/Backlinks.svelte';
+	import CommentThread from '$lib/components/CommentThread.svelte';
 	import Field from '$lib/components/Field.svelte';
 	import MemberSelect from '$lib/components/MemberSelect.svelte';
 	import WhenInput from '$lib/components/WhenInput.svelte';
@@ -174,6 +175,7 @@
 	{/if}
 </section>
 
+<CommentThread comments={data.comments} viewer={data.viewer} timeZone={data.timeZone} />
 <Backlinks items={data.backlinks} />
 
 <style>

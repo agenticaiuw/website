@@ -32,7 +32,7 @@
 
 	const LABELS: Record<HubLinkItem['kind'], string> = {
 		page: 'Page', person: 'Person', team: 'Team', subteam: 'Subteam', kb: 'Document',
-		decision: 'Decision', task: 'Task', board: 'Unassigned', meeting: 'Meeting',
+		decision: 'Decision', announcement: 'Announcement', github: 'GitHub', task: 'Task', board: 'Unassigned', meeting: 'Meeting',
 		update: 'Update', email: 'Email', contact: 'Outreach', file: 'File'
 	};
 
@@ -89,7 +89,12 @@
 	}
 
 	const close = () => { open = false; };
-	const activate = (row: Row) => row.type === 'item' ? (close(), goto(row.item.href)) : runSearch(row.q, true);
+	const activate = (row: Row) => {
+		if (row.type !== 'item') return void runSearch(row.q, true);
+		close();
+		if (/^https?:\/\//i.test(row.item.href)) window.open(row.item.href, '_blank', 'noopener,noreferrer');
+		else goto(row.item.href);
+	};
 
 	$effect(() => {
 		if (!open) return;

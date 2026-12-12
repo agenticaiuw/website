@@ -11,6 +11,7 @@ import { addPerson, addToTeam, teamBack } from '$lib/server/teams';
 import { notifyTeamAdded } from '$lib/server/reminders';
 import { loadTeamPage } from '$lib/server/teams';
 import { canManagePage } from '$lib/server/teams';
+import { syncDiscordRolesQuietly } from '$lib/server/integrations';
 import { rebuildWebsiteQuietly } from '$lib/server/website';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -52,7 +53,7 @@ export const actions: Actions = {
 		if (!memberId) redirect(303, `/teams/${team.id}?tab=members&error=${str(form.email) && str(form.name) ? 'email' : 'missing'}`);
 		const lead = isExec(v) && str(form.lead) === '1';
 		if (await addToTeam(env.DB, team.id, memberId, lead)) await notifyTeamAdded(env, v, team.id, memberId);
-		await rebuildWebsiteQuietly(env);
+		await Promise.all([rebuildWebsiteQuietly(env), syncDiscordRolesQuietly(env, memberId)]);
 		redirect(303, teamBack(request, team.id, 'members'));
 	},
 	editMember: async ({ params, request, locals: { env, viewer: v } }) => {
@@ -74,15 +75,16 @@ export const actions: Actions = {
 			teamId ?? 0,
 			memberId ?? 0
 		);
-		await rebuildWebsiteQuietly(env);
+		await Promise.all([rebuildWebsiteQuietly(env), memberId ? syncDiscordRolesQuietly(env, memberId) : Promise.resolve()]);
 		redirect(303, safeRedirect(str(form.back)) || teamBack(request, teamId, 'members'));
 	},
 	removeMember: async ({ params, request, locals: { env, viewer: v } }) => {
 		if (!isExec(v)) redirect(303, '/?error=forbidden');
 		const teamId = id(params.id);
 		const form = await readForm(request);
-		await run(env.DB, 'DELETE FROM team_members WHERE team_id = ? AND member_id = ?', teamId ?? 0, id(form.member) ?? 0);
-		await rebuildWebsiteQuietly(env);
+		const memberId = id(form.member) ?? 0;
+		await run(env.DB, 'DELETE FROM team_members WHERE team_id = ? AND member_id = ?', teamId ?? 0, memberId);
+		await Promise.all([rebuildWebsiteQuietly(env), memberId ? syncDiscordRolesQuietly(env, memberId) : Promise.resolve()]);
 		redirect(303, safeRedirect(str(form.back)) || teamBack(request, teamId, 'members'));
 	},
 	merge: async ({ params, request, locals: { env, viewer: v } }) => {

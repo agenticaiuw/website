@@ -9,6 +9,7 @@ import { splitTitles } from '$lib/ui';
 import { topicForSection } from '$lib/server/knowledge-public';
 import { BOARD_SQL, boardPerson, deletePerson, type BoardRow } from '$lib/server/teams';
 import { canManageRoles, isExec, isOwner } from '$lib/server/form';
+import { memberGithubItems, syncDiscordRolesQuietly } from '$lib/server/integrations';
 import { sectionData } from '$lib/server/site';
 import { rebuildWebsiteQuietly } from '$lib/server/website';
 import type { AttendanceStatus, MeetingRow, Role, TaskRow, Team } from '$lib/types';
@@ -23,7 +24,7 @@ export const load: PageServerLoad = async ({ params, locals: { env, viewer: v } 
 	const self = row.id === v.id;
 	const exec = isExec(v);
 	const rolesOk = exec && (await canManageRoles(db, v));
-	const [tasks, meetings, memberships, allShared, boardSection, boardTopic, writtenUpdates, mentionedMeetings] = await Promise.all([
+	const [tasks, meetings, memberships, allShared, boardSection, boardTopic, writtenUpdates, mentionedMeetings, githubItems] = await Promise.all([
 		all<TaskRow>(
 			db,
 			`${TASK_SELECT} WHERE t.assignee_id = ?2 AND ${visible(v, TASK_VISIBLE)} ORDER BY t.status = 'open' DESC, CASE WHEN t.status = 'open' THEN t.due_date END, t.completed_at DESC LIMIT 60`,
@@ -66,7 +67,8 @@ export const load: PageServerLoad = async ({ params, locals: { env, viewer: v } 
 			 ORDER BY m.date DESC, m.id DESC LIMIT 25`,
 			v.id,
 			`%(/people/${row.id})%`
-		).catch(() => [])
+		).catch(() => []),
+		memberGithubItems(db, row.id, row.github ?? '', 12)
 	]);
 	const labelMeeting = (mt: { title: string; all_leads?: number; kind?: string; team_name?: string | null }) =>
 		qualifiedMeetingTitle(mt.title, mt.all_leads ? 'All Leads' : mt.kind === 'event' ? 'Club event' : (mt.team_name ?? ''), !!mt.all_leads);
@@ -116,7 +118,8 @@ export const load: PageServerLoad = async ({ params, locals: { env, viewer: v } 
 		})),
 		shared: allShared.filter((t) => t.team_kind !== 'exec' || exec),
 		writtenUpdates: writtenUpdates.map((u) => ({ ...u, meeting_title: labelMeeting({ title: u.meeting_title, all_leads: u.all_leads, kind: u.kind, team_name: u.team_name }) })),
-		meetingMentions: meetingMentions.slice(0, 30)
+		meetingMentions: meetingMentions.slice(0, 30),
+		githubItems
 	};
 };
 
@@ -185,6 +188,9 @@ export const actions: Actions = {
 			await rebuildWebsiteQuietly(env);
 		}
 		if (!active) await run(env.DB, 'DELETE FROM sessions WHERE member_id = ?', person.id);
+		if (role !== person.role || active !== person.active || discord !== (person.discord ?? '')) {
+			await syncDiscordRolesQuietly(env, person.id);
+		}
 		redirect(303, `${back}?ok=saved`);
 	},
 	remove: async ({ params, locals: { env, viewer: v } }) => {
@@ -194,6 +200,10 @@ export const actions: Actions = {
 		if (person.id === v.id) redirect(303, `/people/${person.id}?error=self`);
 		if (isOwner(person)) redirect(303, `/people/${person.id}?error=owner`);
 		if (person.role === 'exec' && !(await canManageRoles(env.DB, v))) redirect(303, `/people/${person.id}?error=owner`);
+		if (person.discord) {
+			await run(env.DB, 'UPDATE members SET active = 0 WHERE id = ?', person.id);
+			await syncDiscordRolesQuietly(env, person.id);
+		}
 		await deletePerson(env.DB, person.id, v.id);
 		await rebuildWebsiteQuietly(env);
 		redirect(303, '/people?ok=deleted');

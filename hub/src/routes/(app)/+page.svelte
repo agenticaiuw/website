@@ -141,6 +141,17 @@
 			<h2 class="section-title" style="margin-top: 22px;">Recent meetings</h2>
 			<MeetingList meetings={data.recentMeetings} {today} />
 		{/if}
+		{#if data.announcements.length > 0}
+			<div class="rail-row">
+				<h2 class="section-title" style="margin: 0;">Announcements</h2>
+				<a class="link-btn small" href="/announcements">All →</a>
+			</div>
+			<ul class="dec-mini">
+				{#each data.announcements as a (a.id)}
+					<li><a href="/announcements/{a.id}"><span>{a.title}</span><span class="dec-sub"><span class="hint">{a.team_name ?? 'Club'}</span>{#if a.discord_posted_at}<span class="pill done">Discord</span>{/if}</span></a></li>
+				{/each}
+			</ul>
+		{/if}
 		{#if data.activeDecisions.length > 0}
 			<div class="rail-row">
 				<h2 class="section-title" style="margin: 0;">Decisions <span class="count">{data.activeDecisions.length}</span></h2>

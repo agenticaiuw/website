@@ -4,10 +4,12 @@
 // own highest role. New roles carry no server permissions.
 import {
 	DiscordApiError,
+	type DiscordMember,
 	type DiscordMessage,
 	type DiscordRole,
 	PERMISSIONS,
 	createRole,
+	fetchAllMembers,
 	fetchGuildOwnerId,
 	fetchGuildRoles,
 	setMemberRole,
@@ -132,4 +134,135 @@ export function roleTools(env: Env, message: DiscordMessage, asker: string): Fun
 	};
 
 	return [create, change];
+}
+
+export interface HubRoleSyncMember {
+	discord: string;
+	roles: string[];
+}
+
+export interface HubRoleSyncPayload {
+	managedRoles: string[];
+	members: HubRoleSyncMember[];
+	dryRun?: boolean;
+}
+
+export interface HubRoleSyncResult {
+	ok: true;
+	matched: number;
+	unmatched: string[];
+	added: number;
+	removed: number;
+	unchanged: number;
+	missingRoles: string[];
+	errors: string[];
+}
+
+function normDiscord(raw: string): string {
+	return raw.trim().replace(/^@/, "").toLowerCase();
+}
+
+function matchGuildMember(members: DiscordMember[], handle: string): DiscordMember | undefined {
+	const id = SNOWFLAKE.exec(handle)?.[0];
+	const key = normDiscord(handle);
+	if (!key && !id) return undefined;
+	return (
+		(id ? members.find((m) => m.user.id === id) : undefined) ??
+		members.find((m) => normDiscord(m.user.username) === key) ??
+		members.find((m) => m.user.global_name && normDiscord(m.user.global_name) === key) ??
+		members.find((m) => m.nick && normDiscord(m.nick) === key)
+	);
+}
+
+/**
+ * One-way SSOT role sync from The Hub -> Discord guild roles.
+ * Only touches roles explicitly listed in `managedRoles` (never @everyone, bot-managed,
+ * or unmanaged server roles) and never posts messages to any channel.
+ */
+export async function syncRolesFromHub(env: Env, payload: HubRoleSyncPayload): Promise<HubRoleSyncResult> {
+	const token = env.DISCORD_BOT_TOKEN;
+	const guildId = env.CLUB_GUILD_ID;
+	const [guildRoles, guildMembers] = await Promise.all([
+		fetchGuildRoles(token, guildId, true),
+		fetchAllMembers(token, guildId),
+	]);
+
+	const managedByKey = new Map<string, DiscordRole>();
+	const missingRoles: string[] = [];
+	for (const ref of payload.managedRoles ?? []) {
+		const clean = String(ref ?? "").trim();
+		if (!clean) continue;
+		const role = findRole(guildRoles, clean);
+		if (!role) {
+			missingRoles.push(clean);
+			continue;
+		}
+		if (role.id === guildId || role.managed) continue;
+		managedByKey.set(clean.toLowerCase(), role);
+		managedByKey.set(role.name.toLowerCase(), role);
+		managedByKey.set(role.id, role);
+	}
+	const managedRoleIds = new Set([...managedByKey.values()].map((r) => r.id));
+
+	let matched = 0;
+	let added = 0;
+	let removed = 0;
+	let unchanged = 0;
+	const unmatched: string[] = [];
+	const errors: string[] = [];
+	const seenUserIds = new Set<string>();
+
+	for (const entry of payload.members ?? []) {
+		const handle = String(entry?.discord ?? "").trim();
+		if (!handle) continue;
+		const member = matchGuildMember(guildMembers, handle);
+		if (!member || member.user.bot) {
+			unmatched.push(handle);
+			continue;
+		}
+		if (seenUserIds.has(member.user.id)) continue;
+		seenUserIds.add(member.user.id);
+		matched++;
+
+		const desiredIds = new Set<string>();
+		for (const ref of entry.roles ?? []) {
+			const clean = String(ref ?? "").trim();
+			const role = managedByKey.get(clean.toLowerCase()) ?? managedByKey.get(clean);
+			if (role) desiredIds.add(role.id);
+		}
+		const currentManaged = new Set(member.roles.filter((rid) => managedRoleIds.has(rid)));
+
+		let changed = false;
+		for (const rid of desiredIds) {
+			if (currentManaged.has(rid)) continue;
+			changed = true;
+			if (payload.dryRun) {
+				added++;
+				continue;
+			}
+			try {
+				await setMemberRole(token, guildId, member.user.id, rid, true);
+				added++;
+			} catch (error) {
+				errors.push(`add ${rid} for ${handle}: ${error instanceof DiscordApiError && error.status === 403 ? refusal(error) : String(error)}`);
+			}
+		}
+		for (const rid of currentManaged) {
+			if (desiredIds.has(rid)) continue;
+			changed = true;
+			if (payload.dryRun) {
+				removed++;
+				continue;
+			}
+			try {
+				await setMemberRole(token, guildId, member.user.id, rid, false);
+				removed++;
+			} catch (error) {
+				errors.push(`remove ${rid} for ${handle}: ${error instanceof DiscordApiError && error.status === 403 ? refusal(error) : String(error)}`);
+			}
+		}
+		if (!changed) unchanged++;
+	}
+
+	return { ok: true, matched, unmatched, added, removed, unchanged, missingRoles, errors };
 }

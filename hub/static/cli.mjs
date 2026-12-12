@@ -140,6 +140,12 @@ Shortcuts:
   hub team <id>
   hub people [--q <text>]
   hub kb [slug]
+  hub announcements [--team <id>]
+  hub announcement new --title <text> --body <text> [--team <id>] [--discord] [--pin]
+  hub announcement <id> | discord <id>
+  hub comment <decision|kb|announcement> <id> <text>
+  hub github [--repo <owner/repo>] [--kind pr|issue] [--q <text>]
+  hub sync discord [--dry-run] | github
   hub contacts [--q <text>] [--status <s>] [--kind <k>]
   hub contacts update --ids 1,2 --field status --value "Reached out"
   hub contacts delete 1 2 3
@@ -433,6 +439,58 @@ async function main() {
 			text: flags.text
 		});
 		return printOut(res, asJson);
+	}
+	if (cmd === 'announcements') {
+		const res = await callTool('list_announcements', flags.team ? { team_id: Number(flags.team) } : {});
+		if (asJson) return printOut(res, true);
+		if (!res.announcements?.length) return console.log('No announcements.');
+		for (const a of res.announcements) console.log(`#${a.id}\t${a.team_name || 'Club'}\t${a.title}${a.discord_posted_at ? ' [Discord]' : ''}`);
+		return;
+	}
+	if (cmd === 'announcement') {
+		const sub = pos[1];
+		if (sub === 'new') {
+			if (!flags.title || !flags.body) die('Usage: hub announcement new --title <text> --body <text> [--team <id>] [--discord] [--pin]');
+			return printOut(await callTool('create_announcement', {
+				title: String(flags.title),
+				body: String(flags.body),
+				...(flags.team ? { team_id: Number(flags.team) } : {}),
+				...(flags.pin ? { pinned: true } : {}),
+				...(flags.discord ? { post_to_discord: true } : {})
+			}), asJson);
+		}
+		if (sub === 'discord') {
+			const id = Number(pos[2]);
+			if (!id) die('Usage: hub announcement discord <id>');
+			return printOut(await callTool('mirror_announcement_to_discord', { id }), asJson);
+		}
+		if (/^\d+$/.test(sub || '')) return printOut(await callTool('get_announcement', { id: Number(sub) }), true);
+		die('Usage: hub announcement <new|discord <id>|<id>>');
+	}
+	if (cmd === 'comment') {
+		const [entityType, entityId, ...rest] = pos.slice(1);
+		const body = rest.join(' ');
+		if (!['decision', 'kb', 'announcement'].includes(entityType || '') || !entityId || !body) {
+			die('Usage: hub comment <decision|kb|announcement> <id> <text>');
+		}
+		return printOut(await callTool('add_comment', { entity_type: entityType, entity_id: entityId, body }), asJson);
+	}
+	if (cmd === 'github') {
+		const res = await callTool('list_github_items', {
+			...(typeof flags.repo === 'string' ? { repo: flags.repo } : {}),
+			...(typeof flags.kind === 'string' ? { kind: flags.kind } : {}),
+			...(typeof flags.q === 'string' ? { q: flags.q } : {})
+		});
+		if (asJson) return printOut(res, true);
+		if (!res.items?.length) return console.log('No synced GitHub items.');
+		for (const g of res.items) console.log(`${g.repo}#${g.number}\t[${g.kind}/${g.state}]\t${g.title}${g.author_login ? ` (@${g.author_login})` : ''}`);
+		return;
+	}
+	if (cmd === 'sync') {
+		const sub = pos[1];
+		if (sub === 'discord') return printOut(await callTool('sync_discord_roles', { ...(flags['dry-run'] ? { dry_run: true } : {}), ...(flags.member ? { member_id: Number(flags.member) } : {}) }), asJson);
+		if (sub === 'github') return printOut(await callTool('sync_github'), asJson);
+		die('Usage: hub sync <discord [--dry-run]|github>');
 	}
 	die(`Unknown command: ${cmd}. Run \`hub help\` for usage.`);
 }

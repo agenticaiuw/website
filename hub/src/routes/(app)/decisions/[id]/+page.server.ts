@@ -16,6 +16,7 @@ import {
 	updateDecision
 } from '$lib/server/decisions';
 import { id, readForm, str } from '$lib/server/form';
+import { addComment, deleteComment, listComments } from '$lib/server/integrations';
 import { clubNow } from '$lib/server/meetings';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -25,21 +26,24 @@ export const load: PageServerLoad = async ({ params, locals: { env, viewer: v } 
 	if (!decision) error(404, 'Not found');
 
 	const { date: today } = clubNow(env.TIMEZONE);
-	const [votes, replacedDecisions, pendingOverturns, backlinks, teams, people] = await Promise.all([
+	const [votes, replacedDecisions, pendingOverturns, backlinks, teams, people, comments] = await Promise.all([
 		listDecisionVotes(env.DB, decision.id),
 		listDecisionsSupersededBy(env.DB, v, decision.id),
 		listPendingOverturns(env.DB, v, decision.id),
 		backlinksFor(env.DB, v, `/decisions/${decision.id}`),
 		all<{ id: number; name: string; kind: string }>(env.DB, `SELECT id, name, kind FROM teams WHERE archived = 0 ${isExec(v) ? '' : "AND kind = 'project'"} ORDER BY kind = 'exec' DESC, name COLLATE NOCASE`),
-		all<{ id: number; name: string }>(env.DB, 'SELECT id, name FROM members WHERE active = 1 ORDER BY name COLLATE NOCASE')
+		all<{ id: number; name: string }>(env.DB, 'SELECT id, name FROM members WHERE active = 1 ORDER BY name COLLATE NOCASE'),
+		listComments(env.DB, 'decision', decision.id).catch(() => [])
 	]);
 
 	return {
 		title: decision.title,
 		active: 'handbook' as const,
 		today,
+		timeZone: env.TIMEZONE,
 		decision,
 		votes,
+		comments,
 		stats: computeVoteStats(votes),
 		myVote: votes.find((row) => row.member_id === v.id) ?? null,
 		replacedDecisions,
@@ -117,5 +121,19 @@ export const actions: Actions = {
 			}, env.TIMEZONE);
 			return `/decisions/${res.newId}?ok=saved`;
 		});
+	},
+	comment: async ({ params, request, locals: { env, viewer: v } }) => {
+		const did = id(params.id) ?? 0;
+		if (!(await getDecisionById(env.DB, v, did))) error(404, 'Not found');
+		const body = str((await readForm(request)).body, 5000);
+		if (!body) redirect(303, `/decisions/${did}?error=missing`);
+		await addComment(env.DB, v, 'decision', did, body);
+		redirect(303, `/decisions/${did}?ok=commented`);
+	},
+	deleteComment: async ({ params, request, locals: { env, viewer: v } }) => {
+		const did = id(params.id) ?? 0;
+		const cid = id((await readForm(request)).comment_id) ?? 0;
+		if (cid) await deleteComment(env.DB, v, cid).catch(() => {});
+		redirect(303, `/decisions/${did}?ok=deleted`);
 	}
 };

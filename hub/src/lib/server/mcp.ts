@@ -10,6 +10,27 @@ import { all, first, logTask, MEETING_EXPECTED, MEETING_SELECT, meetingTeams, no
 import { castDecisionVote, confirmDecision, createDecision, getDecisionById, listDecisionVotes, listVisibleDecisions, proposeOrApplyOverturn, retireOrVetoDecision } from './decisions.ts';
 import { recordEdit, snapshotOutreach } from './history.ts';
 import { activeMemberEmails, addressList, recipientsOk, sendNewMessage, studentAudienceEmails, threadById, threadList, threadMessages } from './inbox.ts';
+import {
+	addComment,
+	createAnnouncement,
+	deleteAnnouncement,
+	deleteComment,
+	getAnnouncement,
+	isDiscordWebhookUrl,
+	listAnnouncements,
+	listComments,
+	listGithubItems,
+	loadIntegrationsConfig,
+	loadIntegrationsStatus,
+	maskWebhookUrl,
+	mirrorAnnouncementToDiscord,
+	normalizeGithubRepos,
+	saveIntegrationsConfig,
+	syncDiscordRoles,
+	syncGithubRepos,
+	updateAnnouncement,
+	type HubCommentEntity
+} from './integrations.ts';
 import { canRead, latestVersion } from './knowledge.ts';
 import { ALL_LEADS_PATH, ALL_LEADS_SLUG, allLeadsRoster, onAllLeads } from './teams.ts';
 import { addOutreach, bulkDeleteOutreach, bulkUpdateOutreach, isBulkField, listOutreach, outreachById, readOutreach } from './outreach.ts';
@@ -905,6 +926,163 @@ const TOOLS: ToolEntry[] = [
 				: await retireOrVetoDecision(env.DB, v, did, s(args.note, 500));
 			return { id: updated.id, status: updated.status, decided_how: updated.decided_how, url: `${env.APP_URL}/decisions/${updated.id}` };
 		}),
+
+	// ---------- Announcements, Scoped Comments, Discord Sync & GitHub ----------
+	def('list_announcements', 'List club and team announcements stored in The Hub.',
+		{ team_id: I('Optional team ID filter'), limit: I('Max announcements (default 30)') }, null, async (env, v, args) => {
+			const rows = await listAnnouncements(env.DB, v, { teamId: n(args.team_id), limit: n(args.limit) ?? 30 });
+			return { announcements: rows.map((a) => ({ ...a, url: `${env.APP_URL}/announcements/${a.id}` })) };
+		}),
+
+	def('get_announcement', 'Get one announcement and its scoped comments.',
+		{ id: I('Announcement ID') }, ['id'], async (env, v, args) => {
+			const ann = await getAnnouncement(env.DB, v, reqId(args));
+			if (!ann) throw new Error('Announcement not found.');
+			const comments = await listComments(env.DB, 'announcement', ann.id);
+			return { ...ann, comments, url: `${env.APP_URL}/announcements/${ann.id}` };
+		}),
+
+	def('create_announcement', 'Publish an announcement in The Hub (execs can post club-wide or to any team; leads to teams they lead) and optionally mirror it to Discord.',
+		{ title: S(), body: S('Markdown body'), team_id: I('Optional team ID (omit for club-wide)'), pinned: B('Exec only: pin to top'), post_to_discord: B('Also mirror to configured Discord webhook') },
+		['title', 'body'], async (env, v, args) => {
+			const res = await createAnnouncement(env, v, {
+				title: reqStr(args, 'title', 200),
+				body: reqStr(args, 'body', 15_000),
+				teamId: n(args.team_id),
+				pinned: !!args.pinned,
+				postToDiscord: !!args.post_to_discord
+			});
+			return { ...res, url: `${env.APP_URL}/announcements/${res.id}` };
+		}),
+
+	def('edit_announcement', 'Edit an existing announcement (author or exec).',
+		{ id: I('Announcement ID'), title: S(), body: S(), pinned: B() }, ['id'], async (env, v, args) => {
+			const annId = reqId(args);
+			await updateAnnouncement(env.DB, v, annId, {
+				...(args.title !== undefined ? { title: s(args.title, 200) } : {}),
+				...(args.body !== undefined ? { body: s(args.body, 15_000) } : {}),
+				...(args.pinned !== undefined ? { pinned: !!args.pinned } : {})
+			});
+			return { ok: true, id: annId, url: `${env.APP_URL}/announcements/${annId}` };
+		}),
+
+	def('delete_announcement', 'Delete an announcement (author or exec).',
+		{ id: I('Announcement ID') }, ['id'], async (env, v, args) => {
+			const annId = reqId(args);
+			await deleteAnnouncement(env.DB, v, annId);
+			return { ok: true, id: annId };
+		}),
+
+	def('mirror_announcement_to_discord', 'Mirror an existing Hub announcement to the configured Discord webhook.',
+		{ id: I('Announcement ID') }, ['id'], async (env, v, args) => {
+			const annId = reqId(args);
+			return { id: annId, ...(await mirrorAnnouncementToDiscord(env, v, annId)), url: `${env.APP_URL}/announcements/${annId}` };
+		}),
+
+	def('list_comments', 'List scoped discussion comments on a decision, knowledge base doc (page ID or slug), or announcement.',
+		{ entity_type: E(['decision', 'kb', 'announcement']), entity_id: S('Decision ID, announcement ID, or KB page ID/slug') },
+		['entity_type', 'entity_id'], async (env, v, args) => {
+			const type = reqEnum(args, 'entity_type', ['decision', 'kb', 'announcement']) as HubCommentEntity;
+			let eid = reqStr(args, 'entity_id', 160);
+			if (type === 'decision' && !(await getDecisionById(env.DB, v, Number(eid) || 0))) throw new Error('Decision not found.');
+			if (type === 'announcement' && !(await getAnnouncement(env.DB, v, Number(eid) || 0))) throw new Error('Announcement not found.');
+			if (type === 'kb') {
+				const page = /^\d+$/.test(eid)
+					? await first<{ id: number; audience: string; team_id: number | null }>(env.DB, "SELECT id, audience, team_id FROM kb_pages WHERE id = ? AND removed_at = ''", Number(eid))
+					: await first<{ id: number; audience: string; team_id: number | null }>(env.DB, "SELECT id, audience, team_id FROM kb_pages WHERE slug = ? AND removed_at = ''", eid);
+				if (!page || !canRead(v, page as Parameters<typeof canRead>[1])) throw new Error('Document not found.');
+				eid = String(page.id);
+			}
+			return { entity_type: type, entity_id: eid, comments: await listComments(env.DB, type, eid) };
+		}),
+
+	def('add_comment', 'Add a scoped comment to a decision, knowledge base doc (page ID or slug), or announcement.',
+		{ entity_type: E(['decision', 'kb', 'announcement']), entity_id: S('Decision ID, announcement ID, or KB page ID/slug'), body: S('Comment text (Markdown)') },
+		['entity_type', 'entity_id', 'body'], async (env, v, args) => {
+			const type = reqEnum(args, 'entity_type', ['decision', 'kb', 'announcement']) as HubCommentEntity;
+			let eid = reqStr(args, 'entity_id', 160);
+			if (type === 'decision' && !(await getDecisionById(env.DB, v, Number(eid) || 0))) throw new Error('Decision not found.');
+			if (type === 'announcement' && !(await getAnnouncement(env.DB, v, Number(eid) || 0))) throw new Error('Announcement not found.');
+			if (type === 'kb') {
+				const page = /^\d+$/.test(eid)
+					? await first<{ id: number; audience: string; team_id: number | null }>(env.DB, "SELECT id, audience, team_id FROM kb_pages WHERE id = ? AND removed_at = ''", Number(eid))
+					: await first<{ id: number; audience: string; team_id: number | null }>(env.DB, "SELECT id, audience, team_id FROM kb_pages WHERE slug = ? AND removed_at = ''", eid);
+				if (!page || !canRead(v, page as Parameters<typeof canRead>[1])) throw new Error('Document not found.');
+				eid = String(page.id);
+			}
+			const cid = await addComment(env.DB, v, type, eid, reqStr(args, 'body', 5000));
+			return { ok: true, id: cid, entity_type: type, entity_id: eid };
+		}),
+
+	def('delete_comment', 'Delete a scoped comment (author or exec).',
+		{ id: I('Comment ID') }, ['id'], async (env, v, args) => ({ ok: await deleteComment(env.DB, v, reqId(args)) })),
+
+	def('list_github_items', 'List synced GitHub PRs and issues from club repositories.',
+		{ repo: S('Optional owner/repo filter'), kind: E(['pr', 'issue']), state: E(['open', 'closed', 'merged']), member_id: I('Filter by matched Hub member ID'), q: S('Search query'), limit: I('Max items (default 30)') },
+		null, async (env, _v, args) => ({
+			items: await listGithubItems(env.DB, {
+				repo: s(args.repo, 120) || undefined,
+				kind: args.kind === 'pr' || args.kind === 'issue' ? args.kind : undefined,
+				state: s(args.state, 20) || undefined,
+				memberId: n(args.member_id) ?? undefined,
+				q: s(args.q, 120) || undefined,
+				limit: n(args.limit) ?? 30
+			})
+		})),
+
+	def('sync_github', 'Sync PRs and issues from configured GitHub repositories now (exec only).',
+		{}, null, async (env) => syncGithubRepos(env, { force: true }), isExec),
+
+	def('sync_discord_roles', 'Push Hub roles and team memberships to Discord via Badger Bot (exec only).',
+		{ member_id: I('Optional single member ID to sync'), dry_run: B('Preview changes without modifying Discord roles') },
+		null, async (env, _v, args) => syncDiscordRoles(env, { memberId: n(args.member_id) ?? undefined, dryRun: !!args.dry_run }), isExec),
+
+	def('get_integrations_config', 'Read Discord role sync, webhook (masked), and GitHub integration settings and last sync status (exec only).',
+		{}, null, async (env) => {
+			const [cfg, status] = await Promise.all([loadIntegrationsConfig(env.DB), loadIntegrationsStatus(env.DB)]);
+			return {
+				badger_url: cfg.badger_url || (env.BADGER_URL ? '(env secret)' : ''),
+				discord_exec_role: cfg.discord_exec_role,
+				discord_lead_role: cfg.discord_lead_role,
+				discord_member_role: cfg.discord_member_role,
+				team_roles: cfg.team_roles,
+				discord_announcements_webhook: maskWebhookUrl(cfg.discord_announcements_webhook),
+				team_webhooks: Object.fromEntries(Object.entries(cfg.team_webhooks).map(([k, u]) => [k, maskWebhookUrl(u)])),
+				github_repos: cfg.github_repos,
+				status
+			};
+		}, isExec),
+
+	def('update_integrations_config', 'Update Discord role names, Badger URL, Discord webhook URLs, or GitHub repos (exec only).',
+		{
+			badger_url: S('Badger Bot Worker HTTPS URL'),
+			discord_exec_role: S(), discord_lead_role: S(), discord_member_role: S(),
+			team_roles: O('Map of team_id -> Discord role name'),
+			discord_announcements_webhook: S('Discord webhook URL or empty string to clear'),
+			team_webhooks: O('Map of team_id -> Discord webhook URL'),
+			github_repos: A('string', 'List of owner/repo strings')
+		}, null, async (env, _v, args) => {
+			const cur = await loadIntegrationsConfig(env.DB);
+			const nextTeamRoles = args.team_roles && typeof args.team_roles === 'object' && !Array.isArray(args.team_roles)
+				? Object.fromEntries(Object.entries(args.team_roles as Record<string, unknown>).map(([k, val]) => [k, String(val ?? '')]))
+				: cur.team_roles;
+			const nextTeamHooks = args.team_webhooks && typeof args.team_webhooks === 'object' && !Array.isArray(args.team_webhooks)
+				? Object.fromEntries(Object.entries(args.team_webhooks as Record<string, unknown>).map(([k, val]) => [k, String(val ?? '')]))
+				: cur.team_webhooks;
+			const clubHook = args.discord_announcements_webhook !== undefined ? s(args.discord_announcements_webhook, 400) : cur.discord_announcements_webhook;
+			if (clubHook && !isDiscordWebhookUrl(clubHook)) throw new Error('discord_announcements_webhook must be a valid Discord webhook URL.');
+			const saved = await saveIntegrationsConfig(env.DB, {
+				badger_url: args.badger_url !== undefined ? s(args.badger_url, 300) : cur.badger_url,
+				discord_exec_role: args.discord_exec_role !== undefined ? s(args.discord_exec_role, 80) : cur.discord_exec_role,
+				discord_lead_role: args.discord_lead_role !== undefined ? s(args.discord_lead_role, 80) : cur.discord_lead_role,
+				discord_member_role: args.discord_member_role !== undefined ? s(args.discord_member_role, 80) : cur.discord_member_role,
+				team_roles: nextTeamRoles,
+				discord_announcements_webhook: clubHook,
+				team_webhooks: nextTeamHooks,
+				github_repos: args.github_repos !== undefined ? normalizeGithubRepos(args.github_repos as string[]) : cur.github_repos
+			});
+			return { ok: true, github_repos: saved.github_repos, discord_exec_role: saved.discord_exec_role, discord_lead_role: saved.discord_lead_role };
+		}, isExec),
 
 	// ---------- Universal Hub Action Fallback ----------
 	post('hub_post', 'Invoke any Hub POST route or SvelteKit form action (e.g. "/forms/club-needs?/submit") with form fields as the authenticated member.',

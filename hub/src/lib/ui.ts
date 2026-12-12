@@ -252,7 +252,10 @@ export const FLASH: Record<string, string> = {
 	uploaded: 'Uploaded.', 'file-removed': 'Removed. Execs can put it back from Removed files.', 'file-restored': 'Put back.',
 	'page-removed': 'Page removed. Execs can put it back from Removed pages at the bottom of the Handbook.', 'page-restored': 'Page put back.',
 	'iphone-ready': 'Your iPhone is already registered! Tap Install Hive below.',
-	'iphone-building': 'iPhone registered! A signed Hive build is running (~20 minutes). Leave this page open or come back shortly to install.'
+	'iphone-building': 'iPhone registered! A signed Hive build is running (~20 minutes). Leave this page open or come back shortly to install.',
+	'discord-posted': 'Published and mirrored to Discord.',
+	'discord-synced': 'Discord roles synced.',
+	'github-synced': 'GitHub PRs and issues synced.'
 };
 
 export const ERRORS: Record<string, string> = {
@@ -277,5 +280,7 @@ export const ERRORS: Record<string, string> = {
 	'iphone-limit': 'You already reached the per-member limit of 5 registered iPhones. Ask an exec if you need another.',
 	'iphone-cap': 'The club reached Apple’s 100-iPhone annual limit. Ask an exec.',
 	'iphone-token': 'iPhone registration is not configured on the Hub yet (missing GitHub dispatch token). Tell an exec.',
-	'iphone-dispatch': 'Could not start the signed iPhone build on GitHub. Tell an exec.'
+	'iphone-dispatch': 'Could not start the signed iPhone build on GitHub. Tell an exec.',
+	'discord-failed': 'Saved in The Hub, but posting to Discord failed. Check your Discord webhook in Settings.',
+	'sync-failed': 'Sync failed. Check the status in Settings.'
 };

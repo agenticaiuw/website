@@ -7,6 +7,7 @@
 	import { surveyPath } from '$lib/ui';
 	import AgendaDocEditor from '$lib/components/AgendaDocEditor.svelte';
 	import Backlinks from '$lib/components/Backlinks.svelte';
+	import CommentThread from '$lib/components/CommentThread.svelte';
 	import CommitHistory from '$lib/components/CommitHistory.svelte';
 	import Field from '$lib/components/Field.svelte';
 	import KbLayoutEditor from '$lib/components/KbLayoutEditor.svelte';
@@ -359,6 +360,7 @@
 	</section>
 {/if}
 {#if data.social && !editing}<KnowledgeSocial data={data.social} />{/if}
+{#if !editing && !data.old}<CommentThread comments={data.comments} viewer={data.viewer} timeZone={data.zone} fullWidth />{/if}
 {#if !editing}<Backlinks items={data.backlinks} />{/if}
 {#if data.commits.length && !editing}<CommitHistory commits={data.commits} zone={data.zone} {here} currentId={shown?.id ?? null} latestId={data.latestId} />{/if}
 

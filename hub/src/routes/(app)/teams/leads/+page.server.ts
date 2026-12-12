@@ -69,7 +69,7 @@ export const load: PageServerLoad = async ({ url, locals: { env, viewer: v } }) 
 		editable: false, manager: isExec(v), canCreate: false, canUploadFile: false, onTeam: true,
 		tasks: [], legacy, groups, teamFiles: [], teamFolders: [], activeFolder: '', library,
 		libraryFilters: { type: q('library_type'), person: q('library_person'), creator: q('library_creator'), meeting: q('library_meeting'), group: q('library_group') },
-		upcoming, recent, decisions, contacts: null, clubNeedsSurvey: null, signups: [], resources: [],
+		upcoming, recent, decisions, githubItems: [], contacts: null, clubNeedsSurvey: null, signups: [], resources: [],
 		due: addDays(today, 7), assignedPeople: new Set(), assignedSubteams: new Set()
 	};
 

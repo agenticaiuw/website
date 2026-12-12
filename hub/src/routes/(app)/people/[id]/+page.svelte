@@ -33,7 +33,7 @@
 	}
 	const showEmail = $derived((isExec(v) || data.self) && !!p.email);
 	const hasMeta = $derived(showEmail || !!p.major || !!p.discord || !!p.github || !!p.linkedin || data.memberships.length > 0);
-	const hasWork = $derived(data.open.length > 0 || data.closed.length > 0 || data.shared.length > 0 || data.writtenUpdates.length > 0 || data.meetingMentions.length > 0);
+	const hasWork = $derived(data.open.length > 0 || data.closed.length > 0 || data.shared.length > 0 || data.githubItems.length > 0 || data.writtenUpdates.length > 0 || data.meetingMentions.length > 0);
 	const hasAside = $derived(data.meetings.length > 0);
 </script>
 
@@ -177,6 +177,24 @@
 			{#if data.open.length > 0}<div><h2 class="section-title">Open tasks <span class="count">{data.open.length}</span></h2><TaskList tasks={data.open} today={data.today} viewer={v} show={['team', 'meeting']} {back} /></div>{/if}
 			{#if data.shared.length > 0}<div><h2 class="section-title">Team tasks <span class="count">{data.shared.length}</span></h2><BoardTaskList tasks={data.shared} viewer={v} today={data.today} {back} /></div>{/if}
 			{#if data.closed.length > 0}<div><h2 class="section-title">Completed <span class="count">{data.closed.length}</span></h2><TaskList tasks={data.closed} today={data.today} viewer={v} show={['team', 'meeting']} {back} /></div>{/if}
+			{#if data.githubItems.length > 0}
+				<div>
+					<h2 class="section-title">GitHub <span class="count">{data.githubItems.length}</span></h2>
+					<ul class="gh-list">
+						{#each data.githubItems as g (`${g.repo}#${g.number}`)}
+							<li>
+								<a href={g.html_url} target="_blank" rel="noopener noreferrer" class="gh-row">
+									<span class="gh-main">
+										<span class="gh-title">{g.title}</span>
+										<span class="hint">{g.repo.split('/').pop()}#{g.number} · {g.kind === 'pr' ? 'PR' : 'Issue'} · {formatDate(g.updated_at.slice(0, 10), data.today)}</span>
+									</span>
+									<span class="pill" class:done={g.state === 'merged'} class:overdue={g.state === 'closed'}>{g.draft && g.state === 'open' ? 'Draft' : g.state === 'merged' ? 'Merged' : g.state === 'open' ? 'Open' : 'Closed'}</span>
+								</a>
+							</li>
+						{/each}
+					</ul>
+				</div>
+			{/if}
 			{#if data.writtenUpdates.length > 0}
 				<div>
 					<h2 class="section-title">Written updates</h2>
@@ -242,6 +260,11 @@
 	.team-role-name:hover { text-decoration: underline; }
 	.team-role-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 	.team-role-controls input:not([type='checkbox']) { flex: 1 1 140px; min-width: 0; min-height: 34px; padding: 5px 10px; font-size: 14px; }
+	.gh-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+	.gh-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); text-decoration: none; color: var(--fg); }
+	.gh-row:hover { border-color: var(--line-strong); background: var(--raised); }
+	.gh-main { display: grid; gap: 2px; min-width: 0; }
+	.gh-title { font-weight: 500; font-size: 0.92rem; overflow-wrap: anywhere; }
 	:global(.danger-text) { color: var(--danger, #f87171) !important; }
 	@media (max-width: 960px) { .person-edit-grid { grid-template-columns: minmax(0, 1fr); } }
 	@media (max-width: 600px) { .person-fields-2 { grid-template-columns: minmax(0, 1fr); } }

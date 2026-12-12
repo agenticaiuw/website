@@ -30,6 +30,7 @@ import { serveApp } from "./apps.ts";
 import { handleDashboard } from "./dashboard.ts";
 import { forgetDeleted } from "./forget.ts";
 import { handleInteraction, registerCommands } from "./interactions.ts";
+import { syncRolesFromHub } from "./roles.ts";
 import { channelMemory } from "./memory.ts";
 import { safeEqual, sharedSecret } from "./secrets.ts";
 import { transcriptCache } from "./transcript-cache.ts";
@@ -251,6 +252,24 @@ export default {
 				);
 			}
 			return new Response("OK");
+		}
+
+		// Authenticated Hub -> Discord SSOT role sync (role API calls only; never posts messages).
+		if (url.pathname === "/internal/sync-roles" && request.method === "POST") {
+			const auth = request.headers.get("authorization") ?? "";
+			const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+			if (!env.HUB_TOKEN || !token || !safeEqual(token, env.HUB_TOKEN)) {
+				return Response.json({ ok: false, reason: "Unauthorized" }, { status: 401 });
+			}
+			const body = (await request.json().catch(() => null)) as { managedRoles?: string[]; members?: { discord: string; roles: string[] }[]; dryRun?: boolean } | null;
+			if (!body || !Array.isArray(body.members) || !Array.isArray(body.managedRoles)) {
+				return Response.json({ ok: false, reason: "Invalid payload" }, { status: 400 });
+			}
+			try {
+				return Response.json(await syncRolesFromHub(env, { managedRoles: body.managedRoles, members: body.members, dryRun: !!body.dryRun }));
+			} catch (error) {
+				return Response.json({ ok: false, reason: error instanceof Error ? error.message : String(error) }, { status: 500 });
+			}
 		}
 
 		// Authenticated transcript reader; cache=1 exercises the same cache as Discord.

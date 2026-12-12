@@ -1,6 +1,7 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { first, nowIso, run } from '$lib/server/db';
 import { id, readForm, str } from '$lib/server/form';
+import { addComment, deleteComment, listComments } from '$lib/server/integrations';
 import { backlinksFor, canEdit, canRead, commitLog, commitRevision, latestVersion, pageBySlug, repeatedSource, slugify, versionById, type KbPage } from '$lib/server/knowledge';
 import { buildStructureDocument, latestStructureCommit, loadKbConfig, saveLayout } from '$lib/server/kb-structure';
 import { hasDocTabs, isRichHtml, parseDocTabs, sanitizeDocHtml, serializeDocTabs } from '$lib/doc-html';
@@ -80,6 +81,7 @@ export const load: PageServerLoad = async ({ params, url, locals: { env, viewer:
 		latestBody: editable && !old ? (latest?.body ?? '') : '',
 		live: fields.length || editable || hasLive(shown?.body) ? await liveValues(db) : {},
 		commits: await commitLog(db, env.APP_SECRET, page.id),
+		comments: old ? [] : await listComments(db, 'kb', page.id).catch(() => []),
 		backlinks: await backlinksFor(db, v, `/handbook/${page.slug}`)
 	};
 };
@@ -165,5 +167,18 @@ export const actions: Actions = {
 		if (page.team_id) error(400, 'Every team has a document.');
 		await run(env.DB, 'UPDATE kb_pages SET removed_at = ? WHERE id = ?', nowIso(), page.id);
 		redirect(303, '/handbook?ok=page-removed');
+	},
+	comment: async ({ params, request, locals: { env, viewer: v } }) => {
+		const page = await find(env.DB, v, params.slug);
+		const body = str((await readForm(request)).body, 5000);
+		if (!body) redirect(303, back(page, '?error=missing'));
+		await addComment(env.DB, v, 'kb', page.id, body);
+		redirect(303, back(page, '?ok=commented'));
+	},
+	deleteComment: async ({ params, request, locals: { env, viewer: v } }) => {
+		const page = await find(env.DB, v, params.slug);
+		const cid = id((await readForm(request)).comment_id) ?? 0;
+		if (cid) await deleteComment(env.DB, v, cid).catch(() => {});
+		redirect(303, back(page, '?ok=deleted'));
 	}
 };

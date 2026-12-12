@@ -7,6 +7,7 @@ import { scheduled } from './lib/server/reminders';
 import { rebuildWebsiteQuietly, syncCommunityStatsQuietly } from './lib/server/website';
 import { syncGroupQuietly } from './lib/server/google-group';
 import { syncHubEmbeddingsQuietly } from './lib/server/embeddings';
+import { syncGithubQuietly } from './lib/server/integrations';
 import { receiveEmail } from './lib/server/inbox';
 import type { Env } from './lib/types';
 
@@ -20,6 +21,7 @@ export default {
 		await syncCommunityStatsQuietly(env);
 		await rebuildWebsiteQuietly(env);
 		await syncHubEmbeddingsQuietly(env);
+		await syncGithubQuietly(env);
 	},
 	async email(message: ForwardableEmailMessage, env: Env) {
 		try {

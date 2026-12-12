@@ -22,8 +22,12 @@ export type Env = {
 	GITHUB_DISPATCH_TOKEN?: string;
 	/** Optional GitHub token (Actions: read and write, on agenticaiuw/hive) that triggers phone.yml for iPhone registration; falls back to GITHUB_DISPATCH_TOKEN. */
 	HIVE_DISPATCH_TOKEN?: string;
-	/** Shared with the Discord bot, Badger: it signs Badger's reads of the hub (/api/bot/...). */
+	/** Shared with the Discord bot, Badger: it signs Badger's reads of the hub (/api/bot/...) and Hub->Badger role syncs. */
 	BADGER_TOKEN?: string;
+	/** Optional base URL of the deployed Badger Bot worker (can also be configured in Hub Settings). */
+	BADGER_URL?: string;
+	/** Optional GitHub webhook secret for verifying X-Hub-Signature-256 on /api/github/webhook. */
+	GITHUB_WEBHOOK_SECRET?: string;
 	/** Durable Object namespace for built-in meeting video calls (one room per meeting ID). */
 	MEETING_ROOMS?: DurableObjectNamespace;
 	/** Cloudflare Workers AI binding (used for Google EmbeddingGemma semantic search). */

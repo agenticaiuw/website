@@ -7,7 +7,7 @@ import { isLinkPreviewBot, renderOgHtml } from '$lib/server/files';
 import { rebuildWebsiteQuietly } from '$lib/server/website';
 
 /** Pages and endpoints anyone can reach: sign-in, the iPhone app's API, MCP (bearer-auth), CLI download, public meeting forms, the team sign-up form, the website's text and newsletter signup, Badger's (signed with its token), signed share preview links, and iOS profiled's signed UDID enrollment callback. */
-const PUBLIC = [/^\/(login|verify|logout|done|privacy|join)$/, /^\/api\/app\//, /^\/mcp$/, /^\/cli\.mjs$/, /^\/f\/[^/]+$/, /^\/s\//, /^\/api\/site$/, /^\/api\/site\/photo\/[^/]+$/, /^\/api\/newsletter$/, /^\/api\/bot\//, /^\/api\/hive-iphone\/enroll$/];
+const PUBLIC = [/^\/(login|verify|logout|done|privacy|join)$/, /^\/api\/app\//, /^\/mcp$/, /^\/cli\.mjs$/, /^\/f\/[^/]+$/, /^\/s\//, /^\/api\/site$/, /^\/api\/site\/photo\/[^/]+$/, /^\/api\/newsletter$/, /^\/api\/bot\//, /^\/api\/github\/webhook$/, /^\/api\/hive-iphone\/enroll$/];
 
 function safePagePreview(url: URL): { title: string; description: string } {
 	const p = url.pathname;
@@ -20,7 +20,7 @@ function safePagePreview(url: URL): { title: string; description: string } {
 }
 
 /** Endpoints called from outside the Hub's browser session (check their own origin, Bearer token, or signed enrollment token). */
-const CROSS_ORIGIN_OK = /^(\/api\/newsletter|\/api\/hive-iphone\/enroll|\/mcp)$/;
+const CROSS_ORIGIN_OK = /^(\/api\/newsletter|\/api\/github\/webhook|\/api\/hive-iphone\/enroll|\/mcp)$/;
 /** Routes that either have their own dedicated snapshot/revision logging or are read-only/auth endpoints. */
 const SKIP_GENERIC_HISTORY = /^(\/login|\/verify|\/logout|\/hub-links|\/hub-assistant|\/outreach(\/|$)|\/handbook(\/|$)|\/history(\/|$)|\/api\/newsletter|\/api\/hive-iphone\/enroll|\/mcp)/;
 /** Meeting pages that save as you type. Their saves fold into one history entry (recordEdit's mergeMinutes). */
